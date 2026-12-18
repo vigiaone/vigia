@@ -1,0 +1,8 @@
+{{template "head" .}}
+<section class="hero">
+  <p class="kicker">{{.T.kicker}}</p>
+  <h1>{{.T.error_title}}</h1>
+  <p class="lede">{{if eq .Status 404}}{{.T.error_404}}{{else if ge .Status 500}}{{.T.error_500}}{{else}}{{.T.error_other}}{{end}}</p>
+  <p><a class="btn" href="/">{{.T.home}}</a></p>
+</section>
+{{template "foot" .}}

@@ -1,0 +1,286 @@
+// vigia-one is the central platform of the vigia family: the apps a client runs in its own
+// network (registra first; rastreia, atualiza and the vigia monitor next) report what they
+// collect here, only outbound (goweb/report), and each organization sees its own data in one
+// place. See README.md.
+package main
+
+import (
+	"context"
+	"embed"
+	"errors"
+	"flag"
+	"fmt"
+	"html/template"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
+)
+
+//go:embed templates/*.html
+var templateFS embed.FS
+
+//go:embed assets
+var assetFS embed.FS
+
+// config holds every setting. All of them come from VIGIA_ONE_* environment variables
+// (see .env.example); nothing is read from disk.
+type config struct {
+	listen  string // address to listen on, host:port; ":8080" listens on every address
+	lang    string // language when the browser asks for neither pt nor en
+	family  string // bolha (yellow) or gcn (red): the look, see VISUAL.md
+	dataDir string // local accounts (VIGIA_ONE_AUTH=local), and the SQLite file when db is not set
+	db      string // a postgres:// DSN, or a SQLite file path (default <dataDir>/vigia-one.db)
+	auth    auth.Config
+}
+
+func env(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
+// loadConfig reads the settings. withAuth: the web server needs sign-in; the commands don't.
+func loadConfig(withAuth bool) (config, error) {
+	c := config{
+		listen:  env("VIGIA_ONE_LISTEN", ":8080"),
+		lang:    env("VIGIA_ONE_LANG", "en"),
+		family:  env("VIGIA_ONE_FAMILY", "gcn"),
+		dataDir: env("VIGIA_ONE_DATA_DIR", "data"),
+	}
+	c.db = env("VIGIA_ONE_DB", filepath.Join(c.dataDir, "vigia-one.db"))
+	if c.family != "bolha" && c.family != "gcn" {
+		return c, fmt.Errorf("VIGIA_ONE_FAMILY must be bolha or gcn, got %q", c.family)
+	}
+	if _, _, err := net.SplitHostPort(c.listen); err != nil {
+		return c, fmt.Errorf("VIGIA_ONE_LISTEN must be host:port or :port, got %q", c.listen)
+	}
+	if _, ok := translations[c.lang]; !ok {
+		return c, fmt.Errorf("VIGIA_ONE_LANG must be pt or en, got %q", c.lang)
+	}
+	if withAuth {
+		var err error
+		if c.auth, err = auth.FromEnv("VIGIA_ONE", os.Getenv, c.dataDir); err != nil {
+			return c, err
+		}
+		c.auth.App = "vigia-one" // cookie and token names: the prefix lowercased has an underscore
+	}
+	return c, nil
+}
+
+// healthURL is where the container healthcheck finds the server. It follows
+// VIGIA_ONE_LISTEN: a wildcard or empty host means "this machine".
+func healthURL(listen string) (string, error) {
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return "", err
+	}
+	switch host {
+	case "", "0.0.0.0", "::":
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port) + "/healthz", nil
+}
+
+func healthcheck() int {
+	u, err := healthURL(env("VIGIA_ONE_LISTEN", ":8080"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get(u) // #nosec G107 -- local health probe, URL built from our own listen address
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 1
+	}
+	return 0
+}
+
+const usage = `vigia-one: the central platform the family's apps report to.
+
+  vigia-one                         serve (settings: VIGIA_ONE_* variables, see .env.example)
+  vigia-one -healthcheck            probe the local server (container healthcheck)
+  vigia-one org add <slug> <name>   create (or rename) an organization
+  vigia-one org list
+  vigia-one install add <org> <component> <name>
+                                    an installation of an app at a client; prints its token once
+  vigia-one install list [org]
+  vigia-one install revoke <id>
+  vigia-one user ...                local accounts (VIGIA_ONE_AUTH=local), as the family's apps
+`
+
+func main() {
+	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {
+		if err := runCommand(os.Args[1:], os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	health := flag.Bool("healthcheck", false, "probe the local server and exit (for the container healthcheck)")
+	flag.Usage = func() { fmt.Fprint(os.Stderr, usage) }
+	flag.Parse()
+	if *health {
+		os.Exit(healthcheck())
+	}
+	cfg, err := loadConfig(true)
+	if err != nil {
+		log.Fatal(err)
+	}
+	st, err := openStore(cfg.db)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer st.Close()
+	tmpl, err := parseTemplates()
+	if err != nil {
+		log.Fatal(err)
+	}
+	s, err := newServer(cfg, st, tmpl)
+	if err != nil {
+		log.Fatal(err)
+	}
+	srv := &http.Server{
+		Addr:              cfg.listen,
+		Handler:           s.routes(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second, // a batch of up to 16 MiB from a slow link
+		WriteTimeout:      30 * time.Second, // keep every handler's own budget below this
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    16 << 10,
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go func() {
+		<-ctx.Done()
+		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(shutdown); err != nil {
+			log.Printf("shutdown: %v", err)
+		}
+	}()
+	go func() { // batch ids are kept a week: long enough for any resend
+		for {
+			if err := st.pruneBatches(ctx, time.Now().Add(-7*24*time.Hour)); err != nil && ctx.Err() == nil {
+				log.Printf("prune batches: %v", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(time.Hour):
+			}
+		}
+	}()
+	log.Printf("vigia-one %s listening on %s", version, cfg.listen)
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal(err)
+	}
+}
+
+func parseTemplates() (*template.Template, error) {
+	return template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html")
+}
+
+func runCommand(args []string, stdin io.Reader, out io.Writer) error {
+	cfg, err := loadConfig(false)
+	if err != nil {
+		return err
+	}
+	if args[0] == "user" {
+		l, err := auth.LocalFromEnv("VIGIA_ONE", os.Getenv, cfg.dataDir)
+		if err != nil {
+			return err
+		}
+		return auth.RunCLI(l.Store, args[1:], stdin, out)
+	}
+	st, err := openStore(cfg.db)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	ctx, now := context.Background(), time.Now()
+	sub := ""
+	if len(args) > 1 {
+		sub = args[1]
+	}
+	switch args[0] + " " + sub {
+	case "org add":
+		if len(args) < 4 {
+			return errors.New("usage: vigia-one org add <slug> <name>")
+		}
+		if err := st.ensureOrg(ctx, org{Slug: args[2], Name: strings.Join(args[3:], " ")}, now); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "organization %s\n", args[2])
+		return nil
+	case "org list":
+		list, err := st.orgs(ctx)
+		if err != nil {
+			return err
+		}
+		for _, o := range list {
+			fmt.Fprintf(out, "%s\t%s\n", o.Slug, o.Name)
+		}
+		return nil
+	case "install add":
+		if len(args) < 5 {
+			return errors.New("usage: vigia-one install add <org> <component> <name>")
+		}
+		in, token, err := st.addInstallation(ctx, args[2], args[3], strings.Join(args[4:], " "), now)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "installation %d: %s at %s (%s)\n", in.ID, in.Component, in.Org, in.Name)
+		fmt.Fprintf(out, "token (shown once; put it in the app's VIGIA_CENTRAL_TOKEN):\n%s\n", token)
+		return nil
+	case "install list":
+		o := ""
+		if len(args) > 2 {
+			o = args[2]
+		}
+		ins, err := st.installations(ctx, o)
+		if err != nil {
+			return err
+		}
+		for _, in := range ins {
+			state := "never seen"
+			if !in.LastSeenAt.IsZero() {
+				state = "seen " + in.LastSeenAt.UTC().Format(time.RFC3339) + " " + in.AppVersion
+			}
+			if !in.RevokedAt.IsZero() {
+				state = "revoked"
+			}
+			fmt.Fprintf(out, "%d\t%s\t%s\t%s\t%s\n", in.ID, in.Org, in.Component, in.Name, state)
+		}
+		return nil
+	case "install revoke":
+		if len(args) != 3 {
+			return errors.New("usage: vigia-one install revoke <id>")
+		}
+		id, err := strconv.ParseInt(args[2], 10, 64)
+		if err != nil {
+			return errors.New("usage: vigia-one install revoke <id>")
+		}
+		if err := st.revokeInstallation(ctx, id, now); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "installation %d revoked\n", id)
+		return nil
+	}
+	return fmt.Errorf("unknown command %q\n\n%s", strings.Join(args, " "), usage)
+}

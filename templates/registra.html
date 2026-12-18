@@ -1,0 +1,19 @@
+{{template "head" .}}
+<section class="hero">
+  <p class="kicker"><a href="/{{.Org.Slug}}/">{{.Org.Name}}</a></p>
+  <h1>{{.T.registra}}</h1>
+  <p class="lede">{{.T.registra_lede}}</p>
+</section>
+{{if not .Rounds}}<p class="small">{{.T.rounds_none}}</p>{{end}}
+{{range .Rounds}}
+<article class="card">
+  <p class="stamp mono">{{.ID}} · {{date .PublishedAt}}{{if .PostURL}} · <a href="{{.PostURL}}" rel="noopener noreferrer">{{$.T.post}}</a>{{end}}</p>
+  {{if .Note}}<p>{{if and (eq $.Lang "en") .NoteEN}}{{.NoteEN}}{{else}}{{.Note}}{{end}}</p>{{end}}
+  <ul>{{range .Items}}
+    <li><strong>{{.Name}}</strong>{{if .Component}} ({{.Component}}){{end}} <span class="mono">{{.From}} → {{.To}}</span>
+      {{if .Level}}<span class="pill">{{.Level}}</span>{{end}}{{if .Security}} <span class="pill">{{$.T.security}}</span>{{end}}
+      {{if .Upstream}} · <a href="{{.Upstream}}" rel="noopener noreferrer">{{$.T.upstream}}</a>{{end}}</li>{{end}}
+  </ul>
+</article>
+{{end}}
+{{template "foot" .}}

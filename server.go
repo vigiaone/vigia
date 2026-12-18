@@ -1,0 +1,170 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"log"
+	"net/http"
+	"runtime/debug"
+	"time"
+
+	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
+	"gitlab.gutocarvalho.net/open/gcn/vigia-one/internal/relnotes"
+)
+
+type server struct {
+	cfg         config
+	tmpl        *template.Template
+	st          *store
+	auth        *auth.Auth
+	now         func() time.Time
+	ingestLimit *rateLimit
+}
+
+func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) {
+	s := &server{cfg: cfg, tmpl: tmpl, st: st, now: time.Now, ingestLimit: newRateLimit(120)}
+	ac := cfg.auth
+	ac.Title, ac.Family, ac.Version = "vigia-one", cfg.family, version
+	ac.Lang = s.language
+	ac.OnError = func(w http.ResponseWriter, r *http.Request, status int, _ string) {
+		s.renderError(w, r, status)
+	}
+	ac.OnEvent = func(_ *http.Request, e auth.Event) {
+		log.Printf("auth %s %s:%s level=%v %s", e.Kind, e.Source, e.Account, e.Level, e.Detail)
+	}
+	var err error
+	if s.auth, err = auth.New(ac); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *server) routes() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		fmt.Fprintln(w, "ok")
+	})
+	mux.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		fmt.Fprint(w, "User-agent: *\nDisallow: /\n")
+	})
+	assets, err := fs.Sub(assetFS, "assets")
+	if err != nil {
+		panic(err)
+	}
+	mux.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServerFS(assets)))
+	mux.HandleFunc("GET /{$}", s.handleIndex)
+	s.auth.Register(mux)
+	mux.HandleFunc("POST /api/ingest/v1/{component}", s.handleIngest)
+	mux.HandleFunc("GET /release-notes", s.handleNotes)
+	mux.Handle("GET /release-notes.json", relnotes.JSONHandler("vigia-one", version, releases))
+	// An organization's pages live at /<org>/: on their own router behind the catch-all, so
+	// the app's own top-level paths (assets, api, login...) always win. Until organizations
+	// come from the central sign-in (goweb decision 0012), they are for global admins only.
+	orgs := http.NewServeMux()
+	orgs.Handle("GET /{org}/{$}", s.auth.Require(auth.Admin, http.HandlerFunc(s.handleOrg)))
+	orgs.Handle("GET /{org}/registra", s.auth.Require(auth.Admin, http.HandlerFunc(s.handleRegistra)))
+	orgs.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		s.renderError(w, r, http.StatusNotFound)
+	})
+	mux.Handle("/", orgs)
+	return recoverPanics(securityHeaders(mux))
+}
+
+// securityHeaders go on every response. The CSP allows only the app's own files: no
+// inline script or style, no third party. Loosen it per directive, with a comment
+// saying why, when a page really needs more.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		h.Set("X-Robots-Tag", "noindex, nofollow")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// recoverPanics turns a panic in one request into a 500 for that request only, and
+// logs the stack. The visitor never sees the panic text.
+func recoverPanics(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if v := recover(); v != nil {
+				if v == http.ErrAbortHandler {
+					panic(v)
+				}
+				log.Printf("panic: %s %s: %v\n%s", r.Method, r.URL.Path, v, debug.Stack())
+				http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// page is what every template gets.
+type page struct {
+	Lang     string
+	Family   string // bolha | gcn: picks the accent and the "part of" link (VISUAL.md)
+	T        map[string]string
+	Version  string
+	Path     string
+	Notes    bool
+	Releases template.HTML
+	Status   int
+	User     *auth.User
+	Org      org
+	Orgs     []org
+	Installs []installView
+	Rounds   []roundView
+}
+
+func (s *server) newPage(w http.ResponseWriter, r *http.Request) page {
+	lang := s.language(w, r)
+	p := page{Lang: lang, Family: s.cfg.family, T: translations[lang], Version: version, Path: r.URL.Path}
+	if s.auth != nil {
+		if u, ok := s.auth.User(r); ok {
+			p.User = &u
+		}
+	}
+	return p
+}
+
+func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
+	s.render(w, http.StatusOK, "index.html", s.newPage(w, r))
+}
+
+func (s *server) handleNotes(w http.ResponseWriter, r *http.Request) {
+	p := s.newPage(w, r)
+	p.Notes, p.Releases = true, relnotes.HTML(releases)
+	s.render(w, http.StatusOK, "notes.html", p)
+}
+
+// renderError shows a translated error page. Never put an internal error's text
+// (database, upstream API, file paths) on a page: log it and show the status.
+func (s *server) renderError(w http.ResponseWriter, r *http.Request, status int) {
+	p := s.newPage(w, r)
+	p.Status = status
+	s.render(w, status, "error.html", p)
+}
+
+// render executes into a buffer first, so a template error becomes a clean 500
+// instead of half a page.
+func (s *server) render(w http.ResponseWriter, status int, name string, data page) {
+	var buf bytes.Buffer
+	if err := s.tmpl.ExecuteTemplate(&buf, name, data); err != nil {
+		log.Printf("template %s: %v", name, err)
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	w.Write(buf.Bytes()) // #nosec G104 -- the client went away; nothing to do
+}

@@ -1,0 +1,19 @@
+{{template "head" .}}
+<section class="hero">
+  <p class="kicker">{{.T.kicker}}</p>
+  <h1>{{.Org.Name}}</h1>
+  <p class="lede">{{.T.org_lede}}</p>
+  <p><a class="btn" href="/{{.Org.Slug}}/registra">{{.T.registra}}</a></p>
+</section>
+<section class="card">
+  <h2>{{.T.installs}}</h2>
+  {{if not .Installs}}<p class="small">{{.T.installs_none}}</p>{{else}}
+  <table>
+    <thead><tr><th>{{.T.component}}</th><th>{{.T.inst_name}}</th><th>{{.T.version}}</th><th>{{.T.last_seen}}</th></tr></thead>
+    <tbody>{{range .Installs}}
+      <tr><td><span class="pill">{{.Component}}</span></td><td>{{.Name}}</td><td class="mono">{{.AppVersion}}</td>
+        <td>{{if not .RevokedAt.IsZero}}{{$.T.revoked}}{{else if .LastSeenAt.IsZero}}{{$.T.never}}{{else}}{{date .LastSeenAt}}{{end}}{{if .Dropped}} · {{.Dropped}} {{$.T.dropped}}{{end}}</td></tr>{{end}}
+    </tbody>
+  </table>{{end}}
+</section>
+{{template "foot" .}}

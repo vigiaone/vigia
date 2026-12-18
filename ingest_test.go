@@ -1,0 +1,177 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
+)
+
+func TestIngestAnswers(t *testing.T) {
+	w := newWorld(t, "gcn")
+	_, token := w.install(t, "gcn", "registra")
+	ok := batch("registra", item("2026-12-18-01", round("published", "6.2.0")))
+	if code, _ := w.send(t, "", "registra", ok); code != 401 {
+		t.Errorf("no token: %d", code)
+	}
+	if code, _ := w.send(t, "vo1_made-up", "registra", ok); code != 401 {
+		t.Errorf("unknown token: %d", code)
+	}
+	if code, _ := w.send(t, token, "rastreia", batch("rastreia")); code != 403 {
+		t.Errorf("token of another component: %d", code)
+	}
+	if code, _ := w.send(t, token, "registra", batch("rastreia")); code != 400 {
+		t.Errorf("batch of another component: %d", code)
+	}
+	if code, _ := w.send(t, token, "registra", []byte(`{"schema":1}`)); code != 400 {
+		t.Errorf("not a batch: %d", code)
+	}
+	if code, _ := w.send(t, token, "registra", ok); code != 202 {
+		t.Fatalf("good batch: %d", code)
+	}
+	if code, _ := w.send(t, token, "registra", ok); code != 409 {
+		t.Errorf("same batch again: %d", code)
+	}
+	// unknown kind: kept queued at the client (422 without bad_items)
+	unk := batch("registra", report.Item{Kind: "future", Key: "k", At: time.Now(), Data: json.RawMessage(`{}`)})
+	if code, body := w.send(t, token, "registra", unk); code != 422 || strings.Contains(body, "bad_items") {
+		t.Errorf("unknown kind: %d %s", code, body)
+	}
+	// a bad round is listed; nothing of that batch is stored
+	mixed := batch("registra", item("2026-12-18-02", round("published", "7.0.0")),
+		item("2026-12-18-03", json.RawMessage(`{"status":"published","extra":1}`)),
+		item("2026-12-18-04", json.RawMessage(`{"status":"draft"}`)))
+	code, body := w.send(t, token, "registra", mixed)
+	var bad struct {
+		BadItems []int `json:"bad_items"`
+	}
+	json.Unmarshal([]byte(body), &bad)
+	if code != 422 || len(bad.BadItems) != 2 || bad.BadItems[0] != 1 || bad.BadItems[1] != 2 {
+		t.Errorf("bad items: %d %s", code, body)
+	}
+	got, _ := w.st.latest(context.Background(), "gcn", "registra", report.KindRegistraRound, 10)
+	if len(got) != 1 {
+		t.Errorf("stored %d rounds", len(got))
+	}
+}
+
+// The latest batch wins, whatever its "at"; a revoked token stops the installation.
+func TestIngestLatestAndRevoke(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t, "gcn")
+	in, token := w.install(t, "gcn", "registra")
+	w.send(t, token, "registra", batch("registra", item("r1", round("published", "6.2.0"))))
+	again := item("r1", round("published", "6.2.1"))
+	again.At = time.Now().Add(-time.Hour) // a correction keeps published_at
+	if code, _ := w.send(t, token, "registra", batch("registra", again)); code != 202 {
+		t.Fatal(code)
+	}
+	got, _ := w.st.latest(ctx, "gcn", "registra", report.KindRegistraRound, 10)
+	if len(got) != 1 || !strings.Contains(got[0].Data, "6.2.1") {
+		t.Fatalf("%+v", got)
+	}
+	ins, _ := w.st.installations(ctx, "gcn")
+	if ins[0].LastSeenAt.IsZero() || ins[0].AppVersion != "0.8.0" {
+		t.Fatalf("%+v", ins[0])
+	}
+	if err := w.st.revokeInstallation(ctx, in.ID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := w.send(t, token, "registra", batch("registra", item("r2", round("published", "1")))); code != 401 {
+		t.Fatalf("revoked token: %d", code)
+	}
+}
+
+// One organization never sees another's data, and its pages are not public.
+func TestOrgIsolation(t *testing.T) {
+	w := newWorld(t, "gcn")
+	_, ta := w.install(t, "alfa", "registra")
+	_, tb := w.install(t, "beta", "registra")
+	w.send(t, ta, "registra", batch("registra", item("a-1", round("published", "1.1.1-alfa"))))
+	w.send(t, tb, "registra", batch("registra", item("b-1", round("published", "2.2.2-beta"))))
+	// the same key from two organizations stays two rows
+	w.send(t, tb, "registra", batch("registra", item("a-1", round("published", "3.3.3-beta"))))
+
+	if res, _ := get(t, w.ts.URL+"/alfa/registra"); res.StatusCode == 200 {
+		t.Fatal("an organization's page is public")
+	}
+	admin := w.signIn(t, "ana", "admin")
+	res, err := admin.Get(w.ts.URL + "/alfa/registra")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readAll(res)
+	if res.StatusCode != 200 || !strings.Contains(body, "1.1.1-alfa") || strings.Contains(body, "beta") {
+		t.Fatalf("alfa page: %d\n%s", res.StatusCode, body)
+	}
+	res, _ = admin.Get(w.ts.URL + "/nada/registra")
+	if res.StatusCode != 404 {
+		t.Fatalf("unknown org: %d", res.StatusCode)
+	}
+	res.Body.Close()
+	// an editor (not a global admin) sees no organization until 0012
+	ed := w.signIn(t, "bia", "editor")
+	res, _ = ed.Get(w.ts.URL + "/alfa/registra")
+	if res.StatusCode == 200 {
+		t.Fatal("an editor saw an organization")
+	}
+	res.Body.Close()
+}
+
+// A retracted round leaves the page.
+func TestRetractedRoundHidden(t *testing.T) {
+	w := newWorld(t, "gcn")
+	_, token := w.install(t, "gcn", "registra")
+	w.send(t, token, "registra", batch("registra", item("r1", round("published", "9.9.9")), item("r2", round("published", "8.8.8"))))
+	w.send(t, token, "registra", batch("registra", item("r2", round("retracted", ""))))
+	admin := w.signIn(t, "ana", "admin")
+	res, _ := admin.Get(w.ts.URL + "/gcn/registra")
+	body := readAll(res)
+	if !strings.Contains(body, "9.9.9") || strings.Contains(body, "8.8.8") {
+		t.Fatalf("%s", body)
+	}
+	res, _ = admin.Get(w.ts.URL + "/gcn/")
+	if body := readAll(res); res.StatusCode != 200 || !strings.Contains(body, "0.8.0") {
+		t.Fatalf("org page: %d", res.StatusCode)
+	}
+}
+
+// goweb's examples of each kind pass this platform's checks.
+func TestKindExamplesFromGoweb(t *testing.T) {
+	dir := gowebDir(t)
+	for _, f := range []string{"registra-round.json", "registra-round-retracted.json"} {
+		data, err := os.ReadFile(dir + "/report/testdata/" + f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := checkRegistraRound(data); err != nil {
+			t.Errorf("%s: %v", f, err)
+		}
+	}
+}
+
+func TestRateLimit(t *testing.T) {
+	l := newRateLimit(2)
+	now := time.Date(2026, 1, 1, 0, 0, 10, 0, time.UTC)
+	if !l.allow(1, now) || !l.allow(1, now) || l.allow(1, now) || !l.allow(2, now) || !l.allow(1, now.Add(time.Minute)) {
+		t.Fatal("rate limit")
+	}
+}
+
+func readAll(res *http.Response) string {
+	defer res.Body.Close()
+	var b strings.Builder
+	buf := make([]byte, 4096)
+	for {
+		n, err := res.Body.Read(buf)
+		b.Write(buf[:n])
+		if err != nil {
+			return b.String()
+		}
+	}
+}

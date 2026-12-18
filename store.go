@@ -1,0 +1,354 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+
+	"gitlab.gutocarvalho.net/open/gcn/goweb/dbkit"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/pgkit"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/sqlitekit"
+)
+
+// The platform's data, in PostgreSQL or one SQLite file. Every method that touches an
+// organization's data takes the organization as an argument: nothing reads across them by
+// accident (TestOrgIsolation).
+
+var schema = []string{`
+CREATE TABLE IF NOT EXISTS orgs (
+  slug TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS installations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  org TEXT NOT NULL REFERENCES orgs(slug),
+  component TEXT NOT NULL,
+  name TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL,
+  last_seen_at TEXT,
+  app_version TEXT NOT NULL DEFAULT '',
+  instance TEXT NOT NULL DEFAULT '',
+  revoked_at TEXT
+);
+CREATE TABLE IF NOT EXISTS batches (
+  installation_id INTEGER NOT NULL,
+  batch_id TEXT NOT NULL,
+  received_at TEXT NOT NULL,
+  PRIMARY KEY (installation_id, batch_id)
+);
+CREATE INDEX IF NOT EXISTS batches_received ON batches (received_at);
+CREATE TABLE IF NOT EXISTS items (
+  org TEXT NOT NULL,
+  component TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  key TEXT NOT NULL,
+  at TEXT NOT NULL,
+  data TEXT NOT NULL,
+  installation_id INTEGER NOT NULL,
+  received_at TEXT NOT NULL,
+  PRIMARY KEY (org, component, kind, key)
+);
+CREATE TABLE IF NOT EXISTS dropped (
+  installation_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  PRIMARY KEY (installation_id, kind)
+);
+`}
+
+var pgSchema = []pgkit.Migration{{Name: "vigia-one-1", SQL: `
+CREATE TABLE IF NOT EXISTS orgs (
+  slug TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL
+);
+CREATE TABLE IF NOT EXISTS installations (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  org TEXT NOT NULL REFERENCES orgs(slug),
+  component TEXT NOT NULL,
+  name TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL,
+  last_seen_at TIMESTAMPTZ,
+  app_version TEXT NOT NULL DEFAULT '',
+  instance TEXT NOT NULL DEFAULT '',
+  revoked_at TIMESTAMPTZ
+);
+CREATE TABLE IF NOT EXISTS batches (
+  installation_id BIGINT NOT NULL,
+  batch_id TEXT NOT NULL,
+  received_at TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (installation_id, batch_id)
+);
+CREATE INDEX IF NOT EXISTS batches_received ON batches (received_at);
+CREATE TABLE IF NOT EXISTS items (
+  org TEXT NOT NULL,
+  component TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  key TEXT NOT NULL,
+  at TIMESTAMPTZ NOT NULL,
+  data TEXT NOT NULL,
+  installation_id BIGINT NOT NULL,
+  received_at TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (org, component, kind, key)
+);
+CREATE TABLE IF NOT EXISTS dropped (
+  installation_id BIGINT NOT NULL,
+  kind TEXT NOT NULL,
+  n BIGINT NOT NULL,
+  PRIMARY KEY (installation_id, kind)
+);
+`}}
+
+type store struct{ db *sql.DB }
+
+func (s *store) q(query string) string { return dbkit.Rebind(s.db, query) }
+
+func isDSN(target string) bool {
+	return strings.HasPrefix(target, "postgres://") || strings.HasPrefix(target, "postgresql://")
+}
+
+func openStore(target string) (*store, error) {
+	if isDSN(target) {
+		db, err := pgkit.Open(target, pgkit.Options{}, pgSchema...)
+		if err != nil {
+			return nil, err
+		}
+		return &store{db: db}, nil
+	}
+	db, err := sqlitekit.Open(target, false, schema...)
+	if err != nil {
+		return nil, err
+	}
+	return &store{db: db}, nil
+}
+
+func (s *store) Close() error { return s.db.Close() }
+
+func ts(t time.Time) string { return t.UTC().Format(dbkit.TimeLayout) }
+
+// ---- organizations
+
+var orgSlug = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}$`)
+
+// reservedSlugs are top-level routes and words that read as levels (goweb decision 0012).
+var reservedSlugs = map[string]bool{"api": true, "assets": true, "auth": true, "login": true, "logout": true,
+	"account": true, "admin": true, "editor": true, "viewer": true, "none": true, "healthz": true,
+	"release-notes": true, "robots": true, "static": true}
+
+func checkOrgSlug(slug string) error {
+	if !orgSlug.MatchString(slug) {
+		return fmt.Errorf("organization %q: a-z, 0-9 and -, 2 to 31 characters, starting with a letter", slug)
+	}
+	if reservedSlugs[slug] {
+		return fmt.Errorf("organization %q: reserved name", slug)
+	}
+	return nil
+}
+
+type org struct {
+	Slug string
+	Name string
+}
+
+// ensureOrg creates or renames an organization (the YAML's orgs: list, applied at start).
+func (s *store) ensureOrg(ctx context.Context, o org, now time.Time) error {
+	if err := checkOrgSlug(o.Slug); err != nil {
+		return err
+	}
+	if strings.TrimSpace(o.Name) == "" || len(o.Name) > 100 {
+		return fmt.Errorf("organization %s: a name of 1 to 100 characters", o.Slug)
+	}
+	_, err := s.db.ExecContext(ctx, s.q(`INSERT INTO orgs (slug, name, created_at) VALUES (?, ?, ?)
+  ON CONFLICT (slug) DO UPDATE SET name = excluded.name`), o.Slug, o.Name, ts(now))
+	return err
+}
+
+func (s *store) orgs(ctx context.Context) ([]org, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT slug, name FROM orgs ORDER BY slug`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []org
+	for rows.Next() {
+		var o org
+		if err := rows.Scan(&o.Slug, &o.Name); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
+var errNotFound = errors.New("not found")
+
+func (s *store) org(ctx context.Context, slug string) (org, error) {
+	var o org
+	err := s.db.QueryRowContext(ctx, s.q(`SELECT slug, name FROM orgs WHERE slug = ?`), slug).Scan(&o.Slug, &o.Name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return o, errNotFound
+	}
+	return o, err
+}
+
+// ---- installations: one app installed at a client, with the token it reports with
+
+// components the platform receives. A new one also needs its kinds in ingest.go.
+var components = map[string]bool{"registra": true}
+
+const tokenPrefix = "vo1_"
+
+func hashToken(t string) string {
+	h := sha256.Sum256([]byte(t))
+	return hex.EncodeToString(h[:])
+}
+
+type installation struct {
+	ID         int64
+	Org        string
+	Component  string
+	Name       string
+	CreatedAt  time.Time
+	LastSeenAt time.Time
+	AppVersion string
+	Instance   string
+	RevokedAt  time.Time
+}
+
+// addInstallation creates an installation and returns its token, shown once: only its hash
+// is kept (a 256-bit random token needs no slow hash).
+func (s *store) addInstallation(ctx context.Context, orgSlug, component, name string, now time.Time) (installation, string, error) {
+	if _, err := s.org(ctx, orgSlug); err != nil {
+		return installation{}, "", fmt.Errorf("organization %q: %w", orgSlug, err)
+	}
+	if !components[component] {
+		return installation{}, "", fmt.Errorf("component %q: not one the platform receives", component)
+	}
+	name = strings.TrimSpace(name)
+	if name == "" || len(name) > 100 || strings.ContainsAny(name, "\r\n\t") {
+		return installation{}, "", errors.New("a name of 1 to 100 characters, one line")
+	}
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return installation{}, "", err
+	}
+	token := tokenPrefix + base64.RawURLEncoding.EncodeToString(b)
+	in := installation{Org: orgSlug, Component: component, Name: name, CreatedAt: now}
+	q := `INSERT INTO installations (org, component, name, token_hash, created_at) VALUES (?, ?, ?, ?, ?)`
+	if dbkit.IsPostgres(s.db) {
+		err := s.db.QueryRowContext(ctx, s.q(q+` RETURNING id`), orgSlug, component, name, hashToken(token), ts(now)).Scan(&in.ID)
+		return in, token, err
+	}
+	res, err := s.db.ExecContext(ctx, s.q(q), orgSlug, component, name, hashToken(token), ts(now))
+	if err != nil {
+		return in, "", err
+	}
+	in.ID, err = res.LastInsertId()
+	return in, token, err
+}
+
+const installationCols = `id, org, component, name, created_at, last_seen_at, app_version, instance, revoked_at`
+
+func scanInstallation(sc interface{ Scan(...any) error }) (installation, error) {
+	var in installation
+	var created, seen, revoked sql.NullString
+	err := sc.Scan(&in.ID, &in.Org, &in.Component, &in.Name, &created, &seen, &in.AppVersion, &in.Instance, &revoked)
+	in.CreatedAt, in.LastSeenAt, in.RevokedAt = dbkit.ParseTime(created), dbkit.ParseTime(seen), dbkit.ParseTime(revoked)
+	return in, err
+}
+
+// installationByToken finds the live installation a token belongs to.
+func (s *store) installationByToken(ctx context.Context, token string) (installation, error) {
+	if !strings.HasPrefix(token, tokenPrefix) || len(token) > 100 {
+		return installation{}, errNotFound
+	}
+	in, err := scanInstallation(s.db.QueryRowContext(ctx, s.q(`SELECT `+installationCols+` FROM installations
+  WHERE token_hash = ? AND revoked_at IS NULL`), hashToken(token)))
+	if errors.Is(err, sql.ErrNoRows) {
+		return in, errNotFound
+	}
+	return in, err
+}
+
+// installations lists them; org "" lists every organization's (the command line, a global admin).
+func (s *store) installations(ctx context.Context, orgSlug string) ([]installation, error) {
+	q, args := `SELECT `+installationCols+` FROM installations ORDER BY org, id`, []any{}
+	if orgSlug != "" {
+		q, args = `SELECT `+installationCols+` FROM installations WHERE org = ? ORDER BY id`, []any{orgSlug}
+	}
+	rows, err := s.db.QueryContext(ctx, s.q(q), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []installation
+	for rows.Next() {
+		in, err := scanInstallation(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, in)
+	}
+	return out, rows.Err()
+}
+
+func (s *store) revokeInstallation(ctx context.Context, id int64, now time.Time) error {
+	res, err := s.db.ExecContext(ctx, s.q(`UPDATE installations SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL`), ts(now), id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return errNotFound
+	}
+	return nil
+}
+
+// ---- what the installations report
+
+// storedItem is the latest state of one key, as an installation sent it.
+type storedItem struct {
+	Kind       string
+	Key        string
+	At         time.Time
+	Data       string
+	ReceivedAt time.Time
+}
+
+// latest lists an organization's items of one component and kind, newest first.
+func (s *store) latest(ctx context.Context, orgSlug, component, kind string, limit int) ([]storedItem, error) {
+	rows, err := s.db.QueryContext(ctx, s.q(`SELECT kind, key, at, data, received_at FROM items
+  WHERE org = ? AND component = ? AND kind = ? ORDER BY at DESC, key DESC LIMIT ?`), orgSlug, component, kind, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []storedItem
+	for rows.Next() {
+		var it storedItem
+		var at, rec sql.NullString
+		if err := rows.Scan(&it.Kind, &it.Key, &at, &it.Data, &rec); err != nil {
+			return nil, err
+		}
+		it.At, it.ReceivedAt = dbkit.ParseTime(at), dbkit.ParseTime(rec)
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}
+
+// pruneBatches forgets batch ids older than keep: a client resends an unacknowledged batch
+// within minutes or hours, never weeks later.
+func (s *store) pruneBatches(ctx context.Context, before time.Time) error {
+	_, err := s.db.ExecContext(ctx, s.q(`DELETE FROM batches WHERE received_at < ?`), ts(before))
+	return err
+}

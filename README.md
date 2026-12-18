@@ -1,0 +1,142 @@
+# vigia-one
+
+
+The central platform of the vigia family. The apps an organization runs in its own network
+(registra first; rastreia, atualiza and the vigia monitor next) send it a summary of what they
+collect, outbound only, and each organization sees its own data in one place.
+
+**Not the same as [vigia](https://gitlab.gutocarvalho.net/open/gcn/vigia)**, the monitor. The four
+apps stay independent open-source projects, each with its own panel and sign-in; a `vigia_central`
+key in their YAML makes them report here as well (or only here, with `panel: false`). vigia-one
+holds no credential of the monitored systems: those stay in the client's network.
+
+## Contents
+
+- [Using it](#using-it)
+- [Testing and security](#testing-and-security)
+- [Architecture](#architecture)
+- [Install](#install)
+- [Development](#development)
+- [License](#license)
+
+## Using it
+
+1. Create the organization and an installation for each app that will report:
+
+   ```sh
+   vigia-one org add gcn "Bolha and GCN"
+   vigia-one install add gcn registra "registra at the office"   # prints the token once
+   ```
+
+2. In that app's YAML, point it here and give it the token through an environment variable
+   whose name starts with `VIGIA_CENTRAL_`:
+
+   ```yaml
+   vigia_central:
+     url: https://vigia.example
+     token_env: VIGIA_CENTRAL_TOKEN
+   ```
+
+3. Sign in and open `/<org>/` (installations: version, last report, items lost in the app's
+   queue) and `/<org>/registra` (the published rounds). Until organizations come from the
+   central sign-in (goweb decision 0012), these pages are for global administrators.
+
+`vigia-one install list [org]` and `vigia-one install revoke <id>` manage the installations;
+a revoked token is refused at once.
+
+Pages are in Portuguese and English: the browser's language is used, and the
+PT/EN links switch it (remembered in a cookie). Release notes are at `/release-notes`, and
+the same data as JSON at `/release-notes.json`.
+
+## Testing and security
+
+**Every pipeline.** GitLab CI ([`.gitlab-ci.yml`](.gitlab-ci.yml), plus the shared security
+stage from `open/gcn/ci-templates`, file `security.yml`) runs on every push to `main` and on
+merge requests. The image is built and published only from `main`.
+
+- Blocking (the pipeline fails and no image is published):
+  - `go vet`, a `gofmt` check and the test suite;
+  - `govulncheck`: known vulnerabilities in Go code paths this app actually reaches;
+  - `betterleaks`: secrets committed to the repository (maintained Gitleaks successor, v1);
+    the CI reads `.gitleaks.toml` (v1 format); the local betterleaks 2 reads `.betterleaks.toml`
+    (expression format). Keep the two in step;
+  - `trivy`: critical vulnerabilities that have a fix, secrets and misconfigurations.
+- Informative (reported, not blocking): `gosec`, `semgrep`, `hadolint` (Dockerfile), `yamllint`,
+  and `poutine` (security of the CI pipeline itself).
+
+**The test suite** runs the real routes and templates:
+
+- security headers on every response (CSP without inline code, `nosniff`, referrer and frame
+  policies), and no inline script or style in any page, so the CSP really holds;
+- pages, 404, health check, robots.txt, release notes page and JSON, and that every `VERSION`
+  has its changelog entry;
+- language choice (query, cookie, browser, default) and every text present in both languages;
+- a panic costs one request a 500 without showing its text;
+- the container healthcheck finds the server whatever form `VIGIA_ONE_LISTEN` takes; bad settings
+  are refused at start.
+
+**Reviews.** None yet beyond the automated checks above. List here what is actually done
+(manual review, Strix runs) with dates; don't claim more.
+
+**Reporting a vulnerability.** Write to contato@gutocarvalho.net. Please don't open a public
+issue for it.
+
+## Architecture
+
+**Why it exists.** Each app of the family has its own panel, good for one team. An
+organization with several of them, or someone who looks after several organizations, needs one
+place that keeps them apart. Making each app multi-organization would break them for the people
+who run them alone; a separate platform keeps them simple.
+
+**How it works.**
+
+1. An app queues each change in its own database, in the same transaction, and a worker sends
+   batches to `POST /api/ingest/v1/{component}` (goweb `report`, decision 0013 there).
+2. The token says which organization and which component the batch belongs to; nothing in the
+   batch can say otherwise. Each item is decoded strictly into the kind's type in goweb
+   `report`; the latest batch wins for each key.
+3. A batch id already taken from that installation answers 409, so a resend after a lost answer
+   stores nothing twice. An item that can never be valid is listed in `bad_items` (the app drops
+   it); a kind this version doesn't know yet answers 422 and the app keeps it queued.
+4. The pages read only the organization in their path.
+
+**Components.**
+
+```
+apps in the client's network ──HTTPS, outbound──▶ reverse proxy ──▶ vigia-one ──▶ PostgreSQL
+browser ──HTTPS──────────────────────────────────▶ reverse proxy ──▶ vigia-one
+```
+
+**Where data lives.** In PostgreSQL (or one SQLite file): the organizations, the installations
+(the token's SHA-256 only), the latest state of each reported item, the batch ids of the last
+7 days and the counts of items an app dropped. What the apps send is already public data
+(registra sends only published rounds, without authors). Local accounts, when used, are in the
+data directory.
+
+## Install
+
+```sh
+cp .env.example .env     # adjust if needed
+docker compose up -d --build
+```
+
+It listens on 127.0.0.1:8080; put it behind your reverse proxy with HTTPS. Settings:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `VIGIA_ONE_LISTEN` | `:8080` | address to listen on (`host:port` or `:port`); the healthcheck follows it |
+| `VIGIA_ONE_LANG` | `en` | language when the browser asks for neither pt nor en |
+| `VIGIA_ONE_DATA_DIR` | `data` | local accounts, and the SQLite file when `VIGIA_ONE_DB` is not set |
+| `VIGIA_ONE_DB` | `<DATA_DIR>/vigia-one.db` | a `postgres://` DSN, or a SQLite file |
+| `VIGIA_ONE_BASE_URL`, `VIGIA_ONE_SECRET`, `VIGIA_ONE_AUTH`... | | sign-in, see goweb `auth` and `.env.example` |
+
+The published image is `registry.gutocarvalho.net/images/vigia-one:<X.Y.Z-BUILD>`.
+
+## Development
+
+See [AGENTS.md](AGENTS.md) for the commands, the map of the code and the rules a change must keep,
+and [docs/decisions/](docs/decisions/) for why the expensive choices were made.
+
+## License
+
+AGPL-3.0-or-later. See [LICENSE](LICENSE).
