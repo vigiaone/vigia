@@ -24,7 +24,7 @@ holds no credential of the monitored systems: those stay in the client's network
 1. Create the organization and an installation for each app that will report:
 
    ```sh
-   vigia-one org add gcn "Bolha and GCN"
+   vigia-one org add gcn "Bolha and GCN" --central-id <the organization's id at the central>
    vigia-one install add gcn registra "registra at the office"   # prints the token once
    ```
 
@@ -37,9 +37,11 @@ holds no credential of the monitored systems: those stay in the client's network
      token_env: VIGIA_CENTRAL_TOKEN
    ```
 
-3. Sign in and open `/<org>/` (installations: version, last report, items lost in the app's
-   queue) and `/<org>/registra` (the published rounds). Until organizations come from the
-   central sign-in (goweb decision 0012), these pages are for global administrators.
+3. Sign in. Each person lands on the first organization where the central sign-in gave them a
+   role (owner, admin, editor or viewer), and the header switches between them. `/<org>/` lists
+   the installations (version, last report, items lost in the app's queue) and
+   `/<org>/registra` the published rounds. An organization where someone has no role answers
+   like one that doesn't exist.
 
 `vigia-one install list [org]` and `vigia-one install revoke <id>` manage the installations;
 a revoked token is refused at once.
@@ -98,7 +100,10 @@ who run them alone; a separate platform keeps them simple.
 3. A batch id already taken from that installation answers 409, so a resend after a lost answer
    stores nothing twice. An item that can never be valid is listed in `bad_items` (the app drops
    it); a kind this version doesn't know yet answers 422 and the app keeps it queued.
-4. The pages read only the organization in their path.
+4. The pages read only the organization in their path, and only for someone with a role there
+   (goweb `auth.RequireOrg`). Roles come from the central sign-in (Zitadel): the OIDC app asserts
+   the project's roles on the ID token, and vigia-one reads the project's own roles claim; they
+   are matched on the organization's id at the central, bound once to a slug.
 
 **Components.**
 

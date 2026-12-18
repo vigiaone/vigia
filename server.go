@@ -26,6 +26,7 @@ type server struct {
 func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) {
 	s := &server{cfg: cfg, tmpl: tmpl, st: st, now: time.Now, ingestLimit: newRateLimit(120)}
 	ac := cfg.auth
+	ac.Orgs = st.orgs
 	ac.Title, ac.Family, ac.Version = "vigia-one", cfg.family, version
 	ac.Lang = s.language
 	ac.OnError = func(w http.ResponseWriter, r *http.Request, status int, _ string) {
@@ -62,11 +63,12 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /release-notes", s.handleNotes)
 	mux.Handle("GET /release-notes.json", relnotes.JSONHandler("vigia-one", version, releases))
 	// An organization's pages live at /<org>/: on their own router behind the catch-all, so
-	// the app's own top-level paths (assets, api, login...) always win. Until organizations
-	// come from the central sign-in (goweb decision 0012), they are for global admins only.
+	// the app's own top-level paths (assets, api, login...) always win. Who enters is goweb's
+	// RequireOrg (decision 0012 there): a role in that organization from the central sign-in,
+	// or a global administrator; anyone else gets the 404 of an organization that doesn't exist.
 	orgs := http.NewServeMux()
-	orgs.Handle("GET /{org}/{$}", s.auth.Require(auth.Admin, http.HandlerFunc(s.handleOrg)))
-	orgs.Handle("GET /{org}/registra", s.auth.Require(auth.Admin, http.HandlerFunc(s.handleRegistra)))
+	orgs.Handle("GET /{org}/{$}", s.auth.RequireOrg(auth.Viewer, http.HandlerFunc(s.handleOrg)))
+	orgs.Handle("GET /{org}/registra", s.auth.RequireOrg(auth.Viewer, http.HandlerFunc(s.handleRegistra)))
 	orgs.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, http.StatusNotFound)
 	})
@@ -119,8 +121,9 @@ type page struct {
 	Releases template.HTML
 	Status   int
 	User     *auth.User
-	Org      org
-	Orgs     []org
+	Org      auth.Org
+	Role     auth.OrgRole
+	Orgs     []auth.Membership // the person's organizations, for the switcher
 	Installs []installView
 	Rounds   []roundView
 }
@@ -131,13 +134,24 @@ func (s *server) newPage(w http.ResponseWriter, r *http.Request) page {
 	if s.auth != nil {
 		if u, ok := s.auth.User(r); ok {
 			p.User = &u
+			if ms, err := s.auth.Memberships(r); err == nil {
+				p.Orgs = ms
+			} else {
+				log.Printf("memberships: %v", err)
+			}
 		}
 	}
 	return p
 }
 
+// handleIndex: the public page; someone signed in lands on their first organization.
 func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
-	s.render(w, http.StatusOK, "index.html", s.newPage(w, r))
+	p := s.newPage(w, r)
+	if p.User != nil && len(p.Orgs) > 0 {
+		http.Redirect(w, r, p.Orgs[0].Org.URL("/"), http.StatusFound)
+		return
+	}
+	s.render(w, http.StatusOK, "index.html", p)
 }
 
 func (s *server) handleNotes(w http.ResponseWriter, r *http.Request) {

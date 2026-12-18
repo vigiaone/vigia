@@ -111,7 +111,7 @@ func (w *world) signIn(t *testing.T, name, level string) *http.Client {
 func (w *world) install(t *testing.T, orgSlug, component string) (installation, string) {
 	t.Helper()
 	ctx := context.Background()
-	if err := w.st.ensureOrg(ctx, org{Slug: orgSlug, Name: strings.ToUpper(orgSlug)}, time.Now()); err != nil {
+	if err := w.st.orgs.Ensure(ctx, auth.Org{Slug: orgSlug, Name: strings.ToUpper(orgSlug)}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	in, token, err := w.st.addInstallation(ctx, orgSlug, component, "test", time.Now())

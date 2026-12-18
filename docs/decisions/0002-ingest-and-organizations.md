@@ -34,9 +34,9 @@ until acknowledged. This platform is the other end, and it holds several organiz
   422 without the list, so the app keeps it queued until the platform is updated. A batch too
   large (body, item count, one item) answers 413, so the app sends less.
 - **An organization's pages read only that organization** (`/<org>/...`), on their own router
-  behind the catch-all so the app's own paths always win. Until goweb 0012 brings roles per
-  organization from the central sign-in, only global administrators see them; an unknown
-  organization is a 404.
+  behind the catch-all so the app's own paths always win, behind goweb's `RequireOrg` (its
+  decision 0012): a role there from the central sign-in, or a global administrator. The
+  organizations live in goweb's `auth_orgs` table, each bound once to its id at the central.
 
 ## Consequences
 
@@ -44,5 +44,4 @@ until acknowledged. This platform is the other end, and it holds several organiz
   `vigia-one install revoke`.
 - A new component is a new entry in `components` and `kinds`, with goweb's example payloads in
   the tests.
-- Revisit when an app needs history (every round, not only the latest of each key) or when
-  organizations come from the central sign-in.
+- Revisit when an app needs history (every round, not only the latest of each key).

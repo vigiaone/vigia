@@ -12,7 +12,8 @@
 <header class="top">
   <a class="brand" href="/"><span class="bubble"></span>{{.T.title}}</a>
   <nav class="toplinks">
-    <a class="toggle" href="/release-notes"{{if .Notes}} aria-current="page"{{end}}>{{.T.notes}}</a>
+    {{if gt (len .Orgs) 1}}{{range .Orgs}}<a class="toggle" href="{{.Org.URL "/"}}"{{if eq .Org.Slug $.Org.Slug}} aria-current="page"{{end}}>{{.Org.Name}}</a>
+    {{end}}{{end}}    <a class="toggle" href="/release-notes"{{if .Notes}} aria-current="page"{{end}}>{{.T.notes}}</a>
     {{if .User}}<a class="toggle" href="/account">{{.T.account}}</a>{{else}}<a class="toggle" href="/login">{{.T.signin}}</a>{{end}}
     <span class="langsel"><a href="?lang=pt"{{if eq .Lang "pt"}} aria-current="true"{{end}}>PT</a>·<a href="?lang=en"{{if eq .Lang "en"}} aria-current="true"{{end}}>EN</a></span>
   </nav>

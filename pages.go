@@ -2,12 +2,12 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"log"
 	"net/http"
 	"strings"
 	"time"
 
+	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
 )
 
@@ -48,25 +48,15 @@ var saoPaulo = func() *time.Location {
 	return l
 }()
 
-// orgPage loads the request's organization, or answers 404.
+// orgPage is the page of the organization RequireOrg let the request into.
 func (s *server) orgPage(w http.ResponseWriter, r *http.Request) (page, bool) {
-	slug := r.PathValue("org")
-	if checkOrgSlug(slug) != nil {
+	m, ok := auth.OrgOf(r.Context())
+	if !ok { // a route without RequireOrg: never show anything
 		s.renderError(w, r, http.StatusNotFound)
-		return page{}, false
-	}
-	o, err := s.st.org(r.Context(), slug)
-	if errors.Is(err, errNotFound) {
-		s.renderError(w, r, http.StatusNotFound)
-		return page{}, false
-	}
-	if err != nil {
-		log.Printf("org %s: %v", slug, err)
-		s.renderError(w, r, http.StatusInternalServerError)
 		return page{}, false
 	}
 	p := s.newPage(w, r)
-	p.Org = o
+	p.Org, p.Role = m.Org, m.Role
 	return p, true
 }
 

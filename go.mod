@@ -25,3 +25,5 @@ require (
 	modernc.org/sqlite v1.62.0 // indirect
 	rsc.io/qr v0.2.0 // indirect
 )
+
+replace gitlab.gutocarvalho.net/open/gcn/goweb => ../goweb

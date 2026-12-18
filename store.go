@@ -9,10 +9,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"regexp"
+	"slices"
 	"strings"
 	"time"
 
+	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/dbkit"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/pgkit"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/sqlitekit"
@@ -23,14 +24,9 @@ import (
 // accident (TestOrgIsolation).
 
 var schema = []string{`
-CREATE TABLE IF NOT EXISTS orgs (
-  slug TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  created_at TEXT NOT NULL
-);
 CREATE TABLE IF NOT EXISTS installations (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  org TEXT NOT NULL REFERENCES orgs(slug),
+  org TEXT NOT NULL REFERENCES auth_orgs(slug),
   component TEXT NOT NULL,
   name TEXT NOT NULL,
   token_hash TEXT NOT NULL UNIQUE,
@@ -68,14 +64,9 @@ CREATE TABLE IF NOT EXISTS dropped (
 `}
 
 var pgSchema = []pgkit.Migration{{Name: "vigia-one-1", SQL: `
-CREATE TABLE IF NOT EXISTS orgs (
-  slug TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL
-);
 CREATE TABLE IF NOT EXISTS installations (
   id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  org TEXT NOT NULL REFERENCES orgs(slug),
+  org TEXT NOT NULL REFERENCES auth_orgs(slug),
   component TEXT NOT NULL,
   name TEXT NOT NULL,
   token_hash TEXT NOT NULL UNIQUE,
@@ -112,7 +103,10 @@ CREATE TABLE IF NOT EXISTS dropped (
 );
 `}}
 
-type store struct{ db *sql.DB }
+type store struct {
+	db   *sql.DB
+	orgs *auth.OrgStore // the organizations: goweb's table (decision 0012 there)
+}
 
 func (s *store) q(query string) string { return dbkit.Rebind(s.db, query) }
 
@@ -122,87 +116,30 @@ func isDSN(target string) bool {
 
 func openStore(target string) (*store, error) {
 	if isDSN(target) {
-		db, err := pgkit.Open(target, pgkit.Options{}, pgSchema...)
+		db, err := pgkit.Open(target, pgkit.Options{}, append(slices.Clone(auth.OrgMigrations), pgSchema...)...)
 		if err != nil {
 			return nil, err
 		}
-		return &store{db: db}, nil
+		return newStore(db), nil
 	}
-	db, err := sqlitekit.Open(target, false, schema...)
+	db, err := sqlitekit.Open(target, false, append([]string{auth.OrgSchema}, schema...)...)
 	if err != nil {
 		return nil, err
 	}
-	return &store{db: db}, nil
+	return newStore(db), nil
+}
+
+func newStore(db *sql.DB) *store {
+	return &store{db: db, orgs: &auth.OrgStore{DB: db}}
 }
 
 func (s *store) Close() error { return s.db.Close() }
 
 func ts(t time.Time) string { return t.UTC().Format(dbkit.TimeLayout) }
 
-// ---- organizations
-
-var orgSlug = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}$`)
-
-// reservedSlugs are top-level routes and words that read as levels (goweb decision 0012).
-var reservedSlugs = map[string]bool{"api": true, "assets": true, "auth": true, "login": true, "logout": true,
-	"account": true, "admin": true, "editor": true, "viewer": true, "none": true, "healthz": true,
-	"release-notes": true, "robots": true, "static": true}
-
-func checkOrgSlug(slug string) error {
-	if !orgSlug.MatchString(slug) {
-		return fmt.Errorf("organization %q: a-z, 0-9 and -, 2 to 31 characters, starting with a letter", slug)
-	}
-	if reservedSlugs[slug] {
-		return fmt.Errorf("organization %q: reserved name", slug)
-	}
-	return nil
-}
-
-type org struct {
-	Slug string
-	Name string
-}
-
-// ensureOrg creates or renames an organization (the YAML's orgs: list, applied at start).
-func (s *store) ensureOrg(ctx context.Context, o org, now time.Time) error {
-	if err := checkOrgSlug(o.Slug); err != nil {
-		return err
-	}
-	if strings.TrimSpace(o.Name) == "" || len(o.Name) > 100 {
-		return fmt.Errorf("organization %s: a name of 1 to 100 characters", o.Slug)
-	}
-	_, err := s.db.ExecContext(ctx, s.q(`INSERT INTO orgs (slug, name, created_at) VALUES (?, ?, ?)
-  ON CONFLICT (slug) DO UPDATE SET name = excluded.name`), o.Slug, o.Name, ts(now))
-	return err
-}
-
-func (s *store) orgs(ctx context.Context) ([]org, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT slug, name FROM orgs ORDER BY slug`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []org
-	for rows.Next() {
-		var o org
-		if err := rows.Scan(&o.Slug, &o.Name); err != nil {
-			return nil, err
-		}
-		out = append(out, o)
-	}
-	return out, rows.Err()
-}
+// ---- organizations: auth.OrgStore (slug, name, the central's organization id)
 
 var errNotFound = errors.New("not found")
-
-func (s *store) org(ctx context.Context, slug string) (org, error) {
-	var o org
-	err := s.db.QueryRowContext(ctx, s.q(`SELECT slug, name FROM orgs WHERE slug = ?`), slug).Scan(&o.Slug, &o.Name)
-	if errors.Is(err, sql.ErrNoRows) {
-		return o, errNotFound
-	}
-	return o, err
-}
 
 // ---- installations: one app installed at a client, with the token it reports with
 
@@ -231,7 +168,7 @@ type installation struct {
 // addInstallation creates an installation and returns its token, shown once: only its hash
 // is kept (a 256-bit random token needs no slow hash).
 func (s *store) addInstallation(ctx context.Context, orgSlug, component, name string, now time.Time) (installation, string, error) {
-	if _, err := s.org(ctx, orgSlug); err != nil {
+	if _, err := s.orgs.Get(ctx, orgSlug); err != nil {
 		return installation{}, "", fmt.Errorf("organization %q: %w", orgSlug, err)
 	}
 	if !components[component] {

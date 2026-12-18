@@ -44,6 +44,7 @@ var translations = map[string]map[string]string{
 		"error_404":     "Página não encontrada.",
 		"error_500":     "Erro interno. Tente de novo em instantes.",
 		"error_other":   "Não foi possível atender o pedido.",
+		"error_403":     "Sua conta não tem papel em nenhuma organização daqui. Peça um convite a quem cuida da sua organização.",
 	},
 	"en": {
 		"title":         "vigia-one",
@@ -79,6 +80,7 @@ var translations = map[string]map[string]string{
 		"error_404":     "Page not found.",
 		"error_500":     "Internal error. Try again in a moment.",
 		"error_other":   "The request could not be served.",
+		"error_403":     "Your account has no role in any organization here. Ask whoever looks after your organization for an invitation.",
 	},
 }
 

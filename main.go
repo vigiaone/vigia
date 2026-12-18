@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -115,7 +116,10 @@ const usage = `vigia-one: the central platform the family's apps report to.
 
   vigia-one                         serve (settings: VIGIA_ONE_* variables, see .env.example)
   vigia-one -healthcheck            probe the local server (container healthcheck)
-  vigia-one org add <slug> <name>   create (or rename) an organization
+  vigia-one org add <slug> <name> [--central-id ID]
+                                    create (or rename) an organization; ID is its organization
+                                    id at the central sign-in, set once
+
   vigia-one org list
   vigia-one install add <org> <component> <name>
                                     an installation of an app at a client; prints its token once
@@ -220,21 +224,27 @@ func runCommand(args []string, stdin io.Reader, out io.Writer) error {
 	}
 	switch args[0] + " " + sub {
 	case "org add":
-		if len(args) < 4 {
-			return errors.New("usage: vigia-one org add <slug> <name>")
+		rest, central := args[2:], ""
+		if i := slices.Index(rest, "--central-id"); i >= 0 && i+1 < len(rest) {
+			central = rest[i+1]
+			rest = slices.Delete(slices.Clone(rest), i, i+2)
 		}
-		if err := st.ensureOrg(ctx, org{Slug: args[2], Name: strings.Join(args[3:], " ")}, now); err != nil {
+		if len(rest) < 2 {
+			return errors.New("usage: vigia-one org add <slug> <name> [--central-id ID]")
+		}
+		if err := st.orgs.Ensure(ctx, auth.Org{Slug: rest[0], Name: strings.Join(rest[1:], " "), ProviderID: central}, now); err != nil {
 			return err
 		}
+		args = append(args[:2], rest...)
 		fmt.Fprintf(out, "organization %s\n", args[2])
 		return nil
 	case "org list":
-		list, err := st.orgs(ctx)
+		list, err := st.orgs.List(ctx)
 		if err != nil {
 			return err
 		}
 		for _, o := range list {
-			fmt.Fprintf(out, "%s\t%s\n", o.Slug, o.Name)
+			fmt.Fprintf(out, "%s\t%s\t%s\n", o.Slug, o.Name, o.ProviderID)
 		}
 		return nil
 	case "install add":

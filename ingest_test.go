@@ -106,7 +106,7 @@ func TestOrgIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := readAll(res)
-	if res.StatusCode != 200 || !strings.Contains(body, "1.1.1-alfa") || strings.Contains(body, "beta") {
+	if res.StatusCode != 200 || !strings.Contains(body, "1.1.1-alfa") || strings.Contains(body, "2.2.2-beta") || strings.Contains(body, "3.3.3-beta") {
 		t.Fatalf("alfa page: %d\n%s", res.StatusCode, body)
 	}
 	res, _ = admin.Get(w.ts.URL + "/nada/registra")

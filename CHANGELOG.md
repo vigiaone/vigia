@@ -12,6 +12,10 @@ published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
   and its installations (version, last report, items lost in the queue) at `/<org>/`.
 - `vigia-one org add|list` and `vigia-one install add|list|revoke` on the command line; the
   token is shown once and only its hash is kept.
-- Sign-in through goweb (local accounts, OIDC or Mastodon). Until organizations come from the
-  central sign-in, an organization's pages are for global administrators only.
+- Sign-in through the central (OIDC, goweb 0.13 organizations): each person sees the
+  organizations where the central gave them a role, with a switcher in the header, and lands
+  on the first one. Anyone else gets the same 404 as an organization that doesn't exist.
+  Global administrators are named accounts (`VIGIA_ONE_GLOBAL_ADMINS`) or local accounts.
+  `vigia-one org add <slug> <name> --central-id <id>` binds an organization to its id at the
+  central, once.
 - PostgreSQL or SQLite.

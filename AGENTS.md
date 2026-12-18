@@ -20,7 +20,7 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are VIGIA_ONE_* vari
 | File | What it holds |
 |---|---|
 | `main.go` | config from env (VIGIA_ONE_*), the commands (`org`, `install`, `user`), `-healthcheck`, the HTTP server with its timeouts, graceful shutdown, pruning old batch ids |
-| `store.go` | PostgreSQL or SQLite (goweb pgkit/sqlitekit): organizations, installations (token hash), the latest item per key |
+| `store.go` | PostgreSQL or SQLite (goweb pgkit/sqlitekit): organizations (goweb `auth.OrgStore`), installations (token hash), the latest item per key |
 | `ingest.go` | `POST /api/ingest/v1/{component}`: the receiving side of goweb `report`; `kinds` checks each kind's data strictly |
 | `limit.go` | batches per installation per minute |
 | `pages.go` | an organization's pages: `/<org>/` and `/<org>/registra` |
