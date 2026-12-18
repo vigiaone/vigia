@@ -2,7 +2,7 @@ module gitlab.gutocarvalho.net/open/gcn/vigia-one
 
 go 1.26.0
 
-require gitlab.gutocarvalho.net/open/gcn/goweb v0.12.0
+require gitlab.gutocarvalho.net/open/gcn/goweb v0.13.0
 
 require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
@@ -25,5 +25,3 @@ require (
 	modernc.org/sqlite v1.62.0 // indirect
 	rsc.io/qr v0.2.0 // indirect
 )
-
-replace gitlab.gutocarvalho.net/open/gcn/goweb => ../goweb
