@@ -175,3 +175,92 @@ func readAll(res *http.Response) string {
 		}
 	}
 }
+
+// The 35 rounds registra imported from the first "Updates" posts (registra's testdata, as its
+// reportRound sends them): some items have no app or version. None may be dropped.
+func TestRealRegistraRoundsAccepted(t *testing.T) {
+	b, err := os.ReadFile("testdata/registra-rounds-real.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rounds []json.RawMessage
+	if err := json.Unmarshal(b, &rounds); err != nil || len(rounds) != 35 {
+		t.Fatalf("%d rounds, %v", len(rounds), err)
+	}
+	for i, r := range rounds {
+		if err := checkRegistraRound(r); err != nil {
+			t.Errorf("round %d: %v", i, err)
+		}
+	}
+	w := newWorld(t, "gcn")
+	_, token := w.install(t, "gcn", "registra")
+	var items []report.Item
+	for i, r := range rounds {
+		items = append(items, item("real-"+strings.Repeat("x", i%3)+string(rune('a'+i%26))+string(rune('a'+i/26)), r))
+	}
+	if code, body := w.send(t, token, "registra", batch("registra", items...)); code != 202 {
+		t.Fatalf("%d %s", code, body)
+	}
+	admin := w.signIn(t, "ana", "admin")
+	res, _ := admin.Get(w.ts.URL + "/gcn/registra")
+	if body := readAll(res); res.StatusCode != 200 {
+		t.Fatalf("%d\n%s", res.StatusCode, body)
+	}
+}
+
+// One live installation per organization and component; revoke, then add.
+func TestOneLiveInstallation(t *testing.T) {
+	w := newWorld(t, "gcn")
+	in, _ := w.install(t, "gcn", "registra")
+	ctx := context.Background()
+	if _, _, err := w.st.addInstallation(ctx, "gcn", "registra", "second", time.Now()); err == nil {
+		t.Fatal("a second live registra was accepted")
+	}
+	if err := w.st.revokeInstallation(ctx, in.ID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := w.st.addInstallation(ctx, "gcn", "registra", "second", time.Now()); err != nil {
+		t.Fatalf("after revoke: %v", err)
+	}
+	if _, _, err := w.st.addInstallation(ctx, "nada", "registra", "x", time.Now()); err == nil {
+		t.Fatal("installation for an unknown organization")
+	}
+	if _, _, err := w.st.addInstallation(ctx, "gcn", "outro", "x", time.Now()); err == nil {
+		t.Fatal("installation of an unknown component")
+	}
+}
+
+// Too many items or an item too large: 413, which the client answers by sending less.
+func TestIngestTooLarge(t *testing.T) {
+	w := newWorld(t, "gcn")
+	_, token := w.install(t, "gcn", "registra")
+	var many []report.Item
+	for i := 0; i <= report.MaxItems; i++ {
+		many = append(many, item(strings.Repeat("k", 1+i%5)+string(rune('a'+i%26)), round("published", "1")))
+	}
+	if code, _ := w.send(t, token, "registra", batch("registra", many...)); code != 413 {
+		t.Errorf("too many items: %d", code)
+	}
+	big := `{"status":"published","note":"` + strings.Repeat("a", report.MaxItemData) + `"}`
+	if code, _ := w.send(t, token, "registra", batch("registra", item("big", json.RawMessage(big)))); code != 413 {
+		t.Errorf("item too large: %d", code)
+	}
+}
+
+// Links from the apps become hrefs only when they are web links.
+func TestLinksGuarded(t *testing.T) {
+	w := newWorld(t, "gcn")
+	_, token := w.install(t, "gcn", "registra")
+	r := report.RegistraRound{Status: "published", PublishedAt: time.Now(), PostURL: "javascript:alert(1)",
+		Items: []report.RegistraItem{{App: "a", Name: "A", Upstream: "data:text/html,x"}}}
+	data, _ := json.Marshal(r)
+	if code, _ := w.send(t, token, "registra", batch("registra", item("r", data))); code != 202 {
+		t.Fatal(code)
+	}
+	admin := w.signIn(t, "ana", "admin")
+	res, _ := admin.Get(w.ts.URL + "/gcn/registra")
+	body := readAll(res)
+	if strings.Contains(body, "javascript:") || strings.Contains(body, "data:text") || strings.Contains(body, "ZgotmplZ") {
+		t.Fatalf("unsafe link on the page:\n%s", body)
+	}
+}

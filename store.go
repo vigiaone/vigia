@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS installations (
   instance TEXT NOT NULL DEFAULT '',
   revoked_at TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS installations_live ON installations (org, component) WHERE revoked_at IS NULL;
 CREATE TABLE IF NOT EXISTS batches (
   installation_id INTEGER NOT NULL,
   batch_id TEXT NOT NULL,
@@ -84,6 +85,7 @@ CREATE TABLE IF NOT EXISTS installations (
   instance TEXT NOT NULL DEFAULT '',
   revoked_at TIMESTAMPTZ
 );
+CREATE UNIQUE INDEX IF NOT EXISTS installations_live ON installations (org, component) WHERE revoked_at IS NULL;
 CREATE TABLE IF NOT EXISTS batches (
   installation_id BIGINT NOT NULL,
   batch_id TEXT NOT NULL,
@@ -238,6 +240,17 @@ func (s *store) addInstallation(ctx context.Context, orgSlug, component, name st
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 100 || strings.ContainsAny(name, "\r\n\t") {
 		return installation{}, "", errors.New("a name of 1 to 100 characters, one line")
+	}
+	// One live installation per organization and component: the items are keyed by both, and
+	// two registras of one organization would overwrite each other's rounds. Rotating a token
+	// is revoke, then add.
+	var live int
+	if err := s.db.QueryRowContext(ctx, s.q(`SELECT COUNT(*) FROM installations WHERE org = ? AND component = ? AND revoked_at IS NULL`),
+		orgSlug, component).Scan(&live); err != nil {
+		return installation{}, "", err
+	}
+	if live > 0 {
+		return installation{}, "", fmt.Errorf("%s already has a live %s installation: revoke it first (vigia-one install revoke <id>)", orgSlug, component)
 	}
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {

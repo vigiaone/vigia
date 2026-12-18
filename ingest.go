@@ -46,6 +46,10 @@ func strictDecode(data json.RawMessage, into any) error {
 	return nil
 }
 
+// checkRegistraRound lists in bad_items only what registra itself never sends: a shape that
+// doesn't decode, a status other than the two public ones, or the dates they need. Content
+// rules (versions, links) stay registra's: rounds imported from old posts carry items with no
+// app or version, and the pages here guard what they show.
 func checkRegistraRound(data json.RawMessage) error {
 	var r report.RegistraRound
 	if err := strictDecode(data, &r); err != nil {
@@ -53,19 +57,8 @@ func checkRegistraRound(data json.RawMessage) error {
 	}
 	switch r.Status {
 	case "published":
-		if r.PublishedAt.IsZero() || len(r.Items) == 0 || len(r.Items) > 500 {
-			return errors.New("a published round needs published_at and 1 to 500 items")
-		}
-		if r.PostURL != "" && !strings.HasPrefix(r.PostURL, "https://") {
-			return errors.New("post_url must be https")
-		}
-		for _, it := range r.Items {
-			if it.App == "" || it.Name == "" || it.To == "" {
-				return errors.New("an item needs app, name and to")
-			}
-			if it.Upstream != "" && !strings.HasPrefix(it.Upstream, "https://") {
-				return errors.New("upstream must be https")
-			}
+		if r.PublishedAt.IsZero() {
+			return errors.New("a published round needs published_at")
 		}
 	case "retracted":
 		if r.RetractedAt.IsZero() || len(r.Items) > 0 {
@@ -113,7 +106,13 @@ func (s *server) handleIngest(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusTooManyRequests, "rate")
 		return
 	}
-	b, err := report.ReadBatch(http.MaxBytesReader(w, r.Body, report.MaxBatchBody))
+	// one byte over the limit, so ReadBatch's own limit is what trips
+	b, err := report.ReadBatch(http.MaxBytesReader(w, r.Body, report.MaxBatchBody+1))
+	if err != nil && tooLarge(b, err) {
+		// the client halves the batch, down to dropping a single item that is too large
+		jsonError(w, http.StatusRequestEntityTooLarge, "too_large")
+		return
+	}
 	if err != nil || b.Component != component {
 		jsonError(w, http.StatusBadRequest, "batch")
 		return
@@ -147,6 +146,20 @@ func (s *server) handleIngest(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(http.StatusAccepted)
 	}
+}
+
+// tooLarge: the batch was refused for its size (body, item count or one item's data), which
+// the client answers by sending less; anything else is a contract error it keeps queued.
+func tooLarge(b report.Batch, err error) bool {
+	if len(b.Items) > report.MaxItems || strings.Contains(err.Error(), "too large") {
+		return true
+	}
+	for _, it := range b.Items {
+		if len(it.Data) > report.MaxItemData {
+			return true
+		}
+	}
+	return false
 }
 
 var errDuplicateBatch = errors.New("batch already taken")
@@ -193,9 +206,10 @@ func (s *store) ingest(ctx context.Context, in installation, b report.Batch, now
 	return tx.Commit()
 }
 
-// droppedCount is how many items an installation lost to its queue's cap, per kind.
-func (s *store) droppedCount(ctx context.Context, id int64) (map[string]int, error) {
-	rows, err := s.db.QueryContext(ctx, s.q(`SELECT kind, n FROM dropped WHERE installation_id = ?`), id)
+// droppedCount is how many items an organization's installation lost to its queue's cap, per kind.
+func (s *store) droppedCount(ctx context.Context, orgSlug string, id int64) (map[string]int, error) {
+	rows, err := s.db.QueryContext(ctx, s.q(`SELECT d.kind, d.n FROM dropped d JOIN installations i ON i.id = d.installation_id
+  WHERE i.org = ? AND d.installation_id = ?`), orgSlug, id)
 	if err != nil {
 		return nil, err
 	}

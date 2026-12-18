@@ -7,12 +7,12 @@
 {{if not .Rounds}}<p class="small">{{.T.rounds_none}}</p>{{end}}
 {{range .Rounds}}
 <article class="card">
-  <p class="stamp mono">{{.ID}} · {{date .PublishedAt}}{{if .PostURL}} · <a href="{{.PostURL}}" rel="noopener noreferrer">{{$.T.post}}</a>{{end}}</p>
+  <p class="stamp mono">{{.ID}} · {{date .PublishedAt}}{{with link .PostURL}} · <a href="{{.}}" rel="noopener noreferrer">{{$.T.post}}</a>{{end}}</p>
   {{if .Note}}<p>{{if and (eq $.Lang "en") .NoteEN}}{{.NoteEN}}{{else}}{{.Note}}{{end}}</p>{{end}}
   <ul>{{range .Items}}
-    <li><strong>{{.Name}}</strong>{{if .Component}} ({{.Component}}){{end}} <span class="mono">{{.From}} → {{.To}}</span>
+    <li><strong>{{or .Name .App}}</strong>{{if .Component}} ({{.Component}}){{end}} {{if or .From .To}}<span class="mono">{{.From}} → {{.To}}</span>{{end}}{{if .Note}} {{if and (eq $.Lang "en") .NoteEN}}{{.NoteEN}}{{else}}{{.Note}}{{end}}{{end}}
       {{if .Level}}<span class="pill">{{.Level}}</span>{{end}}{{if .Security}} <span class="pill">{{$.T.security}}</span>{{end}}
-      {{if .Upstream}} · <a href="{{.Upstream}}" rel="noopener noreferrer">{{$.T.upstream}}</a>{{end}}</li>{{end}}
+      {{with link .Upstream}} · <a href="{{.}}" rel="noopener noreferrer">{{$.T.upstream}}</a>{{end}}</li>{{end}}
   </ul>
 </article>
 {{end}}

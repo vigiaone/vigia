@@ -15,6 +15,8 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.build=${BUILD}" -o 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /vigia-one /vigia-one
 USER 65532:65532
+# Local accounts (and the SQLite file when VIGIA_ONE_DB is not set): mount a volume here.
+ENV VIGIA_ONE_DATA_DIR=/data
 EXPOSE 8080
 # -healthcheck follows VIGIA_ONE_LISTEN, so changing the port keeps the check right.
 HEALTHCHECK --interval=30s --timeout=3s --retries=3 CMD ["/vigia-one", "-healthcheck"]

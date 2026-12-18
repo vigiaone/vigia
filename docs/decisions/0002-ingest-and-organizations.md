@@ -16,16 +16,23 @@ until acknowledged. This platform is the other end, and it holds several organiz
   token (shown once, SHA-256 kept) is bound to that organization and component. The batch and
   the path can only agree with it (403 for another component, 400 for a batch that says
   another); they never pick the organization.
+- **One live installation per organization and component.** Items are keyed by
+  `(org, component, kind, key)`; two registras of one organization would overwrite each other's
+  rounds. Rotating a token is revoke, then add. If an organization ever needs two, the key
+  gains the installation.
 - **The ingest route is 0013's contract**, not an `/api/v1` route of goweb's API standard: its
   callers are apps, its shape is fixed in goweb `report`, and it changes by `schema` there.
 - **The latest batch wins** for each `(org, component, kind, key)`, whatever its `at`: a
   correction resends a round with the same publication date.
 - **Batch ids are unique per installation** (409 on a replay, stores nothing) and kept 7 days.
   Drop counts are added only when a batch is accepted.
-- **Strict checks per kind**, decoding into goweb `report`'s type with unknown fields refused.
-  An item that can never be valid goes in `bad_items` (the app drops it); a kind this version
-  does not know answers 422 without the list, so the app keeps it queued until the platform is
-  updated.
+- **Strict shape, the app's own content rules.** Each kind decodes into goweb `report`'s type
+  with unknown fields refused. `bad_items` (the app drops them for good) lists only what the app
+  itself never sends: a shape that doesn't decode, an unknown status, a missing date. Content
+  rules stay the app's (registra's imported rounds have items with no app or version); the pages
+  guard what they show (only web links become links). A kind this version does not know answers
+  422 without the list, so the app keeps it queued until the platform is updated. A batch too
+  large (body, item count, one item) answers 413, so the app sends less.
 - **An organization's pages read only that organization** (`/<org>/...`), on their own router
   behind the catch-all so the app's own paths always win. Until goweb 0012 brings roles per
   organization from the central sign-in, only global administrators see them; an unknown

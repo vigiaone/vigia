@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
@@ -24,6 +25,13 @@ type roundView struct {
 }
 
 var funcs = map[string]any{
+	// link: only web links become hrefs (data from the apps is public, not trusted)
+	"link": func(u string) string {
+		if strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://") {
+			return u
+		}
+		return ""
+	},
 	"date": func(t time.Time) string {
 		if t.IsZero() {
 			return ""
@@ -75,7 +83,7 @@ func (s *server) handleOrg(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, in := range ins {
 		v := installView{installation: in}
-		d, err := s.st.droppedCount(r.Context(), in.ID)
+		d, err := s.st.droppedCount(r.Context(), p.Org.Slug, in.ID)
 		if err != nil {
 			log.Printf("org %s dropped: %v", p.Org.Slug, err)
 		}
