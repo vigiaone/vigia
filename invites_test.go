@@ -358,7 +358,7 @@ func TestInvitesNewPerson(t *testing.T) {
 	if !strings.HasPrefix(tpl, "https://central.example/ui/v2/login/verify?") || !strings.Contains(tpl, "{{.Code}}") || !strings.Contains(tpl, "invite=true") {
 		t.Fatalf("invitation link: %q", tpl)
 	}
-	if got := f.named[nova.id]; got != "vigia.one · Org "+fcAlfa {
+	if got := f.named[nova.id]; got != "vigia · Org "+fcAlfa {
 		t.Fatalf("the invitation does not name the organization: %q", got)
 	}
 	// someone who never finished signing up, invited by another organization, gets it again

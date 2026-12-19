@@ -3,6 +3,15 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.5.1 — 2026-12-19
+
+### Changed
+- The product is called vigia (vigia.one is only the development domain): the header, the
+  title, the footer, the sign-in page and the invitation's name say "vigia"
+  (`VIGIA_ONE_INVITES_APP_NAME` defaults to `vigia`).
+- The organization's buttons no longer repeat a name: registra is "Auditoria" / "Audit",
+  atualiza "Atualizações pendentes" / "Pending updates".
+
 ## 0.5.0 — 2026-12-19
 
 ### Added

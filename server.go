@@ -29,7 +29,7 @@ func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) 
 		invites: newInvitesClient(cfg.invitesURL, cfg.invitesToken)}
 	ac := cfg.auth
 	ac.Orgs = st.orgs
-	ac.Title, ac.Family, ac.Version = "vigia-one", cfg.family, version
+	ac.Title, ac.Family, ac.Version = "vigia", cfg.family, version
 	ac.Lang = s.language
 	ac.OnError = func(w http.ResponseWriter, r *http.Request, status int, _ string) {
 		s.renderError(w, r, status)

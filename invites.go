@@ -66,7 +66,7 @@ func loadInvitesConfig(getenv func(string) string) (invitesConfig, error) {
 		listen: strings.TrimSpace(getenv("VIGIA_ONE_LISTEN")), token: get("TOKEN", ""),
 		centralURL: get("CENTRAL_URL", ""), centralHost: get("CENTRAL_HOST", ""), centralToken: get("CENTRAL_TOKEN", ""),
 		project: get("PROJECT", ""), peopleOrg: get("PEOPLE_ORG", ""), adminOrg: get("ADMIN_ORG", ""),
-		source: get("SOURCE", "oidc"), loginURL: strings.TrimRight(get("LOGIN_URL", ""), "/"), appName: get("APP_NAME", "vigia.one"),
+		source: get("SOURCE", "oidc"), loginURL: strings.TrimRight(get("LOGIN_URL", ""), "/"), appName: get("APP_NAME", "vigia"),
 	}
 	if c.listen == "" {
 		c.listen = ":8080" // its own container: the same port and healthcheck as the platform's
