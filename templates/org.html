@@ -5,15 +5,34 @@
   <p class="lede">{{.T.org_lede}}</p>
   <p><a class="btn" href="/{{.Org.Slug}}/registra">{{.T.registra}}</a> <a class="btn" href="/{{.Org.Slug}}/rastreia">{{.T.rastreia}}</a> <a class="btn" href="/{{.Org.Slug}}/atualiza">{{.T.atualiza}}</a>{{if and .Invites .Org.ProviderID (or (eq .Role "owner") (eq .Role "admin") (eq .Role ""))}} <a class="btn secondary" href="{{.Org.URL "/people"}}">{{.T.people_link}}</a>{{end}}</p>
 </section>
-<section class="card">
-  <h2>{{.T.installs}}</h2>
-  {{if not .Installs}}<p class="small">{{.T.installs_none}}</p>{{else}}
-  <table>
-    <thead><tr><th>{{.T.component}}</th><th>{{.T.inst_name}}</th><th>{{.T.version}}</th><th>{{.T.last_seen}}</th></tr></thead>
-    <tbody>{{range .Installs}}
-      <tr><td><span class="pill">{{.Component}}</span></td><td>{{.Name}}</td><td class="mono">{{.AppVersion}}</td>
-        <td>{{if not .RevokedAt.IsZero}}{{$.T.revoked}}{{else if .LastSeenAt.IsZero}}{{$.T.never}}{{else}}{{date .LastSeenAt}}{{end}}{{if .Dropped}} · {{.Dropped}} {{$.T.dropped}}{{end}}</td></tr>{{end}}
-    </tbody>
-  </table>{{end}}
-</section>
+{{if .Installs}}<div class="tiles">
+  <div class="tile"><div class="lab">{{.T.t_installs}}</div><div class="val">{{.OrgStats.Total}}</div></div>
+  <div class="tile"><div class="lab">{{.T.t_active}}</div><div class="val">{{.OrgStats.Active}}</div></div>
+  <div class="tile{{if .OrgStats.Quiet}} hl{{end}}"><div class="lab">{{.T.t_quiet}}</div><div class="val">{{.OrgStats.Quiet}}</div></div>
+  <div class="tile{{if .OrgStats.Dropped}} hl{{end}}"><div class="lab">{{.T.t_dropped}}</div><div class="val">{{.OrgStats.Dropped}}</div></div>
+</div>{{end}}
+
+<div class="cat"><h2>{{.T.installs}}</h2><div class="rule"></div></div>
+<div class="card ins">
+{{if not .Installs}}<p class="empty">{{.T.installs_none}}</p>{{else}}
+<table>
+  <thead><tr><th>{{.T.inst_name}}</th><th>{{.T.version}}</th><th>{{.T.last_seen}}</th><th>{{.T.state}}</th></tr></thead>
+  <tbody>{{range .Installs}}
+    <tr>
+      <td><a class="img" href="/{{$.Org.Slug}}/{{.Component}}">{{.Name}}</a><br><span class="pill src comp-{{.Component}}">{{.Component}}</span></td>
+      <td class="v">{{or .AppVersion "–"}}</td>
+      <td class="v">{{if .Ago}}{{printf $.T.ago .Ago}}<br><span class="small">{{date .LastSeenAt}}</span>{{else}}–{{end}}</td>
+      <td><span class="pill {{index $.T (print "stc_" .State)}}">{{index $.T (print "st_" .State)}}</span> <span class="pill {{if eq .Cadence "hourly"}}info{{end}}">{{index $.T (print "cad_" .Cadence)}}</span>{{if .Dropped}} <span class="pill danger">{{.Dropped}} {{$.T.lost}}</span>{{end}}</td>
+    </tr>{{end}}
+  </tbody>
+</table>{{end}}
+</div>
+
+{{if .Installs}}<div class="cat"><h2>{{.T.legend}}</h2><div class="rule"></div></div>
+<dl class="legend">
+  <div><dt><span class="pill ok">{{.T.st_active}}</span></dt><dd>{{.T.lg_active}}</dd></div>
+  <div><dt><span class="pill warn">{{.T.st_quiet}}</span> <span class="pill warn">{{.T.st_never}}</span></dt><dd>{{.T.lg_quiet}}</dd></div>
+  <div><dt><span class="pill info">{{.T.cad_hourly}}</span> <span class="pill">{{.T.cad_news}}</span></dt><dd>{{.T.lg_cadence}}</dd></div>
+  <div><dt><span class="pill danger">3 {{.T.lost}}</span></dt><dd>{{.T.lg_lost}}</dd></div>
+</dl>{{end}}
 {{template "foot" .}}

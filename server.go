@@ -141,6 +141,7 @@ type page struct {
 	Registra *registraView
 	Rastreia *rastreiaView
 	Atualiza *atualizaView
+	OrgStats orgStats
 	People   *peopleView
 	Invites  bool // the people page exists (VIGIA_ONE_INVITES_URL)
 }

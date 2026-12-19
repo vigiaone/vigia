@@ -99,3 +99,14 @@ form.invite input{min-width:18rem}
 .pill.src-web{--c:var(--info)}
 .pill.src-kube{--c:var(--accent)}
 @media (max-width:760px){.ups table{min-width:620px}}
+/* the organization's installations */
+.ins{padding:0;overflow-x:auto}
+.ins td{vertical-align:top}
+.ins .pill{white-space:nowrap}
+.ins a.img{color:var(--text);text-decoration:none}
+.ins a.img:hover{text-decoration:underline}
+.pill.comp-registra{--c:var(--info)}
+.pill.comp-rastreia{--c:var(--danger)}
+.pill.comp-atualiza{--c:var(--warn)}
+.pill.comp-vigia{--c:var(--ok)}
+@media (max-width:760px){.ins table{min-width:560px}}

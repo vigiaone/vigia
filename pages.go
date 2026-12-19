@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"strconv"
@@ -18,6 +19,46 @@ import (
 type installView struct {
 	installation
 	Dropped int
+	State   string // active, quiet, never, revoked
+	Cadence string // hourly (atualiza) or news (sends only when there is something new)
+	Ago     string // the last report, as "3 h"
+}
+
+// orgStats are the tiles of the organization's page.
+type orgStats struct{ Total, Active, Quiet, Dropped int }
+
+// quietAfter: how long a component that reports on a schedule may stay silent. Components that
+// report only when they have news (rastreia, registra) are never "quiet": silence is normal.
+var quietAfter = map[string]time.Duration{"atualiza": 3 * time.Hour}
+
+func installState(in installation, now time.Time) (state, cadence string) {
+	cadence = "news"
+	if _, ok := quietAfter[in.Component]; ok {
+		cadence = "hourly"
+	}
+	switch {
+	case !in.RevokedAt.IsZero():
+		return "revoked", cadence
+	case in.LastSeenAt.IsZero():
+		return "never", cadence
+	}
+	if d, ok := quietAfter[in.Component]; ok && now.Sub(in.LastSeenAt) > d {
+		return "quiet", cadence
+	}
+	return "active", cadence
+}
+
+// ago is a duration for people: "12 min", "3 h", "5 d".
+func ago(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return "1 min"
+	case d < time.Hour:
+		return fmt.Sprintf("%d min", int(d/time.Minute))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%d h", int(d/time.Hour))
+	}
+	return fmt.Sprintf("%d d", int(d/(24*time.Hour)))
 }
 
 type roundView struct {
@@ -84,8 +125,14 @@ func (s *server) handleOrg(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, http.StatusInternalServerError)
 		return
 	}
+	now := time.Now()
+	st := orgStats{}
 	for _, in := range ins {
 		v := installView{installation: in}
+		v.State, v.Cadence = installState(in, now)
+		if !in.LastSeenAt.IsZero() {
+			v.Ago = ago(now.Sub(in.LastSeenAt))
+		}
 		d, err := s.st.droppedCount(r.Context(), p.Org.Slug, in.ID)
 		if err != nil {
 			log.Printf("org %s dropped: %v", p.Org.Slug, err)
@@ -93,8 +140,19 @@ func (s *server) handleOrg(w http.ResponseWriter, r *http.Request) {
 		for _, n := range d {
 			v.Dropped += n
 		}
+		if v.State != "revoked" {
+			st.Total++
+			switch v.State {
+			case "active":
+				st.Active++
+			default:
+				st.Quiet++
+			}
+			st.Dropped += v.Dropped
+		}
 		p.Installs = append(p.Installs, v)
 	}
+	p.OrgStats = st
 	s.render(w, http.StatusOK, "org.html", p)
 }
 

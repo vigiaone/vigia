@@ -3,6 +3,16 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.5.2 — 2026-12-19
+
+### Changed
+- The organization's installations in the look of the apps' panels: tiles (installations,
+  active, no signal, items lost; the last two light up only when not zero), a section with the
+  table (name linking to the app's page with the app's tag, version, "3 h ago" with the date,
+  state tags) and a legend. "No signal": an app that reports every round (atualiza) silent for
+  over 3 hours, or an installation that never reported; apps that report only on news
+  (rastreia, registra) are never marked, and say so.
+
 ## 0.5.1 — 2026-12-19
 
 ### Changed

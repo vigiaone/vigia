@@ -1,0 +1,49 @@
+package main
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestInstallState(t *testing.T) {
+	now := time.Now()
+	for _, c := range []struct {
+		in             installation
+		state, cadence string
+	}{
+		{installation{Component: "atualiza", LastSeenAt: now.Add(-time.Hour)}, "active", "hourly"},
+		{installation{Component: "atualiza", LastSeenAt: now.Add(-4 * time.Hour)}, "quiet", "hourly"},
+		{installation{Component: "rastreia", LastSeenAt: now.Add(-30 * 24 * time.Hour)}, "active", "news"},
+		{installation{Component: "registra"}, "never", "news"},
+		{installation{Component: "atualiza", LastSeenAt: now, RevokedAt: now}, "revoked", "hourly"},
+	} {
+		if s, c2 := installState(c.in, now); s != c.state || c2 != c.cadence {
+			t.Errorf("%+v: %s %s, want %s %s", c.in, s, c2, c.state, c.cadence)
+		}
+	}
+	for d, want := range map[time.Duration]string{10 * time.Second: "1 min", 14 * time.Minute: "14 min", 5 * time.Hour: "5 h", 72 * time.Hour: "3 d"} {
+		if got := ago(d); got != want {
+			t.Errorf("ago(%v) = %q", d, got)
+		}
+	}
+}
+
+// The organization's page counts its installations and marks one gone silent.
+func TestOrgPageInstallations(t *testing.T) {
+	w := newWorld(t, "gcn")
+	in, _ := w.install(t, "alfa", "atualiza")
+	w.st.db.Exec(w.st.q(`UPDATE installations SET last_seen_at = ? WHERE id = ?`), ts(time.Now().Add(-5*time.Hour)), in.ID)
+	w.install(t, "alfa", "rastreia")
+	admin := w.signIn(t, "ana", "admin")
+	res, err := admin.Get(w.ts.URL + "/alfa/?lang=pt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := readAll(res)
+	for _, want := range []string{`class="pill warn">sem sinal`, `class="pill warn">nunca enviou`, "de hora em hora", "quando há novidade", "há 5 h", `href="/alfa/atualiza"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+}
