@@ -1,4 +1,4 @@
-module gitlab.gutocarvalho.net/open/gcn/vigia-one
+module gitlab.gutocarvalho.net/open/gcn/vigia
 
 go 1.26.0
 

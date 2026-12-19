@@ -1,5 +1,9 @@
-# vigia-one
+# vigia
 
+
+The central dashboard of the vigia family. **Formerly vigia-one:** the repository is now
+`open/gcn/vigia`; the command (`vigia-one`), the image (`images/vigia-one`) and the
+`VIGIA_ONE_*` settings keep their names, so installs don't change.
 
 The central platform of the vigia family. The apps an organization runs in its own network
 (registra, rastreia and atualiza; monitora next) send it a summary of what they

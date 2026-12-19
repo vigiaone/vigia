@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
-	"gitlab.gutocarvalho.net/open/gcn/vigia-one/internal/relnotes"
+	"gitlab.gutocarvalho.net/open/gcn/vigia/internal/relnotes"
 )
 
 type server struct {

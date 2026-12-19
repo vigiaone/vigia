@@ -1,4 +1,4 @@
-# AGENTS.md — vigia-one
+# AGENTS.md — vigia (formerly vigia-one; command, image and VIGIA_ONE_* keep the old name)
 
 
 ## Commands
