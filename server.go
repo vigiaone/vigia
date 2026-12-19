@@ -124,6 +124,8 @@ type page struct {
 	Org      auth.Org
 	Role     auth.OrgRole
 	Orgs     []auth.Membership // the person's organizations, for the switcher
+	Local    bool              // a local account: its name links to /account (central accounts are managed there)
+	CSRF     template.HTML     // hidden field for the sign-out form
 	Installs []installView
 	Rounds   []roundView
 }
@@ -134,6 +136,8 @@ func (s *server) newPage(w http.ResponseWriter, r *http.Request) page {
 	if s.auth != nil {
 		if u, ok := s.auth.User(r); ok {
 			p.User = &u
+			p.Local = u.Provider == "local"
+			p.CSRF = s.auth.CSRFInput(w, r)
 			if ms, err := s.auth.Memberships(r); err == nil {
 				p.Orgs = ms
 			} else {

@@ -1,0 +1,15 @@
+/* vigia-one's own rules, beside the shared style.css (open/gcn/ui, never edited here). */
+form.inline{display:inline}
+button.toggle{cursor:pointer;font-weight:400}
+/* the organization this page is about, and the person's role in it */
+.orgnow{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--border-strong);border-radius:999px;padding:4px 6px 4px 12px;background:var(--surface)}
+.orgnow .orglabel{font-family:var(--mono);font-size:.66rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text-dim)}
+.orgnow a{color:var(--text);font-weight:700;text-decoration:none}
+/* a card with a heading above its table: the heading gets the cells' inner margin */
+.card>h2{margin:0;padding:20px 16px 14px;font-size:1.25rem}
+.card>p.small{margin:0;padding:0 16px 18px}
+.card td{vertical-align:middle}
+/* a round of the registra page: text cards, not tables */
+article.card{padding:18px 22px;margin-bottom:14px}
+article.card>:first-child{margin-top:0}
+article.card>:last-child{margin-bottom:0}

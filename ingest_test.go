@@ -109,7 +109,16 @@ func TestOrgIsolation(t *testing.T) {
 	if res.StatusCode != 200 || !strings.Contains(body, "1.1.1-alfa") || strings.Contains(body, "2.2.2-beta") || strings.Contains(body, "3.3.3-beta") {
 		t.Fatalf("alfa page: %d\n%s", res.StatusCode, body)
 	}
-	res, _ = admin.Get(w.ts.URL + "/nada/registra")
+	// the header says which organization this is and in what role; the other is a switch
+	if !strings.Contains(body, `class="orgnow"`) || !strings.Contains(body, "global admin") ||
+		!strings.Contains(body, `href="/beta/" title="Switch to this organization"`) || strings.Contains(body, `href="/alfa/" title="Switch`) {
+		t.Fatalf("organization badge:\n%s", body)
+	}
+	// a local account links to /account; everyone signed in gets the sign-out form
+	if !strings.Contains(body, `href="/account" title="Account">ana</a>`) || !strings.Contains(body, `action="/logout"`) {
+		t.Fatalf("account and sign-out:\n%s", body)
+	}
+		res, _ = admin.Get(w.ts.URL + "/nada/registra")
 	if res.StatusCode != 404 {
 		t.Fatalf("unknown org: %d", res.StatusCode)
 	}

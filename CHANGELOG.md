@@ -3,6 +3,18 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.1.1 — 2026-12-19
+
+### Changed
+- The header says which organization the page is about and your role in it ("global admin" for
+  someone who enters every organization); the other organizations are links beside it.
+- Signed in through the central, your name is shown with a sign-out button: the account itself
+  is managed at the central, so there is no /account page for it (the link led to a 404).
+
+### Fixed
+- Headings and rounds no longer touch the edge of their cards (vigia-one.css, beside the
+  shared style.css).
+
 ## 0.1.0 — 2026-12-18
 
 - First version of the vigia central platform. The family's apps report to it outbound only
