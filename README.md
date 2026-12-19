@@ -2,7 +2,7 @@
 
 
 The central platform of the vigia family. The apps an organization runs in its own network
-(registra first; rastreia, atualiza and the vigia monitor next) send it a summary of what they
+(registra and rastreia; atualiza and the vigia monitor next) send it a summary of what they
 collect, outbound only, and each organization sees its own data in one place.
 
 **Not the same as [vigia](https://gitlab.gutocarvalho.net/open/gcn/vigia)**, the monitor. The four
@@ -41,7 +41,8 @@ holds no credential of the monitored systems: those stay in the client's network
    role (owner, admin, editor or viewer), and the header switches between them. `/<org>/` lists
    the installations (version, last report, items lost in the app's queue) and
    `/<org>/registra` the published rounds, in the registra's own look (by day, filters for
-   bolha, gcn and security). An organization where someone has no role answers
+   bolha, gcn and security) and `/<org>/rastreia` the critical vulnerabilities rastreia found
+   (score, exploited or not, fixed version, a filter for the exploited ones). An organization where someone has no role answers
    like one that doesn't exist.
 
 `vigia-one install list [org]` and `vigia-one install revoke <id>` manage the installations;

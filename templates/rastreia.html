@@ -1,0 +1,50 @@
+{{template "head" .}}
+{{with .Rastreia}}
+<section class="hero">
+  <p class="kicker"><a href="/{{$.Org.Slug}}/">{{$.Org.Name}}</a></p>
+  <h1>{{$.T.rastreia}}</h1>
+  <p class="lede">{{$.T.rastreia_lede}}</p>
+</section>
+
+<div class="tiles">
+  <div class="tile hl"><div class="lab">{{$.T.stat_new_week}}</div><div class="val">{{.Stats.Week}}</div></div>
+  <div class="tile"><div class="lab">{{$.T.stat_kev}}</div><div class="val">{{.Stats.KEV}}</div></div>
+  <div class="tile"><div class="lab">{{$.T.stat_findings}}</div><div class="val">{{.Stats.Total}}</div></div>
+</div>
+
+<nav class="filters" aria-label="{{$.T.filter}}">
+  <a class="pill-link" href="/{{$.Org.Slug}}/rastreia"{{if eq .Filter ""}} aria-current="page"{{end}}>{{$.T.filter_all}}</a>
+  <a class="pill-link" href="/{{$.Org.Slug}}/rastreia?f=kev"{{if eq .Filter "kev"}} aria-current="page"{{end}}>{{$.T.kev}}</a>
+</nav>
+
+{{if not .Findings}}<p class="small">{{$.T.findings_none}}</p>{{end}}
+<div class="findings">
+{{range .Findings}}<article class="card finding">
+  <div class="finding-h">
+    <span class="mono finding-id">{{.ID}}</span>
+    <span class="pill {{scoreClass .Score}}">{{score .Score}}</span>
+    {{if .KEV}}<span class="pill danger">{{$.T.kev}}</span>{{end}}
+    <span class="finding-prod">{{.Product}}</span>
+  </div>
+  {{with .Summary}}<p class="finding-sum">{{.}}</p>{{end}}
+  <div class="it-meta">
+    {{if .Fixed}}<span>{{$.T.fixed_in}} <span class="mono">{{range $i, $v := .Fixed}}{{if $i}}, {{end}}{{$v}}{{end}}</span></span>{{else if .Unfixed}}<span class="pill warn">{{$.T.unfixed}}</span>{{end}}
+    <span>{{$.T.first_seen}} {{longDate .FirstSeen $.Lang}}</span>
+    {{if not .Published.IsZero}}<span>{{$.T.published}} {{longDate .Published $.Lang}}</span>{{end}}
+    {{range .URLs}}{{with link .}}<a href="{{.}}" rel="noopener noreferrer">{{$.T.advisory}} ↗</a>{{end}}{{end}}
+  </div>
+</article>{{end}}
+</div>
+
+{{if or .Prev .Next}}<nav class="pager">
+  {{if .Prev}}<a class="btn secondary" href="/{{$.Org.Slug}}/rastreia?page={{.Prev}}{{if .Filter}}&amp;f={{.Filter}}{{end}}">← {{$.T.newer}}</a>{{else}}<span></span>{{end}}
+  {{if .Next}}<a class="btn secondary" href="/{{$.Org.Slug}}/rastreia?page={{.Next}}{{if .Filter}}&amp;f={{.Filter}}{{end}}">{{$.T.older}} →</a>{{end}}
+</nav>{{end}}
+
+<div class="cat"><h2>{{$.T.legend}}</h2><div class="rule"></div></div>
+<dl class="legend">
+  <div><dt><span class="pill danger">9.8</span> <span class="pill warn">7.5</span></dt><dd>{{$.T.legend_score}}</dd></div>
+  <div><dt><span class="pill danger">{{$.T.kev}}</span></dt><dd>{{$.T.legend_kev}}</dd></div>
+</dl>
+{{end}}
+{{template "foot" .}}

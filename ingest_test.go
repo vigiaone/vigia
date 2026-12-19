@@ -163,6 +163,13 @@ func TestKindExamplesFromGoweb(t *testing.T) {
 			t.Errorf("%s: %v", f, err)
 		}
 	}
+	data, err := os.ReadFile(dir + "/report/testdata/rastreia-finding.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkRastreiaFinding(data); err != nil {
+		t.Errorf("rastreia-finding.json: %v", err)
+	}
 }
 
 func TestRateLimit(t *testing.T) {
@@ -291,11 +298,20 @@ func TestIngestBounds(t *testing.T) {
 	in, token := w.install(t, "gcn", "registra")
 	var b report.Batch
 	json.Unmarshal(batch("registra"), &b)
-	b.Dropped = map[string]int{"round": 3_000_000, "made-up": 5}
-	for i := range 5000 {
+	b.Dropped = map[string]int{"round": 1}
+	for i := range 5000 { // past goweb's MaxDropped kinds: the whole batch is refused
 		b.Dropped[fmt.Sprintf("k%d", i)] = 1
 	}
 	body, _ := json.Marshal(b)
+	if code, _ := w.send(t, token, "registra", body); code != 400 {
+		t.Fatalf("5000 drop kinds: %d", code)
+	}
+	b.Dropped = map[string]int{"round": 3_000_000, "made-up": 5}
+	for i := range 40 {
+		b.Dropped[fmt.Sprintf("k%d", i)] = 1
+	}
+	b.BatchID = "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b2"
+	body, _ = json.Marshal(b)
 	if code, _ := w.send(t, token, "registra", body); code != 202 {
 		t.Fatalf("send: %d", code)
 	}

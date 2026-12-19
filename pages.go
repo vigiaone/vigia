@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -36,11 +37,13 @@ var funcs = map[string]any{
 		}
 		return ""
 	},
-	"longDate": longDate,
-	"weekday":  weekday,
-	"clock":    func(t time.Time) string { return t.In(saoPaulo).Format("15:04") },
-	"pick":     pick,
-	"dict":     dict,
+	"longDate":   longDate,
+	"weekday":    weekday,
+	"clock":      func(t time.Time) string { return t.In(saoPaulo).Format("15:04") },
+	"pick":       pick,
+	"dict":       dict,
+	"score":      func(s float64) string { return strconv.FormatFloat(s, 'f', 1, 64) },
+	"scoreClass": scoreClass,
 	"date": func(t time.Time) string {
 		if t.IsZero() {
 			return ""
@@ -99,7 +102,7 @@ func (s *server) handleRegistra(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, err := s.st.latest(r.Context(), p.Org.Slug, "registra", report.KindRegistraRound, 200)
+	items, err := s.st.latest(r.Context(), p.Org.Slug, "registra", report.KindRegistraRound, maxKeys)
 	if err != nil {
 		log.Printf("org %s registra: %v", p.Org.Slug, err)
 		s.renderError(w, r, http.StatusInternalServerError)
@@ -120,6 +123,31 @@ func (s *server) handleRegistra(w http.ResponseWriter, r *http.Request) {
 	v := buildRegistra(rounds, r.URL.Query().Get("f"), r.URL.Query().Get("page"), time.Now())
 	p.Registra = &v
 	s.render(w, http.StatusOK, "registra.html", p)
+}
+
+func (s *server) handleRastreia(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.orgPage(w, r)
+	if !ok {
+		return
+	}
+	items, err := s.st.latest(r.Context(), p.Org.Slug, "rastreia", report.KindRastreiaFinding, maxKeys)
+	if err != nil {
+		log.Printf("org %s rastreia: %v", p.Org.Slug, err)
+		s.renderError(w, r, http.StatusInternalServerError)
+		return
+	}
+	var fs []findingView
+	for _, it := range items {
+		var f report.RastreiaFinding
+		if err := json.Unmarshal([]byte(it.Data), &f); err != nil {
+			log.Printf("org %s finding %s: %v", p.Org.Slug, it.Key, err)
+			continue
+		}
+		fs = append(fs, findingView{ID: it.Key, RastreiaFinding: f})
+	}
+	v := buildRastreia(fs, r.URL.Query().Get("f"), r.URL.Query().Get("page"), time.Now())
+	p.Rastreia = &v
+	s.render(w, http.StatusOK, "rastreia.html", p)
 }
 
 func shortName(name string) string {

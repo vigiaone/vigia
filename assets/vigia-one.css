@@ -64,3 +64,13 @@ form.invite input{min-width:18rem}
 .card td select{padding:6px 10px}
 .card td button{padding:7px 14px;font-size:.85rem}
 .card>p.small:last-child{padding-top:12px}
+
+/* rastreia: one card per critical finding */
+.findings{display:grid;gap:12px;margin-top:14px}
+.finding{padding:14px 18px}
+.finding-h{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.finding-id{font-weight:700}
+.finding-prod{margin-left:auto;color:var(--text-dim)}
+.finding-sum{margin:10px 0;overflow-wrap:anywhere;line-height:1.5}
+.finding .it-meta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.9em;color:var(--text-dim)}
+@media (max-width:600px){.finding-prod{margin-left:0;flex-basis:100%}}

@@ -3,6 +3,21 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.4.0 — 2026-12-19
+
+### Added
+- Vulnerabilities page (`/<org>/rastreia`): the critical flaws the organization's rastreia
+  found, newest first, with the score, whether it is already exploited (CISA KEV), the fixed
+  version and a link to the advisory; counters for new in 7 days, exploited and total; a
+  filter for the exploited ones; 25 per page. A button on the organization's page leads there.
+- Installations for rastreia (`vigia-one install add <org> rastreia <name>`). Its data is
+  checked strictly: web links only, a score from 0 to 10, bounded lengths.
+
+### Changed
+- The updates page reads every round the organization has (up to the per-kind limit), not
+  only the latest 200.
+- A batch with more than 64 kinds of drop counts is refused as a whole (goweb 0.14).
+
 ## 0.3.5 — 2026-12-19
 
 ### Fixed
