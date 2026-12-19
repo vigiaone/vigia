@@ -146,6 +146,17 @@ data directory.
 
 ## Install
 
+### Docker image
+
+Public: pulling needs no account. The image is
+[`registry.gutocarvalho.net/images/vigia-one`](https://gitlab.gutocarvalho.net/images/vigia-one/container_registry).
+Each build is tagged `X.Y.Z-BUILD` (immutable: pin this one), `X.Y.Z` and `latest`; the
+versions are in the [CHANGELOG](CHANGELOG.md).
+
+```sh
+docker pull registry.gutocarvalho.net/images/vigia-one:latest
+```
+
 ```sh
 cp .env.example .env     # adjust if needed
 docker compose up -d --build
