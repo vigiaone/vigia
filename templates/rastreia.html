@@ -12,39 +12,47 @@
   <div class="tile"><div class="lab">{{$.T.stat_findings}}</div><div class="val">{{.Stats.Total}}</div></div>
 </div>
 
-<nav class="filters" aria-label="{{$.T.filter}}">
-  <a class="pill-link" href="/{{$.Org.Slug}}/rastreia"{{if eq .Filter ""}} aria-current="page"{{end}}>{{$.T.filter_all}}</a>
-  <a class="pill-link" href="/{{$.Org.Slug}}/rastreia?f=kev"{{if eq .Filter "kev"}} aria-current="page"{{end}}>{{$.T.kev}}</a>
-</nav>
-
-{{if not .Findings}}<p class="small">{{$.T.findings_none}}</p>{{end}}
-<div class="findings">
-{{range .Findings}}<article class="card finding">
-  <div class="finding-h">
-    <span class="mono finding-id">{{.ID}}</span>
-    <span class="pill {{scoreClass .Score}}">{{score .Score}}</span>
-    {{if .KEV}}<span class="pill danger">{{$.T.kev}}</span>{{end}}
-    <span class="finding-prod">{{.Product}}</span>
-  </div>
-  {{with .Summary}}<p class="finding-sum">{{.}}</p>{{end}}
-  <div class="it-meta">
-    {{if .Fixed}}<span>{{$.T.fixed_in}} <span class="mono">{{range $i, $v := .Fixed}}{{if $i}}, {{end}}{{$v}}{{end}}</span></span>{{else if .Unfixed}}<span class="pill warn">{{$.T.unfixed}}</span>{{end}}
-    <span>{{$.T.first_seen}} {{longDate .FirstSeen $.Lang}}</span>
-    {{if not .Published.IsZero}}<span>{{$.T.published}} {{longDate .Published $.Lang}}</span>{{end}}
-    {{range .URLs}}{{with link .}}<a href="{{.}}" rel="noopener noreferrer">{{$.T.advisory}} ↗</a>{{end}}{{end}}
-  </div>
-</article>{{end}}
+<div class="cat"><h2>{{$.T.found}}</h2><div class="rule"></div></div>
+<form class="find" method="get" action="/{{$.Org.Slug}}/rastreia" role="search">
+  <input type="search" name="q" value="{{.Query.Q}}" placeholder="{{$.T.search}}" maxlength="100" aria-label="{{$.T.search}}">
+  <label><input type="checkbox" name="kev" value="1"{{if .Query.KEV}} checked{{end}}> {{$.T.only_kev}}</label>
+  <label><input type="checkbox" name="open" value="1"{{if .Query.Open}} checked{{end}}> {{$.T.only_open}}</label>
+  <button type="submit" class="secondary">{{$.T.filter}}</button>
+  {{if .Query.Any}}<a class="small" href="/{{$.Org.Slug}}/rastreia">{{$.T.clear}}</a>{{end}}
+</form>
+<div class="card vulns">
+{{if .Findings}}
+<table>
+  <thead><tr><th>{{$.T.col_cve}}</th><th>{{$.T.col_product}}</th><th>{{$.T.col_severity}}</th><th>{{$.T.col_signals}}</th><th>{{$.T.col_published}}</th><th>{{$.T.col_seen}}</th><th>{{$.T.col_fix}}</th></tr></thead>
+  <tbody>
+  {{range .Findings}}
+    <tr>
+      <td>{{$u := ""}}{{range .URLs}}{{if not $u}}{{$u = link .}}{{end}}{{end}}{{if $u}}<a class="cve" href="{{$u}}" rel="noopener noreferrer">{{.ID}}</a>{{else}}<span class="cve">{{.ID}}</span>{{end}}
+        {{with .Summary}}<div class="sum" title="{{.}}">{{.}}</div>{{end}}</td>
+      <td>{{.Product}}</td>
+      <td>{{if .Score}}<span class="score{{with scoreClass .Score}} {{.}}{{end}}">{{score .Score}}</span>{{else}}<span class="small">–</span>{{end}}</td>
+      <td>{{if .KEV}}<span class="pill danger">{{$.T.kev}}</span> {{end}}{{if .Partial}}<span class="pill warn" title="{{$.T.legend_partial}}">{{$.T.partial}}</span>{{else if .Open}}<span class="pill warn" title="{{$.T.legend_open}}">{{$.T.unfixed}}</span>{{end}}</td>
+      <td class="v">{{if not .Published.IsZero}}{{.Published.Format "2006-01-02"}}{{end}}</td>
+      <td class="v">{{.FirstSeen.Format "2006-01-02"}}{{if .New}}<br><span class="pill new">{{$.T.new}}</span>{{end}}</td>
+      <td class="fix">{{range $i, $v := .Fixed}}{{if $i}}, {{end}}{{$v}}{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{else}}<p class="empty">{{if .Query.Any}}{{$.T.none_filtered}}{{else}}{{$.T.findings_none}}{{end}}</p>{{end}}
 </div>
 
 {{if or .Prev .Next}}<nav class="pager">
-  {{if .Prev}}<a class="btn secondary" href="/{{$.Org.Slug}}/rastreia?page={{.Prev}}{{if .Filter}}&amp;f={{.Filter}}{{end}}">← {{$.T.newer}}</a>{{else}}<span></span>{{end}}
-  {{if .Next}}<a class="btn secondary" href="/{{$.Org.Slug}}/rastreia?page={{.Next}}{{if .Filter}}&amp;f={{.Filter}}{{end}}">{{$.T.older}} →</a>{{end}}
+  {{if .Prev}}<a class="btn secondary" href="/{{$.Org.Slug}}/rastreia?page={{.Prev}}{{if .QS}}&amp;{{.QS}}{{end}}">← {{$.T.newer}}</a>{{else}}<span></span>{{end}}
+  {{if .Next}}<a class="btn secondary" href="/{{$.Org.Slug}}/rastreia?page={{.Next}}{{if .QS}}&amp;{{.QS}}{{end}}">{{$.T.older}} →</a>{{end}}
 </nav>{{end}}
 
 <div class="cat"><h2>{{$.T.legend}}</h2><div class="rule"></div></div>
 <dl class="legend">
-  <div><dt><span class="pill danger">9.8</span> <span class="pill warn">7.5</span></dt><dd>{{$.T.legend_score}}</dd></div>
+  <div><dt><span class="score">9.8</span> <span class="score high">7.5</span></dt><dd>{{$.T.legend_score}}</dd></div>
   <div><dt><span class="pill danger">{{$.T.kev}}</span></dt><dd>{{$.T.legend_kev}}</dd></div>
+  <div><dt><span class="pill warn">{{$.T.partial}}</span></dt><dd>{{$.T.legend_partial}}</dd></div>
+  <div><dt><span class="pill warn">{{$.T.unfixed}}</span></dt><dd>{{$.T.legend_open}}</dd></div>
 </dl>
 {{end}}
 {{template "foot" .}}

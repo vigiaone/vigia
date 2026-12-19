@@ -145,7 +145,7 @@ func (s *server) handleRastreia(w http.ResponseWriter, r *http.Request) {
 		}
 		fs = append(fs, findingView{ID: it.Key, RastreiaFinding: f})
 	}
-	v := buildRastreia(fs, r.URL.Query().Get("f"), r.URL.Query().Get("page"), time.Now())
+	v := buildRastreia(fs, parseRastreiaQuery(r.URL.Query()), r.URL.Query().Get("page"), time.Now())
 	p.Rastreia = &v
 	s.render(w, http.StatusOK, "rastreia.html", p)
 }

@@ -3,6 +3,14 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.4.3 — 2026-12-19
+
+### Changed
+- The Vulnerabilities page looks like rastreia's own panel: one table (CVE and summary,
+  product, severity, signals, published, seen, fix), rastreia's score badges, "partial fix" and
+  "no fix yet" signals, "new" for the last 7 days, and its filters (search, KEV only, no fix
+  only), kept across pages. `?f=kev` still works.
+
 ## 0.4.2 — 2026-12-19
 
 ### Fixed

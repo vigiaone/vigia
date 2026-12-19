@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -54,21 +55,37 @@ func TestBuildRastreia(t *testing.T) {
 		fs = append(fs, findingView{ID: fmt.Sprintf("CVE-2026-%04d", i), RastreiaFinding: f})
 	}
 	fs = append(fs, findingView{ID: "bad id <x>"})
-	v := buildRastreia(fs, "", "", now)
+	v := buildRastreia(fs, rastreiaQuery{}, "", now)
 	if v.Stats.Total != 30 || v.Stats.KEV != 10 || v.Stats.Week != 8 || len(v.Findings) != findingsPerPage || v.Next != 2 || v.Prev != 0 {
 		t.Fatalf("page 1: %+v (%d shown)", v.Stats, len(v.Findings))
 	}
 	if v.Findings[0].ID != "CVE-2026-0000" {
 		t.Fatalf("order: %s first", v.Findings[0].ID)
 	}
-	if v := buildRastreia(fs, "", "2", now); len(v.Findings) != 5 || v.Prev != 1 || v.Next != 0 {
+	if v := buildRastreia(fs, rastreiaQuery{}, "2", now); len(v.Findings) != 5 || v.Prev != 1 || v.Next != 0 {
 		t.Fatalf("page 2: %d %d %d", len(v.Findings), v.Prev, v.Next)
 	}
-	if v := buildRastreia(fs, "kev", "99", now); len(v.Findings) != 10 || v.Filter != "kev" {
-		t.Fatalf("kev: %d", len(v.Findings))
+	if v := buildRastreia(fs, rastreiaQuery{KEV: true}, "99", now); len(v.Findings) != 10 || v.QS != "kev=1" {
+		t.Fatalf("kev: %d %q", len(v.Findings), v.QS)
 	}
-	if v := buildRastreia(fs, `"><x`, "", now); v.Filter != "" {
-		t.Fatal("odd filter kept")
+	if v := buildRastreia(fs, rastreiaQuery{Q: "cve-2026-0012"}, "", now); len(v.Findings) != 1 || v.Findings[0].ID != "CVE-2026-0012" {
+		t.Fatalf("search: %d", len(v.Findings))
+	}
+	if v := buildRastreia(fs, rastreiaQuery{Q: "nothing like it"}, "", now); len(v.Findings) != 0 {
+		t.Fatal("search matched nothing and still showed")
+	}
+	fs[0].Unfixed, fs[0].Fixed = true, nil
+	fs[1].Unfixed, fs[1].Fixed = true, []string{"1.2"}
+	v = buildRastreia(fs, rastreiaQuery{Open: true}, "", now)
+	if len(v.Findings) != 2 || !v.Findings[0].Open() || !v.Findings[1].Partial() || v.Findings[1].Open() {
+		t.Fatalf("no fix only: %d", len(v.Findings))
+	}
+	if !v.Findings[0].New {
+		t.Error("a finding of today not new")
+	}
+	q := parseRastreiaQuery(url.Values{"q": {" " + strings.Repeat("é", 150) + " "}, "f": {"kev"}, "open": {"yes"}})
+	if len([]rune(q.Q)) != 100 || !q.KEV || q.Open {
+		t.Fatalf("query: %d %v %v", len([]rune(q.Q)), q.KEV, q.Open)
 	}
 }
 
@@ -95,7 +112,7 @@ func TestRastreiaPage(t *testing.T) {
 	if res.StatusCode != 200 {
 		t.Fatalf("page: %d", res.StatusCode)
 	}
-	for _, want := range []string{"CVE-2026-1111", "nginx &lt;b&gt;", `class="pill danger">9.8`, "Explorada", "corrigida em", `href="https://nvd.nist.gov/x"`} {
+	for _, want := range []string{"CVE-2026-1111", "nginx &lt;b&gt;", `class="score">9.8`, "Explorada", `class="pill new">nova`, `name="q"`, `href="https://nvd.nist.gov/x"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %q", want)
 		}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/url"
 	"regexp"
 	"sort"
 	"strconv"
@@ -72,25 +73,79 @@ func checkRastreiaFinding(data json.RawMessage) error {
 }
 
 type findingView struct {
-	ID string
+	ID  string
+	New bool // first seen in the last 7 days
 	report.RastreiaFinding
+}
+
+// Partial: a fix exists for part of what is run, not for all (rastreia's "partial fix").
+func (f findingView) Partial() bool { return len(f.Fixed) > 0 && f.Unfixed }
+
+// Open: no fixed version at all yet.
+func (f findingView) Open() bool { return len(f.Fixed) == 0 && f.Unfixed }
+
+// rastreiaQuery is the page's filters, as rastreia's panel has them.
+type rastreiaQuery struct {
+	Q    string // text in the id, the products or the summary
+	KEV  bool
+	Open bool // no fix, or a partial one
+}
+
+func (q rastreiaQuery) Any() bool { return q.Q != "" || q.KEV || q.Open }
+
+// values is the query for links (the pager), without the page.
+func (q rastreiaQuery) values() string {
+	v := url.Values{}
+	if q.Q != "" {
+		v.Set("q", q.Q)
+	}
+	if q.KEV {
+		v.Set("kev", "1")
+	}
+	if q.Open {
+		v.Set("open", "1")
+	}
+	return v.Encode()
+}
+
+func parseRastreiaQuery(v url.Values) rastreiaQuery {
+	q := rastreiaQuery{KEV: v.Get("kev") == "1" || v.Get("f") == "kev", Open: v.Get("open") == "1"}
+	q.Q = strings.TrimSpace(v.Get("q"))
+	if r := []rune(q.Q); len(r) > 100 {
+		q.Q = string(r[:100])
+	}
+	return q
+}
+
+func (q rastreiaQuery) match(f findingView) bool {
+	if q.KEV && !f.KEV || q.Open && !f.Unfixed {
+		return false
+	}
+	if q.Q == "" {
+		return true
+	}
+	t := strings.ToLower(q.Q)
+	for _, s := range append([]string{f.ID, f.Product, f.Summary}, f.Products...) {
+		if strings.Contains(strings.ToLower(s), t) {
+			return true
+		}
+	}
+	return false
 }
 
 type rastreiaView struct {
 	Findings []findingView
 	Stats    struct{ Total, KEV, Week int }
-	Filter   string // "" or "kev"
+	Query    rastreiaQuery
+	QS       string // Query.values(), for the pager
 	Prev     int
 	Next     int
 }
 
-// buildRastreia orders the findings by when they were last seen, counts them and keeps one
-// page. Data from the app is shown as text; links only when they are web links (`link`).
-func buildRastreia(fs []findingView, filter, pageArg string, now time.Time) rastreiaView {
-	v := rastreiaView{}
-	if filter == "kev" {
-		v.Filter = filter
-	}
+// buildRastreia orders the findings by when they were last seen, counts them, filters and
+// keeps one page. Data from the app is shown as text; links only when they are web links (`link`).
+func buildRastreia(fs []findingView, q rastreiaQuery, pageArg string, now time.Time) rastreiaView {
+	v := rastreiaView{Query: q, QS: q.values()}
 	sort.SliceStable(fs, func(i, j int) bool {
 		if !fs[i].LastSeen.Equal(fs[j].LastSeen) {
 			return fs[i].LastSeen.After(fs[j].LastSeen)
@@ -108,8 +163,9 @@ func buildRastreia(fs []findingView, filter, pageArg string, now time.Time) rast
 		}
 		if !f.FirstSeen.Before(now.Add(-7 * 24 * time.Hour)) {
 			v.Stats.Week++
+			f.New = true
 		}
-		if v.Filter == "kev" && !f.KEV {
+		if !q.match(f) {
 			continue
 		}
 		shown = append(shown, f)
@@ -130,13 +186,13 @@ func buildRastreia(fs []findingView, filter, pageArg string, now time.Time) rast
 	return v
 }
 
-// scoreClass is the pill for a CVSS score: 9 and up danger, 7 up warn.
+// scoreClass is rastreia's score badge: red from 9, orange from 7 ("high"), grey below ("low").
 func scoreClass(s float64) string {
 	switch {
 	case s >= 9:
-		return "danger"
+		return ""
 	case s >= 7:
-		return "warn"
+		return "high"
 	}
-	return "info"
+	return "low"
 }
