@@ -3,6 +3,13 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.4.1 — 2026-12-19
+
+### Fixed
+- "Sair" also ends the session at the central sign-in (with `VIGIA_ONE_OIDC_END_SESSION=on`):
+  before, the next sign-in went straight back into the same account, with no way to choose
+  another one.
+
 ## 0.4.0 — 2026-12-19
 
 ### Added
