@@ -219,12 +219,20 @@ func (v *invites) actorIn(h func(http.ResponseWriter, *http.Request, actorCtx)) 
 		}
 		if r.Method != http.MethodGet {
 			// fail closed: no change is judged on a list that may not show the last one
-			if done, ok := v.unsettled.Load(org); ok {
-				if !done.(func([]grant) bool)(gs) {
+			if p, ok := v.unsettled.Load(org); ok {
+				u := p.(unsettledChange)
+				switch {
+				case u.done(gs):
+					v.unsettled.Delete(org)
+				case v.now().Sub(u.at) > unsettledFor:
+					// the central never showed it (or it was changed there since): judge on
+					// what the central says now
+					log.Printf("invites: org %s: a change still not visible after %s; going on with the central's current state", org, unsettledFor)
+					v.unsettled.Delete(org)
+				default:
 					api.Error(w, http.StatusServiceUnavailable, "central", "the previous change is not visible at the central yet; try again")
 					return
 				}
-				v.unsettled.Delete(org)
 			}
 		}
 		a := actorCtx{ID: id, Global: slices.Contains(v.cfg.globals, id), Org: org, OrgName: orgName, PGrant: pg, Grants: gs}
@@ -416,7 +424,7 @@ func (v *invites) settle(rctx context.Context, a actorCtx, done func([]grant) bo
 		}
 		if time.Now().After(deadline) || ctx.Err() != nil {
 			log.Printf("invites: org %s: the change did not show at the central within %s (%v); its next change waits for it", a.Org, settleFor, err)
-			v.unsettled.Store(a.Org, done)
+			v.unsettled.Store(a.Org, unsettledChange{done: done, at: v.now()})
 			return
 		}
 		select {
@@ -427,6 +435,16 @@ func (v *invites) settle(rctx context.Context, a actorCtx, done func([]grant) bo
 }
 
 var settleFor, settleStep = 3 * time.Second, 150 * time.Millisecond
+
+// unsettledFor: how long an organization waits for a change the central did not show; after
+// it, changes go on (whatever the reason: a lag that long, or the grant changed at the
+// central meanwhile).
+var unsettledFor = 2 * time.Minute
+
+type unsettledChange struct {
+	done func([]grant) bool
+	at   time.Time
+}
 
 // sendInvite sends the invitation. An account that already has a password answers 400
 // "already initialized".
@@ -552,7 +570,7 @@ func (v *invites) handleRole(w http.ResponseWriter, r *http.Request, a actorCtx)
 				return slices.Equal(x.Roles, []string{in.Role})
 			}
 		}
-		return false
+		return true // the grant is gone (removed at the central meanwhile): nothing to wait for
 	})
 	v.audit(a, "role", g.UserID, in.Role)
 	api.JSON(w, http.StatusOK, map[string]any{"version": version, "result": "changed", "email": g.Email})

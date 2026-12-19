@@ -3,6 +3,13 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.3.3 — 2026-12-19
+
+### Fixed
+- Invitations: a change the central never shows (it was changed there meanwhile) blocks the
+  organization's changes for at most 2 minutes; a role change whose grant was removed counts
+  as done. Reads are never blocked.
+
 ## 0.3.2 — 2026-12-19
 
 ### Security

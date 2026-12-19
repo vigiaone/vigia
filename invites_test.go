@@ -527,7 +527,7 @@ func TestInvitesLastOwnerStaleRead(t *testing.T) {
 // change is refused until it does (fail closed), and a client that hangs up does not cut
 // the wait short.
 func TestInvitesUnsettled(t *testing.T) {
-	f, ts, _ := newInvitesWorld(t)
+	f, ts, v := newInvitesWorld(t)
 	oldStep, oldFor := settleStep, settleFor
 	settleStep, settleFor = 5*time.Millisecond, 30*time.Millisecond
 	t.Cleanup(func() { settleStep, settleFor = oldStep, oldFor })
@@ -541,6 +541,12 @@ func TestInvitesUnsettled(t *testing.T) {
 	if s, code := svcCall(t, ts, "PUT", alfaMembers+"/500000001", "500000004", `{"role":"admin"}`); s != 503 || code != "central" {
 		t.Fatalf("a change on an unsettled organization: %d %s", s, code)
 	}
+	// an entry that never settles expires: here, the clock jumps past it
+	v.now = func() time.Time { return time.Now().Add(unsettledFor + time.Second) }
+	if s, code := svcCall(t, ts, "GET", alfaMembers, "500000001", ""); s != 200 {
+		t.Fatalf("reads are not blocked: %d %s", s, code)
+	}
+	v.now = time.Now
 	f.mu.Lock()
 	f.staleLeft = 0 // the search catches up
 	f.lag = 0
@@ -577,5 +583,33 @@ func TestInviteName(t *testing.T) {
 		if got := inviteName("vigia.one", in); got != want {
 			t.Errorf("inviteName(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestInvitesUnsettledExpires(t *testing.T) {
+	f, ts, v := newInvitesWorld(t)
+	oldStep, oldFor := settleStep, settleFor
+	settleStep, settleFor = 5*time.Millisecond, 30*time.Millisecond
+	t.Cleanup(func() { settleStep, settleFor = oldStep, oldFor })
+	f.mu.Lock()
+	f.give("500000004", fcAlfa, "owner")
+	f.lag = 1000
+	f.mu.Unlock()
+	svcCall(t, ts, "PUT", alfaMembers+"/500000004", "500000001", `{"role":"admin"}`)
+	// someone changed zé back at the central; the search catches up but never shows "admin"
+	f.mu.Lock()
+	f.lag, f.staleLeft = 0, 0
+	for _, g := range f.grants {
+		if g.org == fcAlfa && g.user == "500000004" {
+			g.roles = []string{"editor"}
+		}
+	}
+	f.mu.Unlock()
+	if s, _ := svcCall(t, ts, "PUT", alfaMembers+"/500000004", "500000001", `{"role":"viewer"}`); s != 503 {
+		t.Fatalf("before the entry expires: %d", s)
+	}
+	v.now = func() time.Time { return time.Now().Add(unsettledFor + time.Second) }
+	if s, code := svcCall(t, ts, "PUT", alfaMembers+"/500000004", "500000001", `{"role":"viewer"}`); s != 200 {
+		t.Fatalf("after the entry expired: %d %s", s, code)
 	}
 }
