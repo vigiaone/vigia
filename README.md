@@ -16,13 +16,14 @@ holds no credential of the monitored systems: those stay in the client's network
 - [Testing and security](#testing-and-security)
 - [Architecture](#architecture)
 - [Install](#install)
-- Guides: [Sign-in with Zitadel](docs/zitadel.md) · [Connecting the apps](docs/integration.md)
+- Guides: [Try it on your machine](examples/stack/) · [Sign-in with Zitadel](docs/zitadel.md) · [Connecting the apps](docs/integration.md)
 - [Development](#development)
 - [License](#license)
 
 ## Using it
 
-Step by step: [docs/zitadel.md](docs/zitadel.md) installs the sign-in (Zitadel) and makes what
+To try it first, [examples/stack](examples/stack/) brings up vigia with its sign-in on your
+machine with one command (`./start.sh`). Step by step: [docs/zitadel.md](docs/zitadel.md) installs the sign-in (Zitadel) and makes what
 vigia needs in it; [docs/integration.md](docs/integration.md) connects each app.
 
 1. Create the organization and an installation for each app that will report:

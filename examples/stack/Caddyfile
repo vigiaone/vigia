@@ -1,0 +1,13 @@
+{
+	auto_https off
+	admin off
+}
+
+:18181 {
+	handle /ui/v2/login* {
+		reverse_proxy login:3000
+	}
+	handle {
+		reverse_proxy h2c://zitadel:8080
+	}
+}

@@ -436,7 +436,7 @@ func (v *invites) sendInvite(ctx context.Context, userID, orgName string) error 
 	return v.central.invite(ctx, userID, tpl, inviteName(v.cfg.appName, orgName))
 }
 
-// inviteName is what the invitation calls the place: "vigia.one · gcn", so the person sees
+// inviteName is what the invitation calls the place: "vigia · gcn", so the person sees
 // which organization invited them (the central's text says "an invitation to <name>"). The
 // organization's name is set by the instance's administrators; it is still cut short and
 // kept to one line of printable text.

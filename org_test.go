@@ -47,3 +47,23 @@ func TestOrgPageInstallations(t *testing.T) {
 		}
 	}
 }
+
+// The central sign-in is named after the configured issuer, never after one installation.
+func TestCentralName(t *testing.T) {
+	for in, want := range map[string]string{"https://id.example.org": "id.example.org", "http://localhost:18181/": "localhost:18181", "": "central", "::bad": "central"} {
+		if got := centralName(in); got != want {
+			t.Errorf("centralName(%q) = %q, want %q", in, got, want)
+		}
+	}
+	tx := withCentral("id.example.org")
+	for _, lang := range []string{"pt", "en"} {
+		for k, v := range tx[lang] {
+			if strings.Contains(v, "{central}") || strings.Contains(v, "vigia.one") {
+				t.Errorf("%s %s: %q", lang, k, v)
+			}
+		}
+		if !strings.Contains(tx[lang]["people_lede"], "id.example.org") {
+			t.Errorf("%s people_lede: %q", lang, tx[lang]["people_lede"])
+		}
+	}
+}

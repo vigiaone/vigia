@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"html/template"
 	"io/fs"
@@ -22,11 +23,12 @@ type server struct {
 	now         func() time.Time
 	ingestLimit *rateLimit
 	invites     *invitesClient // nil: no invitations (decision 0003)
+	texts       map[string]map[string]string
 }
 
 func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) {
 	s := &server{cfg: cfg, tmpl: tmpl, st: st, now: time.Now, ingestLimit: newRateLimit(120),
-		invites: newInvitesClient(cfg.invitesURL, cfg.invitesToken)}
+		invites: newInvitesClient(cfg.invitesURL, cfg.invitesToken), texts: withCentral(cmp.Or(cfg.central, "central"))}
 	ac := cfg.auth
 	ac.Orgs = st.orgs
 	ac.Title, ac.Family, ac.Version = "vigia", cfg.family, version
@@ -148,7 +150,7 @@ type page struct {
 
 func (s *server) newPage(w http.ResponseWriter, r *http.Request) page {
 	lang := s.language(w, r)
-	p := page{Lang: lang, Family: s.cfg.family, T: translations[lang], Version: version, Path: r.URL.Path, Invites: s.invites != nil}
+	p := page{Lang: lang, Family: s.cfg.family, T: s.texts[lang], Version: version, Path: r.URL.Path, Invites: s.invites != nil}
 	if s.auth != nil {
 		if u, ok := s.auth.User(r); ok {
 			p.User = &u

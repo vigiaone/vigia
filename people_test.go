@@ -50,7 +50,7 @@ func TestPeoplePage(t *testing.T) {
 	}
 	res, _ = admin.Get(w.ts.URL + "/alfa/people")
 	body := readAll(res)
-	if res.StatusCode != 200 || !strings.Contains(body, translations["en"]["err_not_central"]) || strings.Contains(body, `name="email"`) {
+	if res.StatusCode != 200 || !strings.Contains(body, w.s.texts["en"]["err_not_central"]) || strings.Contains(body, `name="email"`) {
 		t.Fatalf("a local account on the people page: %d\n%s", res.StatusCode, body)
 	}
 	// an organization not bound to the central has no people page

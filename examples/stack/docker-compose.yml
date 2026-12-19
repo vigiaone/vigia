@@ -1,0 +1,214 @@
+# vigia with its sign-in (Zitadel), on your own machine, in one go: ./start.sh
+#
+#   http://localhost:18180   vigia
+#   http://localhost:18181   Zitadel (login and console)
+#   http://localhost:18125   Mailpit: every e-mail the stack sends (invitations) lands here
+#
+# A try-out, not a production setup: plain http (allowed only on localhost), no second factor,
+# one host. For production see docs/zitadel.md (https, your domains, a second factor for everyone).
+#
+# Why vigia shares the edge's network: the OIDC issuer must be the same URL for the browser
+# and for vigia (http://localhost:18181). Inside the edge's network namespace, localhost:18181
+# is the edge, which forwards to Zitadel.
+
+name: vigia-stack
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      ZITADEL_DB_PASSWORD: ${ZITADEL_DB_PASSWORD:?set it in .env}
+      VIGIA_DB_PASSWORD: ${VIGIA_DB_PASSWORD:?set it in .env}
+    volumes:
+      - db:/var/lib/postgresql/data
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      retries: 20
+
+  # the volumes the containers write to belong to their users (named volumes start as root)
+  volumes-init:
+    image: alpine:3.22
+    command: ["sh", "-c", "chown 1000:1000 /pat-admin /pat-login && chmod 0700 /pat-admin && chown 65532:65532 /vigia"]
+    volumes:
+      - pat-admin:/pat-admin
+      - pat-login:/pat-login
+      - vigia-data:/vigia
+
+  zitadel:
+    image: ghcr.io/zitadel/zitadel:${ZITADEL_VERSION:-v4.22.1}
+    restart: unless-stopped
+    user: "1000:1000"
+    command: start-from-setup --masterkeyFromEnv
+    environment:
+      ZITADEL_MASTERKEY: "${ZITADEL_MASTERKEY:?set it in .env (exactly 32 characters)}"
+      ZITADEL_DATABASE_POSTGRES_DSN: postgres://zitadel:${ZITADEL_DB_PASSWORD}@db:5432/zitadel?sslmode=disable
+      ZITADEL_PORT: 8080
+      ZITADEL_EXTERNALDOMAIN: localhost
+      ZITADEL_EXTERNALPORT: 18181
+      ZITADEL_EXTERNALSECURE: "false"
+      ZITADEL_TLS_ENABLED: "false"
+      # first start only (empty database)
+      ZITADEL_FIRSTINSTANCE_INSTANCENAME: vigia
+      ZITADEL_FIRSTINSTANCE_DEFAULTLANGUAGE: en
+      ZITADEL_FIRSTINSTANCE_ORG_NAME: vigia
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_USERNAME: admin@vigia.localhost
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_FIRSTNAME: Admin
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_LASTNAME: vigia
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_EMAIL_ADDRESS: admin@vigia.localhost
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_EMAIL_VERIFIED: "true"
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD: ${ADMIN_PASSWORD:?set it in .env}
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORDCHANGEREQUIRED: "false"
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_USERNAME: setup
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_NAME: setup
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_PAT_EXPIRATIONDATE: "2099-01-01T00:00:00Z"
+      ZITADEL_FIRSTINSTANCE_PATPATH: /pat-admin/admin.pat
+      ZITADEL_FIRSTINSTANCE_LOGINCLIENTPATPATH: /pat-login/login-client.pat
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_MACHINE_USERNAME: login-client
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_MACHINE_NAME: login v2
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_PAT_EXPIRATIONDATE: "2099-01-01T00:00:00Z"
+      ZITADEL_DEFAULTINSTANCE_LOGINPOLICY_ALLOWREGISTER: "false"
+      ZITADEL_DEFAULTINSTANCE_LOGINPOLICY_FORCEMFA: "false"   # true in production
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_REQUIRED: "true"
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_BASEURI: http://localhost:18181/ui/v2/login/
+      ZITADEL_OIDC_DEFAULTLOGINURLV2: http://localhost:18181/ui/v2/login/login?authRequest=
+      ZITADEL_OIDC_DEFAULTLOGOUTURLV2: http://localhost:18181/ui/v2/login/logout?post_logout_redirect=
+      ZITADEL_SAML_DEFAULTLOGINURLV2: http://localhost:18181/ui/v2/login/login?samlRequest=
+      ZITADEL_DEFAULTINSTANCE_DOMAINPOLICY_SMTPSENDERADDRESSMATCHESINSTANCEDOMAIN: "false"
+    volumes:
+      - pat-admin:/pat-admin
+      - pat-login:/pat-login
+    read_only: true
+    tmpfs: ["/tmp:size=32m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      db: {condition: service_healthy}
+      volumes-init: {condition: service_completed_successfully}
+      zitadel-init: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "/app/zitadel", "ready"]
+      interval: 5s
+      retries: 40
+      start_period: 20s
+
+  # Zitadel's schema, once, on the empty database (its role owns the database but is not a
+  # superuser, so Zitadel's own database and role steps are skipped)
+  zitadel-init:
+    image: ghcr.io/zitadel/zitadel:${ZITADEL_VERSION:-v4.22.1}
+    user: "1000:1000"
+    command: init zitadel
+    environment:
+      ZITADEL_DATABASE_POSTGRES_DSN: postgres://zitadel:${ZITADEL_DB_PASSWORD}@db:5432/zitadel?sslmode=disable
+    depends_on:
+      db: {condition: service_healthy}
+
+  login:
+    image: ghcr.io/zitadel/zitadel-login:${ZITADEL_VERSION:-v4.22.1}
+    restart: unless-stopped
+    user: "1000:1000"   # reads only its own token, written by zitadel as 1000
+    environment:
+      ZITADEL_API_URL: http://zitadel:8080
+      NEXT_PUBLIC_BASE_PATH: /ui/v2/login
+      ZITADEL_SERVICE_USER_TOKEN_FILE: /pat-login/login-client.pat
+      ZITADEL_SESSION_COOKIE_SECRET: ${LOGIN_COOKIE_SECRET:?set it in .env}
+      CUSTOM_REQUEST_HEADERS: Host:localhost:18181,X-Forwarded-Proto:http
+    volumes:
+      - pat-login:/pat-login:ro
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      zitadel: {condition: service_healthy}
+
+  # one origin for Zitadel (/ui/v2/login to the login, the rest to the API), and the ports
+  edge:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - "127.0.0.1:18180:18180"   # vigia (listens in this namespace)
+      - "127.0.0.1:18181:18181"   # Zitadel
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    depends_on: [login]
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18125:8025"
+
+  # what vigia needs at the central: ./start.sh runs it, it writes state/*.env
+  bootstrap:
+    image: python:3.13-alpine
+    profiles: [setup]
+    command: ["python", "-I", "/bootstrap.py"]
+    environment:
+      ZITADEL_URL: http://zitadel:8080
+      ZITADEL_HOST: localhost:18181
+      VIGIA_URL: http://localhost:18180
+      ORGS: ${ORGS:-demo}
+      SMTP_HOST: mailpit:1025
+    volumes:
+      - ./bootstrap.py:/bootstrap.py:ro
+      - pat-admin:/pat-admin:ro
+      - ./state:/state
+
+  vigia:
+    image: ${VIGIA_IMAGE:-registry.gutocarvalho.net/images/vigia-one:latest}
+    restart: unless-stopped
+    profiles: [app]
+    network_mode: service:edge
+    env_file:
+      - path: state/vigia.env
+        required: false
+    environment:
+      VIGIA_ONE_LISTEN: ":18180"
+      VIGIA_ONE_LANG: en
+      VIGIA_ONE_DATA_DIR: /data
+      VIGIA_ONE_DB: postgres://vigia_one:${VIGIA_DB_PASSWORD}@db:5432/vigia_one?sslmode=disable
+      VIGIA_ONE_BASE_URL: http://localhost:18180
+      VIGIA_ONE_SECRET: ${VIGIA_SECRET:?set it in .env}
+      VIGIA_ONE_AUTH: oidc
+      VIGIA_ONE_OIDC_ISSUER: http://localhost:18181
+      VIGIA_ONE_OIDC_SCOPES: openid profile email
+      VIGIA_ONE_OIDC_END_SESSION: "on"
+      VIGIA_ONE_OIDC_PROMPT: login
+      VIGIA_ONE_INVITES_URL: http://invites:8080
+      VIGIA_ONE_INVITES_TOKEN: ${INVITES_TOKEN:?set it in .env}
+    volumes:
+      - vigia-data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      db: {condition: service_healthy}
+
+  # the invitations service: the only holder of a token that changes the central
+  invites:
+    image: ${VIGIA_IMAGE:-registry.gutocarvalho.net/images/vigia-one:latest}
+    restart: unless-stopped
+    profiles: [app]
+    command: ["invites"]
+    env_file:
+      - path: state/invites.env
+        required: false
+    environment:
+      VIGIA_ONE_LISTEN: :8080
+      VIGIA_ONE_INVITES_TOKEN: ${INVITES_TOKEN}
+      VIGIA_ONE_INVITES_CENTRAL_URL: http://zitadel:8080
+      VIGIA_ONE_INVITES_CENTRAL_HOST: localhost:18181
+      VIGIA_ONE_INVITES_LOGIN_URL: http://localhost:18181
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  db:
+  pat-admin:
+  pat-login:
+  vigia-data:

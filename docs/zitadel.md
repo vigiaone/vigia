@@ -5,6 +5,9 @@ per organization in the ID token works; this guide is for [Zitadel](https://zita
 one we run (4.22). It covers installing Zitadel, the objects vigia needs in it, the optional
 invitations service and the platform's settings.
 
+To try it all on your machine first, [examples/stack](../examples/stack/) brings up vigia,
+Zitadel and a mail catcher with one command, made the way this guide describes.
+
 Names used below, replace them with yours:
 
 | Example | What it is |
@@ -408,4 +411,5 @@ curl -s -o /dev/null -w '%{http_code}\n' https://vigia.example.org/healthz      
 | Sign out returns signed in | `END_SESSION=on` without the post-logout redirect URI registered |
 | Invitations accepted but no e-mail arrives | no active SMTP config, or a config updated in place (section 2) |
 | The login page or the console fails behind the WAF | section 6 |
+| Inviting an address fails with "Domain is already reserved" | the address's domain is a verified domain of another Zitadel organization (e.g. the administrators'): Zitadel refuses that user name elsewhere |
 | The people page is missing | the platform has no `VIGIA_ONE_INVITES_URL`/`TOKEN`, or the service is down (`docker logs vigia-one-invites`) |

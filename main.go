@@ -44,6 +44,7 @@ type config struct {
 	auth    auth.Config
 	// the invitations service (decision 0003); both empty = no people page
 	invitesURL, invitesToken string
+	central                  string // the central sign-in's name on the pages (the issuer's host)
 }
 
 func env(key, fallback string) string {
@@ -60,6 +61,7 @@ func loadConfig(withAuth bool) (config, error) {
 		lang:    env("VIGIA_ONE_LANG", "en"),
 		family:  env("VIGIA_ONE_FAMILY", "gcn"),
 		dataDir: env("VIGIA_ONE_DATA_DIR", "data"),
+		central: centralName(os.Getenv("VIGIA_ONE_OIDC_ISSUER")),
 	}
 	c.db = env("VIGIA_ONE_DB", filepath.Join(c.dataDir, "vigia-one.db"))
 	if c.family != "bolha" && c.family != "gcn" {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -9,10 +10,11 @@ const langCookie = "vigia-one-lang"
 
 // translations holds every text the pages show, in pt and en. A key missing in one
 // language fails TestTextsInBothLanguages.
+// "{central}" stands for the central sign-in's host, from VIGIA_ONE_OIDC_ISSUER (withCentral).
 var translations = map[string]map[string]string{
 	"pt": {
 		"people":          "Pessoas",
-		"people_lede":     "Quem tem acesso a esta organização, e com que papel. Os convites e os papéis ficam no central.vigia.one.",
+		"people_lede":     "Quem tem acesso a esta organização, e com que papel. Os convites e os papéis ficam no {central}.",
 		"people_link":     "Pessoas",
 		"invite":          "Convidar",
 		"email":           "E-mail",
@@ -39,16 +41,16 @@ var translations = map[string]map[string]string{
 		"err_self":        "Ninguém muda o próprio papel.",
 		"err_last_owner":  "A organização precisa ficar com pelo menos um dono.",
 		"err_member":      "Essa pessoa já tem acesso: troque o papel dela na lista.",
-		"err_address":     "Não dá para convidar esse e-mail por aqui. Se a pessoa já tem conta no central.vigia.one, fale com quem administra o vigia.",
+		"err_address":     "Não dá para convidar esse e-mail por aqui. Se a pessoa já tem conta no {central}, fale com quem administra o vigia.",
 		"err_invalid":     "Confira o e-mail e o papel.",
 		"err_too_many":    "Muitas mudanças nesta hora. Tente de novo mais tarde.",
-		"err_central":     "O central.vigia.one não respondeu como esperado. Tente de novo em instantes.",
-		"err_not_central": "Só contas do central.vigia.one cuidam das pessoas.",
+		"err_central":     "O {central} não respondeu como esperado. Tente de novo em instantes.",
+		"err_not_central": "Só contas do {central} cuidam das pessoas.",
 		"title":           "vigia",
 		"lede":            "A plataforma central do vigia: os apps que cada cliente roda na própria rede enviam para cá um resumo do que coletam, só de dentro para fora, e cada organização vê o seu num lugar só. Credenciais e acesso aos servidores ficam na rede do cliente.",
 		"signin":          "Entrar",
 		"account":         "Conta",
-		"account_central": "Sua conta é cuidada no central.vigia.one",
+		"account_central": "Sua conta é cuidada no {central}",
 		"logout":          "Sair",
 		"org_lede":        "O que os apps desta organização enviaram.",
 		"org_label":       "Organização",
@@ -176,7 +178,7 @@ var translations = map[string]map[string]string{
 		"notes_lede":      "O que mudou em cada versão.",
 		"home":            "Início",
 		"source":          "código",
-		"kicker":          "gcn · vigia",
+		"kicker":          "vigia",
 		"hero_a":          "Um lugar só para",
 		"hero_b":          "o que os apps veem",
 		"part_of":         "parte da",
@@ -189,7 +191,7 @@ var translations = map[string]map[string]string{
 	},
 	"en": {
 		"people":          "People",
-		"people_lede":     "Who has access to this organization, and in what role. Invitations and roles live at central.vigia.one.",
+		"people_lede":     "Who has access to this organization, and in what role. Invitations and roles live at {central}.",
 		"people_link":     "People",
 		"invite":          "Invite",
 		"email":           "E-mail",
@@ -216,16 +218,16 @@ var translations = map[string]map[string]string{
 		"err_self":        "Nobody changes their own role.",
 		"err_last_owner":  "The organization must keep at least one owner.",
 		"err_member":      "This person already has access: change their role in the list.",
-		"err_address":     "This e-mail can't be invited from here. If the person already has a central.vigia.one account, ask whoever runs vigia.",
+		"err_address":     "This e-mail can't be invited from here. If the person already has a {central} account, ask whoever runs vigia.",
 		"err_invalid":     "Check the e-mail and the role.",
 		"err_too_many":    "Too many changes this hour. Try again later.",
-		"err_central":     "central.vigia.one did not answer as expected. Try again in a moment.",
-		"err_not_central": "Only central.vigia.one accounts manage people.",
+		"err_central":     "{central} did not answer as expected. Try again in a moment.",
+		"err_not_central": "Only {central} accounts manage people.",
 		"title":           "vigia",
 		"lede":            "The vigia central platform: the apps each client runs in its own network send here a summary of what they collect, only outbound, and each organization sees its own in one place. Credentials and access to the servers stay in the client's network.",
 		"signin":          "Sign in",
 		"account":         "Account",
-		"account_central": "Your account is managed at central.vigia.one",
+		"account_central": "Your account is managed at {central}",
 		"logout":          "Sign out",
 		"org_lede":        "What this organization's apps have sent.",
 		"org_label":       "Organization",
@@ -353,7 +355,7 @@ var translations = map[string]map[string]string{
 		"notes_lede":      "What changed in each version.",
 		"home":            "Home",
 		"source":          "source code",
-		"kicker":          "gcn · vigia",
+		"kicker":          "vigia",
 		"hero_a":          "One place for",
 		"hero_b":          "what the apps see",
 		"part_of":         "part of",
@@ -384,4 +386,25 @@ func (s *server) language(w http.ResponseWriter, r *http.Request) string {
 		}
 	}
 	return s.cfg.lang
+}
+
+// withCentral returns the texts with "{central}" replaced by the central sign-in's name.
+func withCentral(name string) map[string]map[string]string {
+	out := make(map[string]map[string]string, len(translations))
+	for lang, t := range translations {
+		c := make(map[string]string, len(t))
+		for k, v := range t {
+			c[k] = strings.ReplaceAll(v, "{central}", name)
+		}
+		out[lang] = c
+	}
+	return out
+}
+
+// centralName is the host of the OIDC issuer ("id.example.org"), or "central" without one.
+func centralName(issuer string) string {
+	if u, err := url.Parse(strings.TrimSpace(issuer)); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return "central"
 }

@@ -3,6 +3,18 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.5.3 — 2026-12-19
+
+### Fixed
+- The pages named our own sign-in (central.vigia.one) and family (gcn) on every installation:
+  the people page and its messages now name the host of `VIGIA_ONE_OIDC_ISSUER`, and the
+  page's top line says only "vigia".
+
+### Added
+- `examples/stack/`: vigia, its sign-in (Zitadel), the invitations service and a mail catcher
+  on your machine with one command (`./start.sh`), with a demo organization and installation.
+- Guides: `docs/zitadel.md` (installing the sign-in) and `docs/integration.md` (connecting the apps).
+
 ## 0.5.2 — 2026-12-19
 
 ### Changed
