@@ -82,9 +82,10 @@ Measured on Zitadel 4.22 (instance roles and organization roles, 2026-12-19):
   central's searches may lag a write by a moment, so after a role change or a removal the
   service waits, still holding the lock, until the search shows it (at most 3 s, whether or
   not the caller is still connected; Strix 19/12). If it still does not show, the
-  organization's next change is refused (503) until a search does, for at most 2 minutes
-  (then changes go on, judged on what the central says; the pending change lives in memory
-  and a restart forgets it). Changes made directly at the central don't go through these rules. A deactivated person keeps their grants until removed.
+  organization's next change is refused (503) until a search does: a role change shows once
+  the search no longer has the roles from before it, a removal once the grant is gone. No
+  timer (it would judge on a list that may be stale); the pending change lives in memory and
+  a restart clears it. Changes made directly at the central don't go through these rules. A deactivated person keeps their grants until removed.
 - What remains if the service's own token leaks: it reads every account's profile, writes roles
   of `vigia`, and can take over the accounts in `pessoas` (it may reset their password and
   e-mail). The token lives only in the service's environment, expires, and is rotated with the

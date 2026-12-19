@@ -3,6 +3,15 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.3.4 — 2026-12-19
+
+### Fixed
+- Invitations: no timer on a change the central has not shown (0.3.3's 2 minutes judged on a
+  list that could still be stale). A role change counts as visible once the search no longer
+  shows the roles from before it (the new role, a later change at the central, or the grant
+  gone); a removal once the grant is gone. Until then the organization's changes are refused;
+  a restart clears it.
+
 ## 0.3.3 — 2026-12-19
 
 ### Fixed

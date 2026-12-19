@@ -527,7 +527,7 @@ func TestInvitesLastOwnerStaleRead(t *testing.T) {
 // change is refused until it does (fail closed), and a client that hangs up does not cut
 // the wait short.
 func TestInvitesUnsettled(t *testing.T) {
-	f, ts, v := newInvitesWorld(t)
+	f, ts, _ := newInvitesWorld(t)
 	oldStep, oldFor := settleStep, settleFor
 	settleStep, settleFor = 5*time.Millisecond, 30*time.Millisecond
 	t.Cleanup(func() { settleStep, settleFor = oldStep, oldFor })
@@ -541,12 +541,9 @@ func TestInvitesUnsettled(t *testing.T) {
 	if s, code := svcCall(t, ts, "PUT", alfaMembers+"/500000001", "500000004", `{"role":"admin"}`); s != 503 || code != "central" {
 		t.Fatalf("a change on an unsettled organization: %d %s", s, code)
 	}
-	// an entry that never settles expires: here, the clock jumps past it
-	v.now = func() time.Time { return time.Now().Add(unsettledFor + time.Second) }
 	if s, code := svcCall(t, ts, "GET", alfaMembers, "500000001", ""); s != 200 {
 		t.Fatalf("reads are not blocked: %d %s", s, code)
 	}
-	v.now = time.Now
 	f.mu.Lock()
 	f.staleLeft = 0 // the search catches up
 	f.lag = 0
@@ -586,8 +583,10 @@ func TestInviteName(t *testing.T) {
 	}
 }
 
-func TestInvitesUnsettledExpires(t *testing.T) {
-	f, ts, v := newInvitesWorld(t)
+// A role changed again at the central meanwhile shows the search has caught up: the
+// organization goes on (no timer: it never decides on a list that may be stale).
+func TestInvitesUnsettledChangedAtCentral(t *testing.T) {
+	f, ts, _ := newInvitesWorld(t)
 	oldStep, oldFor := settleStep, settleFor
 	settleStep, settleFor = 5*time.Millisecond, 30*time.Millisecond
 	t.Cleanup(func() { settleStep, settleFor = oldStep, oldFor })
@@ -596,7 +595,10 @@ func TestInvitesUnsettledExpires(t *testing.T) {
 	f.lag = 1000
 	f.mu.Unlock()
 	svcCall(t, ts, "PUT", alfaMembers+"/500000004", "500000001", `{"role":"admin"}`)
-	// someone changed zé back at the central; the search catches up but never shows "admin"
+	if s, _ := svcCall(t, ts, "PUT", alfaMembers+"/500000004", "500000001", `{"role":"viewer"}`); s != 503 {
+		t.Fatalf("while the search lags: %d", s)
+	}
+	// someone set zé to editor at the central; the search catches up and never shows admin
 	f.mu.Lock()
 	f.lag, f.staleLeft = 0, 0
 	for _, g := range f.grants {
@@ -605,11 +607,7 @@ func TestInvitesUnsettledExpires(t *testing.T) {
 		}
 	}
 	f.mu.Unlock()
-	if s, _ := svcCall(t, ts, "PUT", alfaMembers+"/500000004", "500000001", `{"role":"viewer"}`); s != 503 {
-		t.Fatalf("before the entry expires: %d", s)
-	}
-	v.now = func() time.Time { return time.Now().Add(unsettledFor + time.Second) }
 	if s, code := svcCall(t, ts, "PUT", alfaMembers+"/500000004", "500000001", `{"role":"viewer"}`); s != 200 {
-		t.Fatalf("after the entry expired: %d %s", s, code)
+		t.Fatalf("after the central caught up: %d %s", s, code)
 	}
 }
