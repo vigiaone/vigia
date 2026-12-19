@@ -118,7 +118,7 @@ func TestOrgIsolation(t *testing.T) {
 	if !strings.Contains(body, `href="/account" title="Account">ana</a>`) || !strings.Contains(body, `action="/logout"`) {
 		t.Fatalf("account and sign-out:\n%s", body)
 	}
-		res, _ = admin.Get(w.ts.URL + "/nada/registra")
+	res, _ = admin.Get(w.ts.URL + "/nada/registra")
 	if res.StatusCode != 404 {
 		t.Fatalf("unknown org: %d", res.StatusCode)
 	}
