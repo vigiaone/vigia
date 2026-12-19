@@ -16,7 +16,7 @@
     {{if .Org.Slug}}<span class="orgnow" title="{{.T.org_label}}"><span class="orglabel">{{.T.org_label}}</span> <a href="{{.Org.URL "/"}}">{{.Org.Name}}</a> <span class="pill accent">{{index .T (print "role_" .Role)}}</span></span>
     {{end}}{{if gt (len .Orgs) 1}}{{range .Orgs}}{{if ne .Org.Slug $.Org.Slug}}<a class="toggle" href="{{.Org.URL "/"}}" title="{{$.T.org_switch}}">{{.Org.Name}}</a>
     {{end}}{{end}}{{end}}    <a class="toggle" href="/release-notes"{{if .Notes}} aria-current="page"{{end}}>{{.T.notes}}</a>
-    {{if .User}}{{if .Local}}<a class="toggle" href="/account" title="{{.T.account}}">{{.User.Name}}</a>{{else}}<span class="toggle" title="{{.T.account_central}}">{{.User.Name}}</span>{{end}}
+    {{if .User}}{{if .Local}}<a class="toggle" href="/account" title="{{.T.account}}">{{short .User.Name}}</a>{{else}}<span class="toggle" title="{{.User.Name}} · {{.T.account_central}}">{{short .User.Name}}</span>{{end}}
     <form method="post" action="/logout" class="inline">{{.CSRF}}<button class="toggle">{{.T.logout}}</button></form>{{else}}<a class="toggle" href="/login">{{.T.signin}}</a>{{end}}
     <span class="langsel"><a href="?lang=pt"{{if eq .Lang "pt"}} aria-current="true"{{end}}>PT</a>·<a href="?lang=en"{{if eq .Lang "en"}} aria-current="true"{{end}}>EN</a></span>
   </nav>

@@ -273,3 +273,12 @@ func TestLinksGuarded(t *testing.T) {
 		t.Fatalf("unsafe link on the page:\n%s", body)
 	}
 }
+
+func TestShortName(t *testing.T) {
+	for in, want := range map[string]string{"adminsec@vigia.central.vigia.one": "adminsec", "ana": "ana",
+		"@x": "@x", "a-very-long-local-account-name": "a-very-long-local-accou…"} {
+		if got := shortName(in); got != want {
+			t.Errorf("shortName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

@@ -3,6 +3,12 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.1.2 — 2026-12-19
+
+### Changed
+- The header shows the account's short name (before the @, at most 24 characters); the full
+  name is in its title. A long domain no longer stretches the bar.
+
 ## 0.1.1 — 2026-12-19
 
 ### Changed

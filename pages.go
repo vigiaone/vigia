@@ -25,6 +25,9 @@ type roundView struct {
 }
 
 var funcs = map[string]any{
+	// short: the name for the header, "adminsec@vigia.central.vigia.one" -> "adminsec" (a
+	// long domain would break the bar); the full name goes in the title
+	"short": shortName,
 	// link: only web links become hrefs (data from the apps is public, not trusted)
 	"link": func(u string) string {
 		if strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://") {
@@ -108,4 +111,14 @@ func (s *server) handleRegistra(w http.ResponseWriter, r *http.Request) {
 		p.Rounds = append(p.Rounds, roundView{ID: it.Key, RegistraRound: rd})
 	}
 	s.render(w, http.StatusOK, "registra.html", p)
+}
+
+func shortName(name string) string {
+	if i := strings.IndexByte(name, '@'); i > 0 {
+		name = name[:i]
+	}
+	if r := []rune(name); len(r) > 24 {
+		name = string(r[:23]) + "…"
+	}
+	return name
 }
