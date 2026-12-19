@@ -139,7 +139,7 @@ func (f *fakeCentral) serve(w http.ResponseWriter, r *http.Request) {
 			if g.org == org {
 				u := f.users[g.user]
 				res = append(res, map[string]any{"id": g.id, "userId": g.user, "displayName": u.name, "email": u.email,
-					"roleKeys": g.roles, "orgId": u.org, "projectGrantId": g.pgrant})
+					"roleKeys": g.roles, "orgId": g.org, "projectGrantId": g.pgrant}) // orgId: the granting org, as Zitadel
 			}
 		}
 		out(map[string]any{"result": res})
@@ -162,6 +162,9 @@ func (f *fakeCentral) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		if r.Method == "DELETE" {
 			delete(f.grants, g.id)
+		} else if nr := in["roleKeys"].([]any)[0].(string); len(g.roles) == 1 && g.roles[0] == nr {
+			http.Error(w, `{"code":9,"message":"User grant has not been changed (COMMAND-Rs8fy)"}`, http.StatusBadRequest)
+			return
 		} else {
 			g.roles = []string{in["roleKeys"].([]any)[0].(string)}
 		}
@@ -267,6 +270,7 @@ func TestInvitesRules(t *testing.T) {
 		{"nor removed", "DELETE", alfaMembers + "/500000010", ana, "", 403, "forbidden"},
 		{"someone else's unconfirmed account", "POST", alfaMembers, ana, `{"email":"pend@beta.example","role":"viewer"}`, 409, "address"},
 		{"already a member", "POST", alfaMembers, ana, `{"email":"EVA@alfa.example","role":"viewer"}`, 409, "member"},
+		{"the same role again is not an error", "PUT", alfaMembers + "/" + eva, ana, `{"role":"editor"}`, 200, "changed"},
 		{"an admin changes an editor", "PUT", alfaMembers + "/" + eva, rui, `{"role":"viewer"}`, 200, "changed"},
 		{"an admin invites someone of another organization", "POST", alfaMembers, rui, `{"email":"ze@beta.example","role":"editor"}`, 200, "invited"},
 		{"the owner removes an admin", "DELETE", alfaMembers + "/" + rui, ana, "", 200, "removed"},

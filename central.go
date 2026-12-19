@@ -218,8 +218,9 @@ type grant struct {
 	Login  string   `json:"preferredLoginName"`
 	Email  string   `json:"email"`
 	Roles  []string `json:"roleKeys"`
-	Owner  string   `json:"orgId"` // the organization the account lives in
-	PGrant string   `json:"projectGrantId"`
+	// no "orgId" here: on a grant it is the organization that gives the role, not the
+	// account's own (measured); the account's organization comes from user()
+	PGrant string `json:"projectGrantId"`
 }
 
 // grants lists the roles of the project vigia that org gave (its project grant pgrant).

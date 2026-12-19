@@ -407,12 +407,19 @@ func (v *invites) target(w http.ResponseWriter, r *http.Request, a actorCtx) (gr
 	}
 	for _, g := range a.Grants {
 		if g.UserID == uid {
-			if g.Owner == v.cfg.adminOrg { // the instance's administrators are managed there
-				api.Error(w, http.StatusForbidden, "forbidden", "this account is managed by the instance's administrators")
-				return grant{}, false
-			}
 			if topRole(g.Roles) == "owner" && !a.owner() {
 				api.Error(w, http.StatusForbidden, "forbidden", "only an owner changes an owner")
+				return grant{}, false
+			}
+			// the instance's administrators are managed there: ask the central where the
+			// account lives (the grant only says which organization gave the role)
+			p, err := v.central.user(r.Context(), uid)
+			if err != nil {
+				v.fail(w, r, "user", err)
+				return grant{}, false
+			}
+			if p.Org == v.cfg.adminOrg {
+				api.Error(w, http.StatusForbidden, "forbidden", "this account is managed by the instance's administrators")
 				return grant{}, false
 			}
 			return g, true
@@ -464,6 +471,10 @@ func (v *invites) handleRole(w http.ResponseWriter, r *http.Request, a actorCtx)
 	}
 	if topRole(g.Roles) == "owner" && in.Role != "owner" && owners(a.Grants) < 2 {
 		api.Error(w, http.StatusConflict, "last_owner", "an organization keeps at least one owner")
+		return
+	}
+	if slices.Equal(g.Roles, []string{in.Role}) { // the central refuses a change that changes nothing
+		api.JSON(w, http.StatusOK, map[string]any{"version": version, "result": "changed", "email": g.Email})
 		return
 	}
 	if err := v.central.setGrant(r.Context(), a.Org, g.UserID, g.ID, in.Role); err != nil {
