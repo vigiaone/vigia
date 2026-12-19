@@ -26,6 +26,7 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are VIGIA_ONE_* vari
 | `pages.go` | an organization's pages: `/<org>/`, `/<org>/registra`, `/<org>/rastreia`, `/<org>/atualiza` |
 | `registra.go`, `registra_test.go` | the registra page in the registra's own look: rounds by day, counters, filters, pages; app data passes `clean` before it reaches a class or a link |
 | `rastreia.go`, `rastreia_test.go` | the rastreia kind (`finding`, strict and bounded) and the `/<org>/rastreia` page: rastreia's panel table, counters, filters (search, KEV, no fix), pages |
+| `monitora.go`, `monitora_test.go` | the monitora kind (`status`, one key `last`, strict and bounded) and the `/<org>/monitora` page: monitora's panel (tiles, what is not OK, legend) |
 | `atualiza.go`, `atualiza_test.go` | the atualiza kind (`round`, one key `last`, strict and bounded) and the `/<org>/atualiza` page: atualiza's panel (tiles, the lines to update, legend) |
 | `people.go` | `/<org>/people` (decision 0003): the page and its client of the invitations service; `people_log` in `store.go` |
 | `invites.go`, `central.go`, `invites-openapi.yaml` | `vigia-one invites`: the internal invitations service, its rules, its Zitadel client and its contract |

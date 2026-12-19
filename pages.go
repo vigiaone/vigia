@@ -20,7 +20,7 @@ type installView struct {
 	installation
 	Dropped int
 	State   string // active, quiet, never, revoked
-	Cadence string // hourly (atualiza) or news (sends only when there is something new)
+	Cadence string // hourly (atualiza), runs (monitora) or news (sends only when there is something new)
 	Ago     string // the last report, as "3 h"
 }
 
@@ -29,12 +29,16 @@ type orgStats struct{ Total, Active, Quiet, Dropped int }
 
 // quietAfter: how long a component that reports on a schedule may stay silent. Components that
 // report only when they have news (rastreia, registra) are never "quiet": silence is normal.
-var quietAfter = map[string]time.Duration{"atualiza": 3 * time.Hour}
+// monitora sends after every run (every 20 minutes, in its quiet window too).
+var quietAfter = map[string]time.Duration{"atualiza": 3 * time.Hour, "monitora": time.Hour}
+
+// cadences: what the page says of a component that reports on a schedule.
+var cadences = map[string]string{"atualiza": "hourly", "monitora": "runs"}
 
 func installState(in installation, now time.Time) (state, cadence string) {
 	cadence = "news"
-	if _, ok := quietAfter[in.Component]; ok {
-		cadence = "hourly"
+	if c, ok := cadences[in.Component]; ok {
+		cadence = c
 	}
 	switch {
 	case !in.RevokedAt.IsZero():
@@ -210,6 +214,34 @@ func (s *server) handleAtualiza(w http.ResponseWriter, r *http.Request) {
 	}
 	p.Atualiza = &v
 	s.render(w, http.StatusOK, "atualiza.html", p)
+}
+
+func (s *server) handleMonitora(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.orgPage(w, r)
+	if !ok {
+		return
+	}
+	items, err := s.st.latest(r.Context(), p.Org.Slug, "monitora", report.KindMonitoraStatus, 10)
+	if err != nil {
+		log.Printf("org %s monitora: %v", p.Org.Slug, err)
+		s.renderError(w, r, http.StatusInternalServerError)
+		return
+	}
+	v := monitoraView{Now: time.Now()}
+	for _, it := range items {
+		if it.Key != report.MonitoraStatusKey {
+			continue
+		}
+		var st report.MonitoraStatus
+		if err := json.Unmarshal([]byte(it.Data), &st); err != nil {
+			log.Printf("org %s monitora status: %v", p.Org.Slug, err)
+			continue
+		}
+		v.Status, v.Received = &st, it.ReceivedAt
+		break
+	}
+	p.Monitora = &v
+	s.render(w, http.StatusOK, "monitora.html", p)
 }
 
 func (s *server) handleRastreia(w http.ResponseWriter, r *http.Request) {

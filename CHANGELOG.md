@@ -3,6 +3,21 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.6.0 — 2026-12-19
+
+### Added
+- **monitora** (the fleet monitor, formerly vigia): a new component. Its installations send
+  their state after every run (goweb 0.20 `report`, kind `status`, one key `last`): the
+  counts and the keys that are not OK. `/<org>/monitora` shows it in monitora's panel look:
+  servers, alerting, waiting and measured items, the table of what is out of the ordinary (server,
+  check and subject, state, for how long, what it measured, ack) and a legend; a list monitora
+  cut to fit says so. The organization's page has the button, the pill and the cadence "every
+  run"; a monitora installation silent for over an hour shows as "no signal".
+
+### Changed
+- The repository is now `open/gcn/vigia` (formerly vigia-one); the command, the image and the
+  `VIGIA_ONE_*` settings keep their names. goweb 0.17.0 → 0.20.1.
+
 ## 0.5.3 — 2026-12-19
 
 ### Fixed

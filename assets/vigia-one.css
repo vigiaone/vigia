@@ -108,5 +108,13 @@ form.invite input{min-width:18rem}
 .pill.comp-registra{--c:var(--info)}
 .pill.comp-rastreia{--c:var(--danger)}
 .pill.comp-atualiza{--c:var(--warn)}
-.pill.comp-vigia{--c:var(--ok)}
+.pill.comp-monitora{--c:var(--ok)}
 @media (max-width:760px){.ins table{min-width:560px}}
+/* monitora: what is not OK, as monitora's own panel */
+.probs{padding:0;overflow-x:auto}
+.probs td{vertical-align:top}
+.probs .pill{white-space:nowrap}
+.probs .subj{font-family:var(--mono);font-size:.76rem;color:var(--text-dim);overflow-wrap:anywhere}
+.probs .msg{font-size:.84rem;overflow-wrap:anywhere}
+.probs .cutnote{padding:0 22px 16px}
+@media (max-width:760px){.probs table{min-width:620px}}

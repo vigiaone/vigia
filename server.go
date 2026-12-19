@@ -75,6 +75,7 @@ func (s *server) routes() http.Handler {
 	orgs.Handle("GET /{org}/registra", s.auth.RequireOrg(auth.Viewer, http.HandlerFunc(s.handleRegistra)))
 	orgs.Handle("GET /{org}/rastreia", s.auth.RequireOrg(auth.Viewer, http.HandlerFunc(s.handleRastreia)))
 	orgs.Handle("GET /{org}/atualiza", s.auth.RequireOrg(auth.Viewer, http.HandlerFunc(s.handleAtualiza)))
+	orgs.Handle("GET /{org}/monitora", s.auth.RequireOrg(auth.Viewer, http.HandlerFunc(s.handleMonitora)))
 	if s.invites != nil { // owners, admins and global administrators; the service decides the rest
 		admin := func(h http.HandlerFunc) http.Handler { return s.auth.RequireOrg(auth.Admin, h) }
 		orgs.Handle("GET /{org}/people", admin(s.handlePeople))
@@ -143,6 +144,7 @@ type page struct {
 	Registra *registraView
 	Rastreia *rastreiaView
 	Atualiza *atualizaView
+	Monitora *monitoraView
 	OrgStats orgStats
 	People   *peopleView
 	Invites  bool // the people page exists (VIGIA_ONE_INVITES_URL)

@@ -9,7 +9,7 @@ credential of the systems it watches.
 | [registra](https://gitlab.gutocarvalho.net/open/bolha/registra) | published rounds (no authors) | when a round is published |
 | [rastreia](https://gitlab.gutocarvalho.net/open/gcn/rastreia) | critical findings | when it stores a new one |
 | [atualiza](https://gitlab.gutocarvalho.net/open/bolha/atualiza) | the last round: what is behind, where it runs | every round |
-| [monitora](https://gitlab.gutocarvalho.net/open/gcn/monitora) (formerly vigia) | coming next | |
+| [monitora](https://gitlab.gutocarvalho.net/open/gcn/monitora) | the state after each run: counts and what is not OK (never command output) | every run (every 20 minutes, the quiet window too) |
 
 `vigia.example.org` below stands for your platform.
 
@@ -76,6 +76,22 @@ VIGIA_CENTRAL_TOKEN=<token>
 
 Restart the worker. Its log says `reporting to https://vigia.example.org`.
 
+### monitora
+
+monitora 2.7.0 or later. In `vigia.yaml`:
+
+```yaml
+settings:
+  vigia_central:
+    url: https://vigia.example.org
+    token_env: VIGIA_CENTRAL_TOKEN
+  instance: monitora (office)
+```
+
+and in `watch.env`, next to the other secrets: `VIGIA_CENTRAL_TOKEN=<token>`. Nothing to
+restart: monitora runs from a timer, and the next run sends (and creates the queue's table in
+its database). An error only goes to monitora's log (`vigia central: ...`).
+
 ## 3. The first send
 
 From then on each app sends what changes. To send what it already has:
@@ -85,6 +101,8 @@ rastreia report-all -c rastreia.yaml   # every finding already stored
 registra report-all                    # every published round
 atualiza report-all                    # the last round
 ```
+
+monitora needs none of this: every run sends its whole state.
 
 Run it inside the app's container. It only queues; the worker sends within seconds.
 
@@ -96,7 +114,7 @@ version, the last report and tags:
 | Tag | Meaning |
 |---|---|
 | **active** | reported at the expected pace |
-| **no signal** | an app that reports every round (atualiza) has sent nothing for over 3 hours |
+| **no signal** | an app that reports every round has sent nothing for longer than expected: 3 hours for atualiza, 1 hour for monitora |
 | **never reported** | the installation exists, nothing arrived yet |
 | **every hour** / **on news** | the app's pace. rastreia and registra only send on news: days without a report are normal for them |
 | **N lost** | items the app dropped because its queue filled up |

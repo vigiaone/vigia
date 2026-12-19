@@ -1,0 +1,49 @@
+{{template "head" .}}
+{{with .Monitora}}
+<section class="hero">
+  <p class="kicker"><a href="/{{$.Org.Slug}}/">{{$.Org.Name}}</a></p>
+  <h1>{{$.T.monitora}}</h1>
+  <p class="lede">{{$.T.monitora_lede}}</p>
+  {{with .Status}}<span class="stamp"><i></i>{{$.T.m_last_run}} {{.At.UTC.Format "2006-01-02 15:04"}} UTC</span>{{end}}
+</section>
+
+{{if not .Status}}<p class="small">{{$.T.monitora_none}}</p>{{else}}{{$v := .}}{{with .Status}}
+<div class="tiles">
+  <div class="tile"><div class="lab">{{$.T.m_hosts}}</div><div class="val">{{.Hosts}}</div></div>
+  <div class="tile hl"><div class="lab">{{$.T.m_alerting}}</div><div class="val">{{.Alerting}}</div></div>
+  <div class="tile"><div class="lab">{{$.T.m_pending}}</div><div class="val">{{.Pending}}</div></div>
+  <div class="tile"><div class="lab">{{$.T.m_keys}}</div><div class="val">{{.Keys}}</div></div>
+</div>
+
+<div class="cat"><h2>{{$.T.m_problems}}</h2><div class="rule"></div></div>
+<div class="card probs">
+{{if .Problems}}
+<table>
+  <thead><tr><th>{{$.T.m_col_host}}</th><th>{{$.T.m_col_check}}</th><th>{{$.T.state}}</th><th>{{$.T.m_col_for}}</th><th>{{$.T.m_col_info}}</th></tr></thead>
+  <tbody>
+  {{range .Problems}}
+    <tr>
+      <td class="img">{{.Host}}</td>
+      <td>{{.Check}}{{with .Subject}}<br><span class="subj">{{.}}</span>{{end}}</td>
+      <td>{{if eq .State "ALERTING"}}<span class="pill danger">{{$.T.m_st_alerting}}</span>{{else}}<span class="pill warn">{{$.T.m_st_pending}}</span>{{end}}{{if eq .Ack "mute"}} <span class="pill info">{{$.T.m_ack_mute}}</span>{{else if .Ack}} <span class="pill info">{{$.T.m_ack_renotify}}</span>{{end}}</td>
+      <td class="v" title="{{.Since.UTC.Format "2006-01-02 15:04"}} UTC">{{$v.For .}}</td>
+      <td class="msg">{{.Info}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{if $v.Cut}}<p class="small cutnote">{{$.T.m_cut}}</p>{{end}}
+{{else if or .Alerting .Pending}}<p class="empty">{{$.T.m_cut}}</p>
+{{else}}<p class="empty">{{$.T.m_all_ok}}</p>{{end}}
+</div>
+{{end}}
+
+<div class="cat"><h2>{{$.T.legend}}</h2><div class="rule"></div></div>
+<dl class="legend">
+  <div><dt><span class="pill danger">{{$.T.m_st_alerting}}</span></dt><dd>{{$.T.m_lg_alerting}}</dd></div>
+  <div><dt><span class="pill warn">{{$.T.m_st_pending}}</span></dt><dd>{{$.T.m_lg_pending}}</dd></div>
+  <div><dt><span class="pill info">{{$.T.m_ack_mute}}</span> <span class="pill info">{{$.T.m_ack_renotify}}</span></dt><dd>{{$.T.m_lg_ack}}</dd></div>
+</dl>
+{{end}}
+{{end}}
+{{template "foot" .}}

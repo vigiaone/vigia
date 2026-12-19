@@ -17,6 +17,8 @@ func TestInstallState(t *testing.T) {
 		{installation{Component: "rastreia", LastSeenAt: now.Add(-30 * 24 * time.Hour)}, "active", "news"},
 		{installation{Component: "registra"}, "never", "news"},
 		{installation{Component: "atualiza", LastSeenAt: now, RevokedAt: now}, "revoked", "hourly"},
+		{installation{Component: "monitora", LastSeenAt: now.Add(-30 * time.Minute)}, "active", "runs"},
+		{installation{Component: "monitora", LastSeenAt: now.Add(-2 * time.Hour)}, "quiet", "runs"},
 	} {
 		if s, c2 := installState(c.in, now); s != c.state || c2 != c.cadence {
 			t.Errorf("%+v: %s %s, want %s %s", c.in, s, c2, c.state, c.cadence)

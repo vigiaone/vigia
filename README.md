@@ -6,7 +6,7 @@ The central dashboard of the vigia family. **Formerly vigia-one:** the repositor
 `VIGIA_ONE_*` settings keep their names, so installs don't change.
 
 The central platform of the vigia family. The apps an organization runs in its own network
-(registra, rastreia and atualiza; monitora next) send it a summary of what they
+(registra, rastreia, atualiza and monitora) send it a summary of what they
 collect, outbound only, and each organization sees its own data in one place.
 
 vigia is the family's name and this is its dashboard. The fleet monitor that was called vigia
@@ -53,7 +53,9 @@ vigia needs in it; [docs/integration.md](docs/integration.md) connects each app.
    `/<org>/registra` the published rounds, in the registra's own look (by day, filters for
    bolha, gcn and security) and `/<org>/rastreia` the critical vulnerabilities rastreia found
    (rastreia's panel table: score, signals, fix, search and filters) and `/<org>/atualiza` what
-   atualiza's last round says to update (its panel: counts, the lines, where each runs). An organization where someone has no role answers
+   atualiza's last round says to update (its panel: counts, the lines, where each runs) and
+   `/<org>/monitora` what monitora's last run found out of the ordinary (counts, alerting and
+   waiting keys, acks). An organization where someone has no role answers
    like one that doesn't exist.
 
 `vigia-one install list [org]` and `vigia-one install revoke <id>` manage the installations;
