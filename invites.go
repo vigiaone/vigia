@@ -120,6 +120,9 @@ type invites struct {
 	changes   *hourLimit // role changes and removals
 	now       func() time.Time
 	locks     sync.Map // per organization: one change at a time, so "last owner" holds
+	// unsettled: per organization, a change the central's search did not show in time (a
+	// func that says whether a grant list shows it); read and written under the org's lock
+	unsettled sync.Map
 }
 
 func newInvites(cfg invitesConfig) *invites {
@@ -213,6 +216,16 @@ func (v *invites) actorIn(h func(http.ResponseWriter, *http.Request, actorCtx)) 
 		if err != nil {
 			v.fail(w, r, "grants", err)
 			return
+		}
+		if r.Method != http.MethodGet {
+			// fail closed: no change is judged on a list that may not show the last one
+			if done, ok := v.unsettled.Load(org); ok {
+				if !done.(func([]grant) bool)(gs) {
+					api.Error(w, http.StatusServiceUnavailable, "central", "the previous change is not visible at the central yet; try again")
+					return
+				}
+				v.unsettled.Delete(org)
+			}
 		}
 		a := actorCtx{ID: id, Global: slices.Contains(v.cfg.globals, id), Org: org, OrgName: orgName, PGrant: pg, Grants: gs}
 		for _, g := range gs {
@@ -388,9 +401,13 @@ func (v *invites) handleInvite(w http.ResponseWriter, r *http.Request, a actorCt
 // settle waits, still holding the organization's lock, until the central's search shows the
 // change just made (done), at most settleFor: the next change then judges the rules ("the
 // last owner", "only an owner") on state that includes this one (Strix vuln-0002: the
-// search may lag a write). A change that does not show in time is logged; the answer is
-// still the write's.
-func (v *invites) settle(ctx context.Context, a actorCtx, done func([]grant) bool) {
+// search may lag a write). It does not end with the request (a client that hangs up cannot
+// cut it short). A change that does not show in time is logged and left pending: the
+// organization's next change waits for it (503) until a search shows it. The answer is still
+// the write's.
+func (v *invites) settle(rctx context.Context, a actorCtx, done func([]grant) bool) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(rctx), settleFor+5*time.Second)
+	defer cancel()
 	deadline := time.Now().Add(settleFor)
 	for {
 		gs, err := v.central.grants(ctx, a.Org, a.PGrant)
@@ -398,7 +415,8 @@ func (v *invites) settle(ctx context.Context, a actorCtx, done func([]grant) boo
 			return
 		}
 		if time.Now().After(deadline) || ctx.Err() != nil {
-			log.Printf("invites: org %s: the change did not show at the central within %s (%v)", a.Org, settleFor, err)
+			log.Printf("invites: org %s: the change did not show at the central within %s (%v); its next change waits for it", a.Org, settleFor, err)
+			v.unsettled.Store(a.Org, done)
 			return
 		}
 		select {

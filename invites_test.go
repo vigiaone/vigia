@@ -523,6 +523,36 @@ func TestInvitesLastOwnerStaleRead(t *testing.T) {
 	}
 }
 
+// When the central still does not show a change after the wait, the organization's next
+// change is refused until it does (fail closed), and a client that hangs up does not cut
+// the wait short.
+func TestInvitesUnsettled(t *testing.T) {
+	f, ts, _ := newInvitesWorld(t)
+	oldStep, oldFor := settleStep, settleFor
+	settleStep, settleFor = 5*time.Millisecond, 30*time.Millisecond
+	t.Cleanup(func() { settleStep, settleFor = oldStep, oldFor })
+	f.mu.Lock()
+	f.give("500000004", fcAlfa, "owner")
+	f.lag = 1000 // the search shows nothing new for a long while
+	f.mu.Unlock()
+	if s, code := svcCall(t, ts, "PUT", alfaMembers+"/500000004", "500000001", `{"role":"admin"}`); s != 200 {
+		t.Fatalf("first: %d %s", s, code)
+	}
+	if s, code := svcCall(t, ts, "PUT", alfaMembers+"/500000001", "500000004", `{"role":"admin"}`); s != 503 || code != "central" {
+		t.Fatalf("a change on an unsettled organization: %d %s", s, code)
+	}
+	f.mu.Lock()
+	f.staleLeft = 0 // the search catches up
+	f.lag = 0
+	f.mu.Unlock()
+	if s, code := svcCall(t, ts, "PUT", alfaMembers+"/500000001", "500000004", `{"role":"admin"}`); s == 200 || code != "forbidden" {
+		t.Fatalf("after the central caught up, the demoted owner acted: %d %s", s, code)
+	}
+	if f.roleOf("500000001", fcAlfa) != "owner" {
+		t.Fatal("alfa lost its last owner")
+	}
+}
+
 // Role changes and removals have their own hourly limit.
 func TestInvitesChangeLimit(t *testing.T) {
 	_, ts, v := newInvitesWorld(t)

@@ -80,8 +80,9 @@ Measured on Zitadel 4.22 (instance roles and organization roles, 2026-12-19):
   check) is the next step if the platform's exposure grows.
 - Not covered: the per-organization lock lives in memory (one replica of the service). The
   central's searches may lag a write by a moment, so after a role change or a removal the
-  service waits, still holding the lock, until the search shows it (at most 3 s; Strix
-  19/12). Changes made directly at the central don't go through these rules. A deactivated person keeps their grants until removed.
+  service waits, still holding the lock, until the search shows it (at most 3 s, whether or
+  not the caller is still connected; Strix 19/12). If it still does not show, the
+  organization's next change is refused (503) until a search does. Changes made directly at the central don't go through these rules. A deactivated person keeps their grants until removed.
 - What remains if the service's own token leaks: it reads every account's profile, writes roles
   of `vigia`, and can take over the accounts in `pessoas` (it may reset their password and
   e-mail). The token lives only in the service's environment, expires, and is rotated with the

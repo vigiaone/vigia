@@ -3,6 +3,13 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.3.2 — 2026-12-19
+
+### Security
+- Invitations: the wait after a role change or removal no longer ends when the caller hangs
+  up, and a change the central still does not show after it blocks the organization's next
+  change (503, try again) until it does, instead of letting it be judged on old data.
+
 ## 0.3.1 — 2026-12-19
 
 ### Security
