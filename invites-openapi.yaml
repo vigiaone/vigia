@@ -44,8 +44,9 @@ components:
         error:
           type: string
           description: >-
-            unauthorized, forbidden, self, not_found, bad_json, invalid, ambiguous, member,
-            last_owner, too_many_invites, central
+            unauthorized, forbidden, self, not_found, bad_json, invalid, address (several accounts, an
+            administrator's or an unconfirmed one: one code, so nobody learns which), member,
+            last_owner, too_many_invites, too_many_changes, central
         message: {type: string}
         fields:
           type: array
@@ -59,6 +60,7 @@ components:
       properties:
         version: {type: string}
         result: {type: string, enum: [invited, changed, removed]}
+        email: {type: string, description: the person's e-mail, for the platform's own record}
     Role:
       type: string
       enum: [owner, admin, editor, viewer]
@@ -104,7 +106,8 @@ paths:
       description: >-
         No account with the address: one is made in the people organization and the
         invitation is sent. One account: it gets the role (and the invitation again if it
-        never finished signing up). The answer is the same in both cases.
+        never finished signing up). A member who never finished signing up gets the
+        invitation again, with the role unchanged.
       requestBody:
         required: true
         content:
@@ -118,7 +121,7 @@ paths:
                 role: {$ref: "#/components/schemas/Role"}
       responses:
         "200": {description: done, content: {application/json: {schema: {$ref: "#/components/schemas/Result"}}}}
-        "409": {description: ambiguous address, or already a member, content: {application/json: {schema: {$ref: "#/components/schemas/Problem"}}}}
+        "409": {description: "an address that can not be invited from here, or already a member", content: {application/json: {schema: {$ref: "#/components/schemas/Problem"}}}}
         "422": {description: invalid fields, content: {application/json: {schema: {$ref: "#/components/schemas/Problem"}}}}
         "429": {description: too many invitations this hour, content: {application/json: {schema: {$ref: "#/components/schemas/Problem"}}}}
   /api/v1/orgs/{org}/members/{user}:
@@ -142,9 +145,11 @@ paths:
         "200": {description: done, content: {application/json: {schema: {$ref: "#/components/schemas/Result"}}}}
         "403": {description: not allowed, content: {application/json: {schema: {$ref: "#/components/schemas/Problem"}}}}
         "409": {description: the last owner, content: {application/json: {schema: {$ref: "#/components/schemas/Problem"}}}}
+        "429": {description: too many changes this hour, content: {application/json: {schema: {$ref: "#/components/schemas/Problem"}}}}
     delete:
       summary: take a member's role away (it counts at their next sign-in)
       responses:
         "200": {description: done, content: {application/json: {schema: {$ref: "#/components/schemas/Result"}}}}
         "403": {description: not allowed, content: {application/json: {schema: {$ref: "#/components/schemas/Problem"}}}}
         "409": {description: the last owner, content: {application/json: {schema: {$ref: "#/components/schemas/Problem"}}}}
+        "429": {description: too many changes this hour, content: {application/json: {schema: {$ref: "#/components/schemas/Problem"}}}}

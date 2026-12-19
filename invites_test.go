@@ -29,7 +29,7 @@ type fakeCentral struct {
 
 type fakeUser struct {
 	id, org, email, name string
-	verified             bool
+	verified, password   bool
 }
 
 type fakeGrant struct {
@@ -89,8 +89,12 @@ func (f *fakeCentral) serve(w http.ResponseWriter, r *http.Request) {
 	org := r.Header.Get("x-zitadel-orgid")
 	out := func(v any) { _ = json.NewEncoder(w).Encode(v) }
 	userJSON := func(u *fakeUser) map[string]any {
-		return map[string]any{"userId": u.id, "username": u.email, "details": map[string]any{"resourceOwner": u.org},
+		m := map[string]any{"userId": u.id, "username": u.email, "details": map[string]any{"resourceOwner": u.org},
 			"human": map[string]any{"profile": map[string]any{"displayName": u.name}, "email": map[string]any{"email": u.email, "isVerified": u.verified}}}
+		if u.password {
+			m["human"].(map[string]any)["passwordChanged"] = "2026-12-19T00:00:00Z"
+		}
+		return m
 	}
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	switch {
@@ -117,6 +121,10 @@ func (f *fakeCentral) serve(w http.ResponseWriter, r *http.Request) {
 		f.user(id, o, e, false)
 		out(map[string]any{"userId": id})
 	case r.Method == "POST" && len(parts) == 4 && parts[3] == "invite_code":
+		if u := f.users[parts[2]]; u == nil || u.password {
+			http.Error(w, `{"code":9,"message":"User is already initialized (COMMAND-EF34g)"}`, http.StatusBadRequest)
+			return
+		}
 		f.invited[parts[2]] = in["sendCode"].(map[string]any)["urlTemplate"].(string)
 		out(map[string]any{})
 	case r.Method == "POST" && r.URL.Path == "/management/v1/projects/"+f.project+"/grants/_search":
@@ -178,6 +186,11 @@ func newInvitesWorld(t *testing.T) (*fakeCentral, *httptest.Server, *invites) {
 	f.user("500000005", fcAdmin, "adminsec@vigia.example", true)
 	f.user("500000006", fcPeople, "dup@example.com", true)
 	f.user("500000007", fcBeta, "DUP@example.com", true)
+	f.user("500000008", fcBeta, "pend@beta.example", false) // typed in at beta, never confirmed
+	f.user("500000009", fcPeople, "victim@corp.example", false)
+	f.users["500000009"].password = true // mallory: invited once, then changed her own e-mail to the victim's
+	f.user("500000010", fcAdmin, "ops@vigia.example", true)
+	f.give("500000010", fcAlfa, "admin") // an instance administrator who also has a role in alfa
 	f.give("500000001", fcAlfa, "owner")
 	f.give("500000002", fcAlfa, "admin")
 	f.give("500000003", fcAlfa, "editor")
@@ -186,7 +199,7 @@ func newInvitesWorld(t *testing.T) (*fakeCentral, *httptest.Server, *invites) {
 		"VIGIA_ONE_INVITES_CENTRAL_TOKEN": f.token, "VIGIA_ONE_INVITES_PROJECT": fcProject,
 		"VIGIA_ONE_INVITES_PEOPLE_ORG": fcPeople, "VIGIA_ONE_INVITES_ADMIN_ORG": fcAdmin,
 		"VIGIA_ONE_INVITES_LOGIN_URL": "https://central.example", "VIGIA_ONE_INVITES_GLOBAL_ADMINS": "500000099",
-		"VIGIA_ONE_INVITES_PER_ORG_HOUR": "5", "VIGIA_ONE_INVITES_TOTAL_HOUR": "8"}
+		"VIGIA_ONE_INVITES_PER_ORG_HOUR": "20", "VIGIA_ONE_INVITES_TOTAL_HOUR": "100"}
 	cfg, err := loadInvitesConfig(func(k string) string { return env[k] })
 	if err != nil {
 		t.Fatal(err)
@@ -247,8 +260,12 @@ func TestInvitesRules(t *testing.T) {
 		{"unknown fields", "PUT", alfaMembers + "/" + eva, ana, `{"role":"viewer","org":"x"}`, 400, "bad_json"},
 		{"not a member", "PUT", alfaMembers + "/" + ze, ana, `{"role":"viewer"}`, 404, "not_found"},
 		{"an address with a name", "POST", alfaMembers, ana, `{"email":"Eve <eve@x.example>","role":"viewer"}`, 422, "invalid"},
-		{"two accounts with the address", "POST", alfaMembers, ana, `{"email":"dup@example.com","role":"viewer"}`, 409, "ambiguous"},
-		{"an administrator's account", "POST", alfaMembers, ana, `{"email":"adminsec@vigia.example","role":"viewer"}`, 403, "forbidden"},
+		{"two accounts with the address", "POST", alfaMembers, ana, `{"email":"dup@example.com","role":"viewer"}`, 409, "address"},
+		{"an administrator's account", "POST", alfaMembers, ana, `{"email":"adminsec@vigia.example","role":"viewer"}`, 409, "address"},
+		{"an account in pessoas that took someone's address", "POST", alfaMembers, ana, `{"email":"victim@corp.example","role":"viewer"}`, 409, "address"},
+		{"an administrator's role here is not touched from here", "PUT", alfaMembers + "/500000010", ana, `{"role":"viewer"}`, 403, "forbidden"},
+		{"nor removed", "DELETE", alfaMembers + "/500000010", ana, "", 403, "forbidden"},
+		{"someone else's unconfirmed account", "POST", alfaMembers, ana, `{"email":"pend@beta.example","role":"viewer"}`, 409, "address"},
 		{"already a member", "POST", alfaMembers, ana, `{"email":"EVA@alfa.example","role":"viewer"}`, 409, "member"},
 		{"an admin changes an editor", "PUT", alfaMembers + "/" + eva, rui, `{"role":"viewer"}`, 200, "changed"},
 		{"an admin invites someone of another organization", "POST", alfaMembers, rui, `{"email":"ze@beta.example","role":"editor"}`, 200, "invited"},
@@ -276,6 +293,9 @@ func TestInvitesRules(t *testing.T) {
 	}
 	if f.roleOf(eva, fcAlfa) != "viewer" || f.roleOf(ze, fcAlfa) != "owner" || f.roleOf(ana, fcAlfa) != "admin" || f.roleOf(rui, fcAlfa) != "" {
 		t.Errorf("roles after the cases: eva %s ze %s ana %s rui %s", f.roleOf(eva, fcAlfa), f.roleOf(ze, fcAlfa), f.roleOf(ana, fcAlfa), f.roleOf(rui, fcAlfa))
+	}
+	if f.roleOf("500000009", fcAlfa) != "" || f.roleOf("500000010", fcAlfa) != "admin" {
+		t.Error("a refused person got or lost a role")
 	}
 	if f.roleOf(ze, fcBeta) != "owner" {
 		t.Error("an invitation changed the person's own organization")
@@ -316,13 +336,29 @@ func TestInvitesNewPerson(t *testing.T) {
 	if f.invited[nova.id] == "" || f.roleOf(nova.id, fcBeta) != "viewer" {
 		t.Fatal("a pending person was not invited again")
 	}
-	if len(f.users) != 8 {
+	// a lost invitation: inviting the pending member again resends it, the role stays
+	delete(f.invited, nova.id)
+	if s, code := svcCall(t, ts, "POST", alfaMembers, "500000001", `{"email":"nova@example.com","role":"admin"}`); s != 200 || code != "invited" {
+		t.Fatalf("resend: %d %s", s, code)
+	}
+	if f.invited[nova.id] == "" || f.roleOf(nova.id, fcAlfa) != "editor" {
+		t.Fatalf("resend: invited %q, role %s", f.invited[nova.id], f.roleOf(nova.id, fcAlfa))
+	}
+	// once confirmed, it's a member like any other
+	f.mu.Lock()
+	nova.verified = true
+	f.mu.Unlock()
+	if s, code := svcCall(t, ts, "POST", alfaMembers, "500000001", `{"email":"nova@example.com","role":"admin"}`); s != 409 || code != "member" {
+		t.Fatalf("confirmed member: %d %s", s, code)
+	}
+	if len(f.users) != 11 {
 		t.Fatalf("an account was made twice: %d accounts", len(f.users))
 	}
 }
 
 func TestInvitesLimit(t *testing.T) {
 	_, ts, v := newInvitesWorld(t)
+	v.cfg.perOrgHour, v.cfg.totalHour = 5, 8
 	v.now = func() time.Time { return time.Date(2026, 12, 19, 10, 5, 0, 0, time.UTC) }
 	for i := range 5 {
 		if s, code := svcCall(t, ts, "POST", alfaMembers, "500000001", fmt.Sprintf(`{"email":"p%d@example.com","role":"viewer"}`, i)); s != 200 {
@@ -387,7 +423,7 @@ func TestInvitesClientRoundTrip(t *testing.T) {
 		You     string       `json:"you"`
 	}
 	ans, err := c.do(context.Background(), "GET", alfaMembers, "oidc:500000001", nil, &out)
-	if err != nil || ans.Status != 200 || out.You != "owner" || len(out.Members) != 3 {
+	if err != nil || ans.Status != 200 || out.You != "owner" || len(out.Members) != 4 {
 		t.Fatalf("list: %v %+v %+v", err, ans, out)
 	}
 	ans, err = c.do(context.Background(), "PUT", alfaMembers+"/500000001", "oidc:500000001", map[string]string{"role": "viewer"}, nil)
@@ -397,5 +433,56 @@ func TestInvitesClientRoundTrip(t *testing.T) {
 	bad := newInvitesClient(ts.URL, "wrong")
 	if ans, _ := bad.do(context.Background(), "GET", alfaMembers, "oidc:500000001", nil, nil); noticeFor(ans, "") != "err_central" || ans.Status != 401 {
 		t.Fatalf("wrong token: %+v", ans)
+	}
+}
+
+// Two owners demoting each other at the same moment: the organization keeps one.
+func TestInvitesLastOwnerRace(t *testing.T) {
+	f, ts, _ := newInvitesWorld(t)
+	f.mu.Lock()
+	f.give("500000004", fcAlfa, "owner") // zé is a second owner of alfa
+	f.mu.Unlock()
+	for round := range 20 {
+		var wg sync.WaitGroup
+		codes := make([]string, 2)
+		for i, pair := range [][2]string{{"500000001", "500000004"}, {"500000004", "500000001"}} {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				_, codes[i] = svcCall(t, ts, "PUT", alfaMembers+"/"+pair[1], pair[0], `{"role":"admin"}`)
+			}()
+		}
+		wg.Wait()
+		n := 0
+		for _, u := range []string{"500000001", "500000004"} {
+			if f.roleOf(u, fcAlfa) == "owner" {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Fatalf("round %d: %d owners left (%v)", round, n, codes)
+		}
+		// put both back as owners for the next round
+		f.mu.Lock()
+		for _, g := range f.grants {
+			if g.org == fcAlfa && (g.user == "500000001" || g.user == "500000004") {
+				g.roles = []string{"owner"}
+			}
+		}
+		f.mu.Unlock()
+	}
+}
+
+// Role changes and removals have their own hourly limit.
+func TestInvitesChangeLimit(t *testing.T) {
+	_, ts, v := newInvitesWorld(t)
+	v.cfg.perOrgHour = 1 // three changes per organization and actor
+	for i, role := range []string{"viewer", "editor", "viewer"} {
+		if s, code := svcCall(t, ts, "PUT", alfaMembers+"/500000003", "500000001", `{"role":"`+role+`"}`); s != 200 {
+			t.Fatalf("change %d: %d %s", i, s, code)
+		}
+	}
+	if s, code := svcCall(t, ts, "DELETE", alfaMembers+"/500000003", "500000001", ""); s != 429 || code != "too_many_changes" {
+		t.Fatalf("over the limit: %d %s", s, code)
 	}
 }

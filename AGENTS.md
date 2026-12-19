@@ -80,7 +80,9 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are VIGIA_ONE_* vari
 12. **The central's machine token lives only in `vigia-one invites`** (decision 0003). The web
     platform never calls the central's API; the service checks every rule itself (actor's role
     at the central now, owner only from an owner, never one's own role, never the last owner,
-    never the administrators' or people organization) and its routes change with
+    never the administrators' or people organization or their accounts, a role only to an
+    account whose address is confirmed or one of ours still pending, one `address` answer for
+    every refused address) and its routes change with
     `invites-openapi.yaml` (`TestInvitesSpec`). A new rule gets a row in `TestInvitesRules`.
 13. **Expensive decisions are written down** in `docs/decisions/` (see its README), in the same
     commit as the change. Read them before undoing something that looks odd.

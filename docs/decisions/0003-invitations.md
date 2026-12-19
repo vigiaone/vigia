@@ -47,12 +47,22 @@ Measured on Zitadel 4.22 (instance roles and organization roles, 2026-12-19):
     service's own settings) may give, change or take away the owner role;
   - nobody changes or removes their own role, and an organization never loses its last owner;
   - one role per person per organization;
-  - a limit of invitations per organization and per hour, and one for the whole service;
+  - hourly limits per organization and per actor, and one for the whole service: for
+    invitations (refused attempts count too), and three times that for role changes and
+    removals;
+  - the instance administrators' accounts are neither invited nor changed from here;
   - one log line per change (actor, organization, person, role), never a token.
 - **E-mail rules:** no account with that address: create it in `pessoas` and send the
-  invitation, with the login's own link (`/ui/v2/login/verify?…&invite=true`); one account: give
-  the role, and send the invitation again if that account never finished its first sign-in;
-  more than one: refuse. The page answers the same whether the person existed or not.
+  invitation, with the login's own link (`/ui/v2/login/verify?…&invite=true`). One account with
+  the address confirmed: give the role. One account in `pessoas` that is still pending (made
+  here, address not confirmed, no password ever): send the invitation again first, then give
+  the role (also when it is already a member: a lost mail); if the central answers that it is
+  no longer pending, refuse. Any other account with the address not confirmed: refuse, since
+  the role would go to whoever typed it in or changed their own address to it. More than one
+  account, or an administrator's: refuse. Every refusal of an address is one answer
+  (`address`), so the form tells nobody which accounts exist; the reason is logged. Accepting
+  the invitation is what confirms the address (measured). Invitations of one address are made
+  one at a time across organizations, so two can't make two accounts.
 - **The platform's side:** `/{org}/people` for owners, admins and global administrators
   (`RequireOrg(Admin)`), POST forms with CSRF only (the WAF block allows GET, POST and HEAD),
   and its own record of each change. Without `VIGIA_ONE_INVITES_URL` and `_TOKEN` there is no
@@ -61,11 +71,21 @@ Measured on Zitadel 4.22 (instance roles and organization roles, 2026-12-19):
 ## Consequences
 
 - A flaw in the platform reaches the service's rules, not the central: at worst roles of
-  `vigia` in organizations that already exist, within the limits, all logged.
+  `vigia` in organizations that already exist, given or taken by someone who really is an owner
+  or admin there (the service asks the central), all logged.
+- The actor is asserted, not proven: the platform names them (`X-Actor`) and the service checks
+  what that person holds at the central now. A compromised platform can name any person whose
+  id it knows, a global administrator of the service included, and act as them, within the
+  hourly limits. Proving the actor (forwarding the person's central token for the service to
+  check) is the next step if the platform's exposure grows.
+- Not covered: the per-organization lock lives in memory (one replica of the service), and the
+  central's searches may lag a write by a moment; changes made directly at the central don't go
+  through these rules. A deactivated person keeps their grants until removed.
 - What remains if the service's own token leaks: it reads every account's profile, writes roles
   of `vigia`, and can take over the accounts in `pessoas` (it may reset their password and
-  e-mail). The mandatory second factor slows that down. The token lives only in the service's
-  environment, expires, and is rotated with the central's other machine tokens.
+  e-mail). The token lives only in the service's environment, expires, and is rotated with the
+  central's other machine tokens. Whether a second factor resists that account was not
+  measured: count on it only after a test.
 - Each new client organization needs the machine user as `ORG_USER_PERMISSION_EDITOR` there:
   the same step that adds the organization and its grant.
 - A role given or taken away counts at the person's next sign-in (goweb 0012: the session

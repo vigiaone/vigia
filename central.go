@@ -58,8 +58,9 @@ func (c *central) call(ctx context.Context, method, path, org string, in, out an
 	if err != nil {
 		return err
 	}
-	if c.host != "" {
+	if c.host != "" { // an internal address: the central answers as its public name, over https
 		req.Host = c.host
+		req.Header.Set("X-Forwarded-Proto", "https")
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Accept", "application/json")
@@ -101,7 +102,8 @@ type person struct {
 	Org      string // the organization the account lives in
 	Name     string
 	Email    string
-	Verified bool // the e-mail was confirmed: the person finished signing up
+	Verified bool // the e-mail was confirmed (accepting the invitation does it)
+	Password bool // a password was ever set
 }
 
 type v2User struct {
@@ -118,6 +120,7 @@ type v2User struct {
 			Email      string `json:"email"`
 			IsVerified bool   `json:"isVerified"`
 		} `json:"email"`
+		PasswordChanged string `json:"passwordChanged"`
 	} `json:"human"`
 }
 
@@ -125,6 +128,7 @@ func (u v2User) person() person {
 	p := person{ID: u.UserID, Org: u.Details.ResourceOwner, Name: u.Username}
 	if u.Human != nil {
 		p.Email, p.Verified = u.Human.Email.Email, u.Human.Email.IsVerified
+		p.Password = u.Human.PasswordChanged != ""
 		if u.Human.Profile.DisplayName != "" {
 			p.Name = u.Human.Profile.DisplayName
 		}

@@ -90,8 +90,12 @@ merge requests. The image is built and published only from `main`.
   its OpenAPI document held against its routes. The people page needs CSRF, answers outsiders
   with a 404 and doesn't exist without the service.
 
-**Reviews.** None yet beyond the automated checks above. List here what is actually done
-(manual review, Strix runs) with dates; don't claim more.
+**Reviews.** 2026-12-19, the invitations (0.2.0): a manual authorization review of the
+service and the people page (layer 2), and the whole flow run against a local Zitadel 4.22 with
+a real OIDC sign-in. It found and fixed a race on "the last owner", roles reaching accounts
+whose address was never confirmed, answers that told which addresses have accounts, and
+instance administrators' roles being changeable from an organization. What remains is in
+decision 0003. No Strix run yet. List here what is actually done, with dates; don't claim more.
 
 **Reporting a vulnerability.** Write to contato@gutocarvalho.net. Please don't open a public
 issue for it.

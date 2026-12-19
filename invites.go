@@ -115,14 +115,15 @@ type invites struct {
 	cfg       invitesConfig
 	central   *central
 	tokenHash [32]byte
-	limit     *hourLimit
+	limit     *hourLimit // invitations
+	changes   *hourLimit // role changes and removals
 	now       func() time.Time
 	locks     sync.Map // per organization: one change at a time, so "last owner" holds
 }
 
 func newInvites(cfg invitesConfig) *invites {
 	return &invites{cfg: cfg, central: newCentral(cfg.centralURL, cfg.centralHost, cfg.centralToken, cfg.project),
-		tokenHash: sha256.Sum256([]byte(cfg.token)), limit: newHourLimit(), now: time.Now}
+		tokenHash: sha256.Sum256([]byte(cfg.token)), limit: newHourLimit(), changes: newHourLimit(), now: time.Now}
 }
 
 func (v *invites) lock(org string) func() {
@@ -192,6 +193,11 @@ func (v *invites) actorIn(h func(http.ResponseWriter, *http.Request, actorCtx)) 
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
 		r = r.WithContext(ctx)
+		if r.Method != http.MethodGet {
+			// one change per organization at a time, from reading the grants to writing: the
+			// rules ("the last owner", "only an owner") hold on what the central has now
+			defer v.lock(org)()
+		}
 		pg, err := v.central.projectGrant(ctx, org)
 		if err != nil {
 			v.fail(w, r, "project grant", err)
@@ -297,12 +303,13 @@ func (v *invites) handleInvite(w http.ResponseWriter, r *http.Request, a actorCt
 		api.Error(w, http.StatusForbidden, "forbidden", "only an owner gives the owner role")
 		return
 	}
-	if !v.limit.allow(a.Org, v.cfg.perOrgHour, v.cfg.totalHour, v.now()) {
+	if !v.limit.allow([]string{"org:" + a.Org, "actor:" + a.ID}, v.cfg.perOrgHour, v.cfg.totalHour, v.now()) {
 		api.Error(w, http.StatusTooManyRequests, "too_many_invites", "too many invitations this hour")
 		return
 	}
-	defer v.lock(a.Org)()
 	ctx := r.Context()
+	// one invitation of an address at a time, across organizations: two would make two accounts
+	defer v.lock("email:" + email)()
 	found, err := v.central.byEmail(ctx, email)
 	if err != nil {
 		v.fail(w, r, "search", err)
@@ -320,16 +327,51 @@ func (v *invites) handleInvite(w http.ResponseWriter, r *http.Request, a actorCt
 	case 1:
 		p = found[0]
 	default:
-		api.Error(w, http.StatusConflict, "ambiguous", "more than one account has this address")
+		v.refuseAddress(w, a, "more than one account")
 		return
 	}
 	if p.Org == v.cfg.adminOrg {
-		api.Error(w, http.StatusForbidden, "forbidden", "this account is managed by the instance's administrators")
+		v.refuseAddress(w, a, "an administrators' account")
+		return
+	}
+	// one of ours that never finished signing up: made here, no password ever, address not
+	// confirmed. Anything else unconfirmed is refused: an account that typed the address in
+	// (or changed its own to it) would get the role meant for the address's owner.
+	pending := p.Org == v.cfg.peopleOrg && !p.Verified && !p.Password
+	if !p.Verified && !pending {
+		v.refuseAddress(w, a, "an unconfirmed address")
 		return
 	}
 	for _, g := range a.Grants {
-		if g.UserID == p.ID {
+		if g.UserID != p.ID {
+			continue
+		}
+		if !pending {
 			api.Error(w, http.StatusConflict, "member", "this person already has a role here; change it instead")
+			return
+		}
+		// a lost or expired invitation: send it again, the role stays as it is
+		if err := v.sendInvite(ctx, p.ID); err != nil {
+			if isStatus(err, http.StatusBadRequest) {
+				v.refuseAddress(w, a, "not pending after all: "+err.Error())
+				return
+			}
+			v.fail(w, r, "invite", err)
+			return
+		}
+		v.audit(a, "resend", p.ID, topRole(g.Roles))
+		api.JSON(w, http.StatusOK, map[string]any{"version": version, "result": "invited", "email": email})
+		return
+	}
+	// someone who never finished signing up gets the invitation (again) first: if the
+	// central says the account is no longer pending, nobody gets the role
+	if pending {
+		if err := v.sendInvite(ctx, p.ID); err != nil {
+			if isStatus(err, http.StatusBadRequest) {
+				v.refuseAddress(w, a, "not pending after all: "+err.Error())
+				return
+			}
+			v.fail(w, r, "invite", err)
 			return
 		}
 	}
@@ -337,17 +379,23 @@ func (v *invites) handleInvite(w http.ResponseWriter, r *http.Request, a actorCt
 		v.fail(w, r, "grant", err)
 		return
 	}
-	// someone who never finished signing up gets the invitation (again); the others just
-	// gain the role, and the answer is the same for both
-	if !p.Verified && p.Org == v.cfg.peopleOrg {
-		tpl := v.cfg.loginURL + "/ui/v2/login/verify?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}&invite=true"
-		if err := v.central.invite(ctx, p.ID, tpl, v.cfg.appName); err != nil {
-			v.fail(w, r, "invite", err)
-			return
-		}
-	}
 	v.audit(a, "invite", p.ID, in.Role)
-	api.JSON(w, http.StatusOK, map[string]any{"version": version, "result": "invited"})
+	api.JSON(w, http.StatusOK, map[string]any{"version": version, "result": "invited", "email": email})
+}
+
+// sendInvite sends the invitation. An account that already has a password answers 400
+// "already initialized".
+func (v *invites) sendInvite(ctx context.Context, userID string) error {
+	tpl := v.cfg.loginURL + "/ui/v2/login/verify?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}&invite=true"
+	return v.central.invite(ctx, userID, tpl, v.cfg.appName)
+}
+
+// refuseAddress: one answer for every address that can't be invited from here (several
+// accounts, an administrator's, an unconfirmed one), so the form tells nobody which accounts
+// exist. The reason goes to the log.
+func (v *invites) refuseAddress(w http.ResponseWriter, a actorCtx, why string) {
+	log.Printf("invites refused org=%s actor=%s: %s", a.Org, a.ID, why)
+	api.Error(w, http.StatusConflict, "address", "this address can't be invited from here")
 }
 
 // target is the member of the path, and guards common to changing and removing.
@@ -359,6 +407,10 @@ func (v *invites) target(w http.ResponseWriter, r *http.Request, a actorCtx) (gr
 	}
 	for _, g := range a.Grants {
 		if g.UserID == uid {
+			if g.Owner == v.cfg.adminOrg { // the instance's administrators are managed there
+				api.Error(w, http.StatusForbidden, "forbidden", "this account is managed by the instance's administrators")
+				return grant{}, false
+			}
 			if topRole(g.Roles) == "owner" && !a.owner() {
 				api.Error(w, http.StatusForbidden, "forbidden", "only an owner changes an owner")
 				return grant{}, false
@@ -368,6 +420,16 @@ func (v *invites) target(w http.ResponseWriter, r *http.Request, a actorCtx) (gr
 	}
 	api.Error(w, http.StatusNotFound, "not_found", "no such member")
 	return grant{}, false
+}
+
+// changeAllowed: role changes and removals have their own hourly limit, three times the
+// invitations': a misused platform token can't sweep the organizations' roles at once.
+func (v *invites) changeAllowed(w http.ResponseWriter, a actorCtx) bool {
+	if v.changes.allow([]string{"org:" + a.Org, "actor:" + a.ID}, 3*v.cfg.perOrgHour, 3*v.cfg.totalHour, v.now()) {
+		return true
+	}
+	api.Error(w, http.StatusTooManyRequests, "too_many_changes", "too many changes this hour")
+	return false
 }
 
 func owners(gs []grant) int {
@@ -396,9 +458,8 @@ func (v *invites) handleRole(w http.ResponseWriter, r *http.Request, a actorCtx)
 		api.Error(w, http.StatusForbidden, "forbidden", "only an owner gives the owner role")
 		return
 	}
-	defer v.lock(a.Org)()
 	g, ok := v.target(w, r, a)
-	if !ok {
+	if !ok || !v.changeAllowed(w, a) {
 		return
 	}
 	if topRole(g.Roles) == "owner" && in.Role != "owner" && owners(a.Grants) < 2 {
@@ -410,13 +471,12 @@ func (v *invites) handleRole(w http.ResponseWriter, r *http.Request, a actorCtx)
 		return
 	}
 	v.audit(a, "role", g.UserID, in.Role)
-	api.JSON(w, http.StatusOK, map[string]any{"version": version, "result": "changed"})
+	api.JSON(w, http.StatusOK, map[string]any{"version": version, "result": "changed", "email": g.Email})
 }
 
 func (v *invites) handleRemove(w http.ResponseWriter, r *http.Request, a actorCtx) {
-	defer v.lock(a.Org)()
 	g, ok := v.target(w, r, a)
-	if !ok {
+	if !ok || !v.changeAllowed(w, a) {
 		return
 	}
 	if topRole(g.Roles) == "owner" && owners(a.Grants) < 2 {
@@ -428,7 +488,7 @@ func (v *invites) handleRemove(w http.ResponseWriter, r *http.Request, a actorCt
 		return
 	}
 	v.audit(a, "remove", g.UserID, "")
-	api.JSON(w, http.StatusOK, map[string]any{"version": version, "result": "removed"})
+	api.JSON(w, http.StatusOK, map[string]any{"version": version, "result": "removed", "email": g.Email})
 }
 
 // cleanEmail accepts one plain address (no name, no angle brackets), lowercased.
@@ -448,7 +508,7 @@ func cleanEmail(s string) (string, bool) {
 	return strings.ToLower(s), true
 }
 
-// hourLimit counts invitations per organization and in all, in a fixed hour window.
+// hourLimit counts per key (an organization, an actor) and in all, in a fixed hour window.
 type hourLimit struct {
 	mu     sync.Mutex
 	window time.Time
@@ -458,17 +518,25 @@ type hourLimit struct {
 
 func newHourLimit() *hourLimit { return &hourLimit{seen: map[string]int{}} }
 
-func (l *hourLimit) allow(org string, perOrg, total int, now time.Time) bool {
+// allow counts one event for every key, if none of them nor the total is at its limit.
+func (l *hourLimit) allow(keys []string, perKey, total int, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if w := now.Truncate(time.Hour); !w.Equal(l.window) {
 		l.window, l.total, l.seen = w, 0, map[string]int{}
 	}
-	if l.total >= total || l.seen[org] >= perOrg {
+	if l.total >= total {
 		return false
 	}
+	for _, k := range keys {
+		if l.seen[k] >= perKey {
+			return false
+		}
+	}
 	l.total++
-	l.seen[org]++
+	for _, k := range keys {
+		l.seen[k]++
+	}
 	return true
 }
 

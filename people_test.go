@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"html/template"
 	"net/http"
 	"net/url"
 	"strings"
@@ -105,7 +106,7 @@ func TestPeopleNotices(t *testing.T) {
 	if validNotice("<script>") || validNotice("title") {
 		t.Fatal("a notice outside the list")
 	}
-	for _, code := range []string{"forbidden", "self", "last_owner", "member", "ambiguous", "invalid", "too_many_invites", "central", "whatever"} {
+	for _, code := range []string{"forbidden", "self", "last_owner", "member", "address", "invalid", "too_many_invites", "too_many_changes", "central", "whatever"} {
 		if n := noticeFor(invitesAnswer{Status: 400, Code: code}, "done_x"); !validNotice(n) {
 			t.Errorf("code %s gives %s", code, n)
 		}
@@ -139,5 +140,22 @@ func TestPeopleTemplate(t *testing.T) {
 		if strings.Contains(body, not) {
 			t.Errorf("an admin's page has %q", not)
 		}
+	}
+}
+
+// The session says admin, the service says no longer: only the notice, no form.
+func TestPeopleForbiddenView(t *testing.T) {
+	tmpl, err := parseTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := page{Lang: "en", Family: "gcn", T: translations["en"], Org: auth.Org{Slug: "alfa", Name: "Alfa", ProviderID: fcAlfa},
+		People: &peopleView{Notice: "err_forbidden"}}
+	var b strings.Builder
+	if err := tmpl.ExecuteTemplate(&b, "people.html", p); err != nil {
+		t.Fatal(err)
+	}
+	if body := b.String(); !strings.Contains(body, template.HTMLEscapeString(translations["en"]["err_forbidden"])) || strings.Contains(body, "<form method=\"post\" action=\"/alfa/people") {
+		t.Fatalf("forbidden view:\n%s", body)
 	}
 }

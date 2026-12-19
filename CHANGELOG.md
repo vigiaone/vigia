@@ -11,6 +11,7 @@ published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
   account at central.vigia.one gets an e-mail to set a password; someone with one just gains
   the role. Only an owner gives or touches the owner role, nobody changes their own role, and
   an organization always keeps an owner. A change counts at the person's next sign-in.
+  Inviting again someone who never accepted sends the invitation again.
 - `vigia-one invites`: the internal service that does it, the only holder of the central's
   machine token (decision 0003). Optional: without `VIGIA_ONE_INVITES_URL` nothing changes.
 

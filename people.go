@@ -148,8 +148,11 @@ func (s *server) handlePeople(w http.ResponseWriter, r *http.Request) {
 	_, id, _ := strings.Cut(actor, ":")
 	v := &peopleView{Members: out.Members, You: id, Owner: out.Global || out.You == "owner", Roles: orgRoles}
 	if ans.Status == 403 { // the session says admin, the central says no longer
-		v = &peopleView{Notice: "err_forbidden"}
-	} else if n := r.URL.Query().Get("done"); validNotice(n) {
+		p.People = &peopleView{Notice: "err_forbidden"}
+		s.render(w, http.StatusOK, "people.html", p)
+		return
+	}
+	if n := r.URL.Query().Get("done"); validNotice(n) {
 		v.Notice = n
 	}
 	if !v.Owner {
@@ -164,7 +167,7 @@ func (s *server) handlePeople(w http.ResponseWriter, r *http.Request) {
 
 // The notices a redirect may carry: fixed keys, never text from the request.
 var peopleNotices = []string{"done_invited", "done_changed", "done_removed", "err_forbidden", "err_self",
-	"err_last_owner", "err_member", "err_ambiguous", "err_invalid", "err_too_many", "err_central", "err_not_central"}
+	"err_last_owner", "err_member", "err_address", "err_invalid", "err_too_many", "err_central", "err_not_central"}
 
 func validNotice(n string) bool {
 	for _, k := range peopleNotices {
@@ -180,9 +183,9 @@ func noticeFor(a invitesAnswer, done string) string {
 		return done
 	}
 	switch a.Code {
-	case "forbidden", "self", "last_owner", "member", "ambiguous", "invalid":
+	case "forbidden", "self", "last_owner", "member", "address", "invalid":
 		return "err_" + a.Code
-	case "too_many_invites":
+	case "too_many_invites", "too_many_changes":
 		return "err_too_many"
 	}
 	return "err_central"
@@ -206,23 +209,23 @@ func (s *server) change(w http.ResponseWriter, r *http.Request, action string) {
 		return
 	}
 	var (
-		ans    invitesAnswer
-		err    error
-		done   string
-		target string
+		ans  invitesAnswer
+		err  error
+		done string
+		out  struct {
+			Email string `json:"email"`
+		}
 	)
 	switch action {
 	case "invite":
-		target = strings.TrimSpace(r.PostFormValue("email"))
-		ans, err = s.invites.do(r.Context(), "POST", base, actor, map[string]string{"email": target, "role": role}, nil)
+		ans, err = s.invites.do(r.Context(), "POST", base, actor, map[string]string{"email": r.PostFormValue("email"), "role": role}, &out)
 		done = "done_invited"
 	case "role":
-		target = user
-		ans, err = s.invites.do(r.Context(), "PUT", base+"/"+url.PathEscape(user), actor, map[string]string{"role": role}, nil)
+		ans, err = s.invites.do(r.Context(), "PUT", base+"/"+url.PathEscape(user), actor, map[string]string{"role": role}, &out)
 		done = "done_changed"
 	case "remove":
-		target, role = user, ""
-		ans, err = s.invites.do(r.Context(), "DELETE", base+"/"+url.PathEscape(user), actor, nil, nil)
+		role = ""
+		ans, err = s.invites.do(r.Context(), "DELETE", base+"/"+url.PathEscape(user), actor, nil, &out)
 		done = "done_removed"
 	}
 	if err != nil {
@@ -231,7 +234,7 @@ func (s *server) change(w http.ResponseWriter, r *http.Request, action string) {
 	}
 	if ans.Status == 200 {
 		if err := s.st.addPeopleLog(r.Context(), peopleLog{Org: p.Org.Slug, Actor: p.User.Name, Action: action,
-			Target: target, Role: role, At: s.now()}); err != nil {
+			Target: out.Email, Role: role, At: s.now()}); err != nil {
 			log.Printf("people %s log: %v", p.Org.Slug, err)
 		}
 	} else {
