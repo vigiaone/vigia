@@ -3,6 +3,13 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.4.2 — 2026-12-19
+
+### Fixed
+- Signing in shows which account to use, with another account as a choice
+  (`VIGIA_ONE_OIDC_PROMPT=select_account`): the central kept going straight into the last
+  account, even after "Sair".
+
 ## 0.4.1 — 2026-12-19
 
 ### Fixed
