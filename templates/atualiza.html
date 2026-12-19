@@ -1,0 +1,51 @@
+{{template "head" .}}
+{{with .Atualiza}}
+<section class="hero">
+  <p class="kicker"><a href="/{{$.Org.Slug}}/">{{$.Org.Name}}</a></p>
+  <h1>{{$.T.atualiza}}</h1>
+  <p class="lede">{{$.T.atualiza_lede}}</p>
+  {{with .Round}}<span class="stamp"><i></i>{{$.T.last_round}} {{.At.UTC.Format "2006-01-02 15:04"}} UTC</span>{{end}}
+</section>
+
+{{if not .Round}}<p class="small">{{$.T.atualiza_none}}</p>{{else}}{{with .Round}}
+<div class="tiles">
+  <div class="tile"><div class="lab">{{$.T.t_seen}}</div><div class="val">{{.Total}}</div></div>
+  <div class="tile hl"><div class="lab">{{$.T.t_behind}}</div><div class="val">{{.Behind}}</div></div>
+  <div class="tile"><div class="lab">{{$.T.t_new}}</div><div class="val">{{.New}}</div></div>
+  <div class="tile"><div class="lab">{{$.T.t_major}}</div><div class="val">{{.Major}}</div></div>
+</div>
+
+<div class="cat"><h2>{{$.T.to_update}}</h2><div class="rule"></div></div>
+<div class="card ups">
+{{if .Updates}}
+<table>
+  <thead><tr><th>{{$.T.col_image}}</th><th>{{$.T.col_current}}</th><th>{{$.T.col_latest}}</th><th>{{$.T.col_level}}</th><th>{{$.T.col_where}}</th></tr></thead>
+  <tbody>
+  {{range .Updates}}
+    <tr>
+      <td class="img">{{.Name}}</td>
+      <td class="v">{{.Tag}}</td>
+      <td class="v{{if .New}} new{{end}}">{{.Latest}}{{if .Pin}}<br><span class="small">{{$.T.pin}} {{.Pin}}</span>{{end}}</td>
+      <td>{{if .New}}<span class="pill accent">{{$.T.new}}</span> {{end}}{{if .Level}}<span class="pill {{levelClass .Level}}">{{.Level}}</span>{{end}}{{if .Data}} <span class="pill info">{{$.T.keeps_data}}</span>{{end}}</td>
+      <td class="where">{{range $i, $w := .Where}}{{if $i}}, {{end}}{{$w}}{{end}}<br>{{range .From}}<span class="pill src src-{{.}}">{{with index $.T (printf "src_%s" .)}}{{.}}{{else}}{{.}}{{end}}</span> {{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{else}}<p class="empty">{{$.T.all_ok}}</p>{{end}}
+</div>
+{{end}}
+
+<div class="cat"><h2>{{$.T.legend}}</h2><div class="rule"></div></div>
+<dl class="legend">
+  <div><dt><span class="pill danger">major</span></dt><dd>{{$.T.lg_major}}</dd></div>
+  <div><dt><span class="pill warn">minor</span></dt><dd>{{$.T.lg_minor}}</dd></div>
+  <div><dt><span class="pill ok">patch</span></dt><dd>{{$.T.lg_patch}}</dd></div>
+  <div><dt><span class="pill info">{{$.T.keeps_data}}</span></dt><dd>{{$.T.lg_stateful}}</dd></div>
+  <div><dt><span class="pill accent">{{$.T.new}}</span></dt><dd>{{$.T.lg_new}}</dd></div>
+  <div><dt><span class="small">{{$.T.pin}} 1.2.3</span></dt><dd>{{$.T.lg_pin}}</dd></div>
+  <div><dt><span class="pill src src-k8s">{{$.T.src_k8s}}</span> <span class="pill src src-ssh">{{$.T.src_ssh}}</span> <span class="pill src src-watch">{{$.T.src_watch}}</span> <span class="pill src src-web">{{$.T.src_web}}</span></dt><dd>{{$.T.lg_src}}</dd></div>
+</dl>
+{{end}}
+{{end}}
+{{template "foot" .}}

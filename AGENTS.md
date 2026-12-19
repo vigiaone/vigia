@@ -23,9 +23,10 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are VIGIA_ONE_* vari
 | `store.go` | PostgreSQL or SQLite (goweb pgkit/sqlitekit): organizations (goweb `auth.OrgStore`), installations (token hash), the latest item per key |
 | `ingest.go` | `POST /api/ingest/v1/{component}`: the receiving side of goweb `report`; `kinds` checks each kind's data strictly |
 | `limit.go` | batches per installation per minute |
-| `pages.go` | an organization's pages: `/<org>/`, `/<org>/registra`, `/<org>/rastreia` |
+| `pages.go` | an organization's pages: `/<org>/`, `/<org>/registra`, `/<org>/rastreia`, `/<org>/atualiza` |
 | `registra.go`, `registra_test.go` | the registra page in the registra's own look: rounds by day, counters, filters, pages; app data passes `clean` before it reaches a class or a link |
-| `rastreia.go`, `rastreia_test.go` | the rastreia kind (`finding`, strict and bounded) and the `/<org>/rastreia` page: findings by last seen, counters, the exploited filter, pages |
+| `rastreia.go`, `rastreia_test.go` | the rastreia kind (`finding`, strict and bounded) and the `/<org>/rastreia` page: rastreia's panel table, counters, filters (search, KEV, no fix), pages |
+| `atualiza.go`, `atualiza_test.go` | the atualiza kind (`round`, one key `last`, strict and bounded) and the `/<org>/atualiza` page: atualiza's panel (tiles, the lines to update, legend) |
 | `people.go` | `/<org>/people` (decision 0003): the page and its client of the invitations service; `people_log` in `store.go` |
 | `invites.go`, `central.go`, `invites-openapi.yaml` | `vigia-one invites`: the internal invitations service, its rules, its Zitadel client and its contract |
 | `invites_test.go`, `people_test.go` | the service against an in-memory central (`fakeCentral`), the page |

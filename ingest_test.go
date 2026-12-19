@@ -170,6 +170,13 @@ func TestKindExamplesFromGoweb(t *testing.T) {
 	if err := checkRastreiaFinding(data); err != nil {
 		t.Errorf("rastreia-finding.json: %v", err)
 	}
+	data, err = os.ReadFile(dir + "/report/testdata/atualiza-round.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkAtualizaRound(data); err != nil {
+		t.Errorf("atualiza-round.json: %v", err)
+	}
 }
 
 func TestRateLimit(t *testing.T) {

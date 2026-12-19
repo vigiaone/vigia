@@ -44,6 +44,7 @@ var funcs = map[string]any{
 	"dict":       dict,
 	"score":      func(s float64) string { return strconv.FormatFloat(s, 'f', 1, 64) },
 	"scoreClass": scoreClass,
+	"levelClass": levelClass,
 	"date": func(t time.Time) string {
 		if t.IsZero() {
 			return ""
@@ -123,6 +124,34 @@ func (s *server) handleRegistra(w http.ResponseWriter, r *http.Request) {
 	v := buildRegistra(rounds, r.URL.Query().Get("f"), r.URL.Query().Get("page"), time.Now())
 	p.Registra = &v
 	s.render(w, http.StatusOK, "registra.html", p)
+}
+
+func (s *server) handleAtualiza(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.orgPage(w, r)
+	if !ok {
+		return
+	}
+	items, err := s.st.latest(r.Context(), p.Org.Slug, "atualiza", report.KindAtualizaRound, 10)
+	if err != nil {
+		log.Printf("org %s atualiza: %v", p.Org.Slug, err)
+		s.renderError(w, r, http.StatusInternalServerError)
+		return
+	}
+	v := atualizaView{}
+	for _, it := range items {
+		if it.Key != report.AtualizaRoundKey {
+			continue
+		}
+		var rd report.AtualizaRound
+		if err := json.Unmarshal([]byte(it.Data), &rd); err != nil {
+			log.Printf("org %s atualiza round: %v", p.Org.Slug, err)
+			continue
+		}
+		v.Round, v.Received = &rd, it.ReceivedAt
+		break
+	}
+	p.Atualiza = &v
+	s.render(w, http.StatusOK, "atualiza.html", p)
 }
 
 func (s *server) handleRastreia(w http.ResponseWriter, r *http.Request) {

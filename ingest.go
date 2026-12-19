@@ -33,6 +33,7 @@ import (
 // when the item can never be valid (it goes in bad_items).
 var kinds = map[string]map[string]func(json.RawMessage) error{
 	"registra": {report.KindRegistraRound: checkRegistraRound},
+	"atualiza": {report.KindAtualizaRound: checkAtualizaRound},
 	"rastreia": {report.KindRastreiaFinding: checkRastreiaFinding},
 }
 

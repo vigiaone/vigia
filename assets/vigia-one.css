@@ -85,3 +85,17 @@ form.invite input{min-width:18rem}
 .pill.new{background:var(--danger);border-color:var(--danger);color:var(--paper);font-weight:700}
 .empty{padding:22px;margin:0;color:var(--text-dim)}
 @media (max-width:760px){.vulns th:nth-child(5),.vulns td:nth-child(5),.vulns th:nth-child(6),.vulns td:nth-child(6){display:none}.find input[type=search]{min-width:0;flex:1 1 100%}.vulns table{min-width:620px}}
+/* atualiza: the table of atualiza's own panel */
+.ups{padding:0;overflow-x:auto}
+.ups td{vertical-align:top}
+.ups .pill{white-space:nowrap}
+.img{font-weight:650;word-break:break-word}
+.v.new{color:var(--accent-strong);font-weight:700}
+.where{font-family:var(--mono);font-size:.76rem;color:var(--text-dim)}
+.pill.src{font-size:.66rem;padding:1px 8px;margin-top:3px;font-weight:700;color:var(--text);--c:var(--text-dim);background:color-mix(in srgb,var(--c) 20%,var(--surface));border:1px solid color-mix(in srgb,var(--c) 55%,var(--surface))}
+.pill.src-k8s{--c:var(--warn)}
+.pill.src-ssh{--c:var(--ok)}
+.pill.src-watch{--c:var(--text-dim)}
+.pill.src-web{--c:var(--info)}
+.pill.src-kube{--c:var(--accent)}
+@media (max-width:760px){.ups table{min-width:620px}}

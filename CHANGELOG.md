@@ -3,6 +3,15 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.5.0 — 2026-12-19
+
+### Added
+- atualiza as a component: kind `round` (goweb 0.17 `report.AtualizaRound`, one key `last`,
+  each round replacing the one before), checked strictly against atualiza's own limits, and the
+  page `/<org>/atualiza` in atualiza's panel look: last round, tiles, the lines to update (jump,
+  new, stateful, pin, where it runs and how it was found), legend. A button on the
+  organization's page.
+
 ## 0.4.3 — 2026-12-19
 
 ### Changed
