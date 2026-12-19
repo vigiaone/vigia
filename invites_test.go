@@ -42,6 +42,7 @@ type fakeUser struct {
 type fakeGrant struct {
 	id, user, org, pgrant string
 	roles                 []string
+	seq                   int // grows with every change of the grant, as the central's
 }
 
 const (
@@ -71,7 +72,8 @@ func (f *fakeCentral) search(org string) []any {
 		if g.org == org {
 			u := f.users[g.user]
 			res = append(res, map[string]any{"id": g.id, "userId": g.user, "displayName": u.name, "email": u.email,
-				"roleKeys": slices.Clone(g.roles), "orgId": g.org, "projectGrantId": g.pgrant}) // orgId: the granting org, as Zitadel
+				"roleKeys": slices.Clone(g.roles), "orgId": g.org, "projectGrantId": g.pgrant, // orgId: the granting org, as Zitadel
+				"details": map[string]any{"sequence": fmt.Sprint(g.seq)}})
 		}
 	}
 	return res
@@ -188,6 +190,9 @@ func (f *fakeCentral) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		} else {
 			g.roles = []string{in["roleKeys"].([]any)[0].(string)}
+			g.seq++
+			out(map[string]any{"details": map[string]any{"sequence": fmt.Sprint(g.seq)}})
+			return
 		}
 		out(map[string]any{})
 	default:
@@ -604,6 +609,7 @@ func TestInvitesUnsettledChangedAtCentral(t *testing.T) {
 	for _, g := range f.grants {
 		if g.org == fcAlfa && g.user == "500000004" {
 			g.roles = []string{"editor"}
+			g.seq++
 		}
 	}
 	f.mu.Unlock()

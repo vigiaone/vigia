@@ -3,6 +3,14 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.3.5 — 2026-12-19
+
+### Fixed
+- Invitations: a role change counts as visible on positive evidence, the grant's sequence at
+  the central (returned by the write; a search showing that sequence or a later one has it),
+  not on "anything but the old roles". Measured on Zitadel 4.22: the write returns the
+  grant's new sequence and the search shows it.
+
 ## 0.3.4 — 2026-12-19
 
 ### Fixed

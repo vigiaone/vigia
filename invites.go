@@ -543,19 +543,24 @@ func (v *invites) handleRole(w http.ResponseWriter, r *http.Request, a actorCtx)
 		api.JSON(w, http.StatusOK, map[string]any{"version": version, "result": "changed", "email": g.Email})
 		return
 	}
-	if err := v.central.setGrant(r.Context(), a.Org, g.UserID, g.ID, in.Role); err != nil {
+	seq, err := v.central.setGrant(r.Context(), a.Org, g.UserID, g.ID, in.Role)
+	if err != nil {
 		v.fail(w, r, "set grant", err)
 		return
 	}
-	before := slices.Clone(g.Roles)
 	v.settle(r.Context(), a, func(gs []grant) bool {
-		// a search that trails the write shows exactly the roles from before it; anything
-		// else (the new role, a later change at the central, the grant gone) includes it
+		// positive evidence: the grant's sequence at the central has reached the write's
+		// (a later change there has a higher one); without a sequence, the role written
 		for _, x := range gs {
 			if x.ID == g.ID {
-				return !slices.Equal(x.Roles, before)
+				if seq > 0 {
+					return x.Details.seq() >= seq
+				}
+				return slices.Equal(x.Roles, []string{in.Role})
 			}
 		}
+		// gone: removed after the write (a search older than the write still has the grant,
+		// which existed when this change read the list)
 		return true
 	})
 	v.audit(a, "role", g.UserID, in.Role)

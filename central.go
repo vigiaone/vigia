@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -222,7 +223,8 @@ type grant struct {
 	Roles  []string `json:"roleKeys"`
 	// no "orgId" here: on a grant it is the organization that gives the role, not the
 	// account's own (measured); the account's organization comes from user()
-	PGrant string `json:"projectGrantId"`
+	PGrant  string  `json:"projectGrantId"`
+	Details details `json:"details"`
 }
 
 // grants lists the roles of the project vigia that org gave (its project grant pgrant).
@@ -251,9 +253,26 @@ func (c *central) addGrant(ctx context.Context, org, pgrant, userID, role string
 	return c.call(ctx, "POST", "/management/v1/users/"+url.PathEscape(userID)+"/grants", org, in, nil)
 }
 
-func (c *central) setGrant(ctx context.Context, org, userID, grantID, role string) error {
+// setGrant changes a grant's role and returns the grant's sequence after the write (0 when
+// the central did not say): a search that shows the grant at that sequence or later has it.
+func (c *central) setGrant(ctx context.Context, org, userID, grantID, role string) (uint64, error) {
 	in := map[string]any{"roleKeys": []string{role}}
-	return c.call(ctx, "PUT", "/management/v1/users/"+url.PathEscape(userID)+"/grants/"+url.PathEscape(grantID), org, in, nil)
+	var out struct {
+		Details details `json:"details"`
+	}
+	err := c.call(ctx, "PUT", "/management/v1/users/"+url.PathEscape(userID)+"/grants/"+url.PathEscape(grantID), org, in, &out)
+	return out.Details.seq(), err
+}
+
+// details is the central's change record of an object; its sequence grows with every change
+// of that object.
+type details struct {
+	Sequence string `json:"sequence"`
+}
+
+func (d details) seq() uint64 {
+	n, _ := strconv.ParseUint(d.Sequence, 10, 64)
+	return n
 }
 
 func (c *central) removeGrant(ctx context.Context, org, userID, grantID string) error {
