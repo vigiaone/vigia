@@ -189,25 +189,27 @@ func (c *central) invite(ctx context.Context, userID, urlTemplate, appName strin
 	return c.call(ctx, "POST", "/v2/users/"+url.PathEscape(userID)+"/invite_code", "", in, nil)
 }
 
-// projectGrant is the id of the grant of the project vigia to org ("" when it has none).
-func (c *central) projectGrant(ctx context.Context, org string) (string, error) {
+// projectGrant is the id of the grant of the project vigia to org ("" when it has none) and
+// the organization's name, for the invitation's subject.
+func (c *central) projectGrant(ctx context.Context, org string) (string, string, error) {
 	var out struct {
 		Result []struct {
-			GrantID      string `json:"grantId"`
-			GrantedOrgID string `json:"grantedOrgId"`
-			State        string `json:"state"`
+			GrantID        string `json:"grantId"`
+			GrantedOrgID   string `json:"grantedOrgId"`
+			GrantedOrgName string `json:"grantedOrgName"`
+			State          string `json:"state"`
 		} `json:"result"`
 	}
 	q := map[string]any{"query": map[string]any{"limit": 1000}}
 	if err := c.call(ctx, "POST", "/management/v1/projects/"+url.PathEscape(c.project)+"/grants/_search", "", q, &out); err != nil {
-		return "", err
+		return "", "", err
 	}
 	for _, g := range out.Result {
 		if g.GrantedOrgID == org && g.State != "PROJECT_GRANT_STATE_INACTIVE" {
-			return g.GrantID, nil
+			return g.GrantID, g.GrantedOrgName, nil
 		}
 	}
-	return "", nil
+	return "", "", nil
 }
 
 // grant is one person's roles of the project vigia in one organization.

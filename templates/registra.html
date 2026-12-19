@@ -1,19 +1,64 @@
 {{template "head" .}}
+{{with .Registra}}
 <section class="hero">
-  <p class="kicker"><a href="/{{.Org.Slug}}/">{{.Org.Name}}</a></p>
-  <h1>{{.T.registra}}</h1>
-  <p class="lede">{{.T.registra_lede}}</p>
+  <p class="kicker"><a href="/{{$.Org.Slug}}/">{{$.Org.Name}}</a></p>
+  <h1>{{$.T.registra}}</h1>
+  <p class="lede">{{$.T.registra_lede}}</p>
 </section>
-{{if not .Rounds}}<p class="small">{{.T.rounds_none}}</p>{{end}}
-{{range .Rounds}}
-<article class="card">
-  <p class="stamp mono">{{.ID}} · {{date .PublishedAt}}{{with link .PostURL}} · <a href="{{.}}" rel="noopener noreferrer">{{$.T.post}}</a>{{end}}</p>
-  {{if .Note}}<p>{{if and (eq $.Lang "en") .NoteEN}}{{.NoteEN}}{{else}}{{.Note}}{{end}}</p>{{end}}
-  <ul>{{range .Items}}
-    <li><strong>{{or .Name .App}}</strong>{{if .Component}} ({{.Component}}){{end}} {{if or .From .To}}<span class="mono">{{.From}} → {{.To}}</span>{{end}}{{if .Note}} {{if and (eq $.Lang "en") .NoteEN}}{{.NoteEN}}{{else}}{{.Note}}{{end}}{{end}}
-      {{if .Level}}<span class="pill">{{.Level}}</span>{{end}}{{if .Security}} <span class="pill">{{$.T.security}}</span>{{end}}
-      {{with link .Upstream}} · <a href="{{.}}" rel="noopener noreferrer">{{$.T.upstream}}</a>{{end}}</li>{{end}}
-  </ul>
-</article>
+
+<div class="tiles">
+  <div class="tile hl"><div class="lab">{{$.T.stat_week}}</div><div class="val">{{.Stats.Week}}</div></div>
+  <div class="tile"><div class="lab">{{$.T.stat_security}}</div><div class="val">{{.Stats.Security}}</div></div>
+  <div class="tile"><div class="lab">{{$.T.stat_rounds}}</div><div class="val">{{.Stats.Rounds}}</div></div>
+</div>
+
+<nav class="filters" aria-label="{{$.T.filter}}">
+  <a class="pill-link" href="/{{$.Org.Slug}}/registra"{{if eq .Filter ""}} aria-current="page"{{end}}>{{$.T.filter_all}}</a>
+  <a class="pill-link" href="/{{$.Org.Slug}}/registra?f=bolha"{{if eq .Filter "bolha"}} aria-current="page"{{end}}><span class="dot fam-bolha"></span>{{$.T.fam_bolha}}</a>
+  <a class="pill-link" href="/{{$.Org.Slug}}/registra?f=gcn"{{if eq .Filter "gcn"}} aria-current="page"{{end}}><span class="dot fam-gcn"></span>{{$.T.fam_gcn}}</a>
+  <a class="pill-link" href="/{{$.Org.Slug}}/registra?f=sec"{{if eq .Filter "sec"}} aria-current="page"{{end}}>{{$.T.security}}</a>
+</nav>
+
+{{if not .Days}}<p class="small">{{$.T.rounds_none}}</p>{{end}}
+{{range .Days}}
+<section class="day">
+  <div class="day-h"><strong>{{longDate .Day $.Lang}}</strong><span>{{weekday .Day $.Lang}}</span></div>
+  <div class="rounds">
+    {{range .Rounds}}<article class="card round">
+      <div class="round-h">
+        <span class="mono">{{clock .PublishedAt}} · {{.ID}}</span>
+        {{with link .PostURL}}<a href="{{.}}" rel="noopener noreferrer">{{$.T.post}} ↗</a>{{end}}
+      </div>
+      {{with pick .Note .NoteEN $.Lang}}<p class="round-note">{{.}}</p>{{end}}
+      {{range .Items}}<div class="item fam-{{.Family}}">
+        <div class="it-main">
+          <span class="it-name">{{or .Name .App}}{{if .Component}} <small>({{.Component}})</small>{{end}}</span>
+          <div class="it-meta">
+            <span class="pill fam fam-{{.Family}}">{{index $.T (printf "fam_%s" .Family)}}</span>
+            {{if .Level}}<span class="pill{{if eq .Level "major"}} warn{{else if eq .Level "minor"}} info{{end}}">{{index $.T (printf "level_%s" .Level)}}</span>{{end}}
+            {{if .Security}}<span class="pill danger">{{$.T.security}}</span>{{end}}
+            {{if .URL}}<a class="host" href="https://{{.URL}}" rel="noopener noreferrer">{{.URL}}</a>{{end}}
+            {{with link .Upstream}}<a href="{{.}}" rel="noopener noreferrer">{{$.T.upstream}}</a>{{end}}
+          </div>
+          {{with pick .Note .NoteEN $.Lang}}<p class="it-note">{{.}}</p>{{end}}
+        </div>
+        {{if or .From .To}}<span class="ver"><s>{{.From}}</s> → <b>{{.To}}</b></span>{{end}}
+      </div>{{end}}
+    </article>{{end}}
+  </div>
+</section>
+{{end}}
+
+{{if or .Prev .Next}}<nav class="pager">
+  {{if .Prev}}<a class="btn secondary" href="/{{$.Org.Slug}}/registra?page={{.Prev}}{{if .Filter}}&amp;f={{.Filter}}{{end}}">← {{$.T.newer}}</a>{{else}}<span></span>{{end}}
+  {{if .Next}}<a class="btn secondary" href="/{{$.Org.Slug}}/registra?page={{.Next}}{{if .Filter}}&amp;f={{.Filter}}{{end}}">{{$.T.older}} →</a>{{end}}
+</nav>{{end}}
+
+<div class="cat"><h2>{{$.T.legend}}</h2><div class="rule"></div></div>
+<dl class="legend">
+  <div><dt><span class="pill fam fam-bolha">{{$.T.fam_bolha}}</span> <span class="pill fam fam-gcn">{{$.T.fam_gcn}}</span> <span class="pill fam fam-both">{{$.T.fam_both}}</span></dt><dd>{{$.T.legend_family}}</dd></div>
+  <div><dt><span class="pill">{{$.T.level_patch}}</span> <span class="pill info">{{$.T.level_minor}}</span> <span class="pill warn">{{$.T.level_major}}</span> <span class="pill">{{$.T.level_rebuild}}</span></dt><dd>{{$.T.legend_level}}</dd></div>
+  <div><dt><span class="pill danger">{{$.T.security}}</span></dt><dd>{{$.T.legend_security}}</dd></div>
+</dl>
 {{end}}
 {{template "foot" .}}

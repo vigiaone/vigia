@@ -20,6 +20,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
 
 	"gitlab.gutocarvalho.net/open/gcn/goweb/api"
 )
@@ -166,12 +167,13 @@ func (v *invites) guard(next http.Handler) http.Handler {
 // actorCtx is who asks, and what they hold in the organization of the path, as the central
 // says now.
 type actorCtx struct {
-	ID     string // central user id
-	Global bool
-	Role   string // their role in the organization ("" for a global administrator without one)
-	Org    string // central organization id
-	PGrant string // the organization's grant of the project vigia
-	Grants []grant
+	ID      string // central user id
+	Global  bool
+	Role    string // their role in the organization ("" for a global administrator without one)
+	Org     string // central organization id
+	OrgName string // its name at the central, for the invitation
+	PGrant  string // the organization's grant of the project vigia
+	Grants  []grant
 }
 
 func (a actorCtx) owner() bool { return a.Global || a.Role == "owner" }
@@ -198,7 +200,7 @@ func (v *invites) actorIn(h func(http.ResponseWriter, *http.Request, actorCtx)) 
 			// rules ("the last owner", "only an owner") hold on what the central has now
 			defer v.lock(org)()
 		}
-		pg, err := v.central.projectGrant(ctx, org)
+		pg, orgName, err := v.central.projectGrant(ctx, org)
 		if err != nil {
 			v.fail(w, r, "project grant", err)
 			return
@@ -212,7 +214,7 @@ func (v *invites) actorIn(h func(http.ResponseWriter, *http.Request, actorCtx)) 
 			v.fail(w, r, "grants", err)
 			return
 		}
-		a := actorCtx{ID: id, Global: slices.Contains(v.cfg.globals, id), Org: org, PGrant: pg, Grants: gs}
+		a := actorCtx{ID: id, Global: slices.Contains(v.cfg.globals, id), Org: org, OrgName: orgName, PGrant: pg, Grants: gs}
 		for _, g := range gs {
 			if g.UserID == id {
 				a.Role = topRole(g.Roles)
@@ -351,7 +353,7 @@ func (v *invites) handleInvite(w http.ResponseWriter, r *http.Request, a actorCt
 			return
 		}
 		// a lost or expired invitation: send it again, the role stays as it is
-		if err := v.sendInvite(ctx, p.ID); err != nil {
+		if err := v.sendInvite(ctx, p.ID, a.OrgName); err != nil {
 			if isStatus(err, http.StatusBadRequest) {
 				v.refuseAddress(w, a, "not pending after all: "+err.Error())
 				return
@@ -366,7 +368,7 @@ func (v *invites) handleInvite(w http.ResponseWriter, r *http.Request, a actorCt
 	// someone who never finished signing up gets the invitation (again) first: if the
 	// central says the account is no longer pending, nobody gets the role
 	if pending {
-		if err := v.sendInvite(ctx, p.ID); err != nil {
+		if err := v.sendInvite(ctx, p.ID, a.OrgName); err != nil {
 			if isStatus(err, http.StatusBadRequest) {
 				v.refuseAddress(w, a, "not pending after all: "+err.Error())
 				return
@@ -385,9 +387,29 @@ func (v *invites) handleInvite(w http.ResponseWriter, r *http.Request, a actorCt
 
 // sendInvite sends the invitation. An account that already has a password answers 400
 // "already initialized".
-func (v *invites) sendInvite(ctx context.Context, userID string) error {
+func (v *invites) sendInvite(ctx context.Context, userID, orgName string) error {
 	tpl := v.cfg.loginURL + "/ui/v2/login/verify?code={{.Code}}&userId={{.UserID}}&organization={{.OrgID}}&invite=true"
-	return v.central.invite(ctx, userID, tpl, v.cfg.appName)
+	return v.central.invite(ctx, userID, tpl, inviteName(v.cfg.appName, orgName))
+}
+
+// inviteName is what the invitation calls the place: "vigia.one · gcn", so the person sees
+// which organization invited them (the central's text says "an invitation to <name>"). The
+// organization's name is set by the instance's administrators; it is still cut short and
+// kept to one line of printable text.
+func inviteName(app, org string) string {
+	org = strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return -1
+	}, strings.TrimSpace(org))
+	if r := []rune(org); len(r) > 40 {
+		org = string(r[:39]) + "…"
+	}
+	if org == "" {
+		return app
+	}
+	return app + " · " + org
 }
 
 // refuseAddress: one answer for every address that can't be invited from here (several

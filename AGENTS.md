@@ -24,6 +24,7 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are VIGIA_ONE_* vari
 | `ingest.go` | `POST /api/ingest/v1/{component}`: the receiving side of goweb `report`; `kinds` checks each kind's data strictly |
 | `limit.go` | batches per installation per minute |
 | `pages.go` | an organization's pages: `/<org>/` and `/<org>/registra` |
+| `registra.go`, `registra_test.go` | the registra page in the registra's own look: rounds by day, counters, filters, pages; app data passes `clean` before it reaches a class or a link |
 | `people.go` | `/<org>/people` (decision 0003): the page and its client of the invitations service; `people_log` in `store.go` |
 | `invites.go`, `central.go`, `invites-openapi.yaml` | `vigia-one invites`: the internal invitations service, its rules, its Zitadel client and its contract |
 | `invites_test.go`, `people_test.go` | the service against an in-memory central (`fakeCentral`), the page |

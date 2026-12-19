@@ -9,10 +9,52 @@ button.toggle{cursor:pointer;font-weight:400}
 .card>h2{margin:0;padding:20px 16px 14px;font-size:1.25rem}
 .card>p.small{margin:0;padding:0 16px 18px}
 .card td{vertical-align:middle}
-/* a round of the registra page: text cards, not tables */
-article.card{padding:18px 22px;margin-bottom:14px}
-article.card>:first-child{margin-top:0}
-article.card>:last-child{margin-bottom:0}
+/* the registra page, in the registra's own look (open/bolha/registra assets/registra.css):
+   rounds by day, each item with its family as a stripe (bolha yellow, gcn red, both split).
+   The two family colours are tokens here because the page shows both whatever vigia-one's
+   own family is (the values open/gcn/ui uses for each family). */
+:root{--fam-bolha:#F5B301;--fam-gcn:#D7263D}
+@media (prefers-color-scheme:dark){:root{--fam-bolha:#FFC72C;--fam-gcn:#FF4D5E}}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0 8px}
+.pill-link{display:inline-flex;align-items:center;gap:7px;font-family:var(--mono);font-size:.74rem;letter-spacing:.06em;text-transform:uppercase;padding:7px 13px;border-radius:999px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);text-decoration:none}
+.pill-link[aria-current]{background:var(--text);color:var(--paper);border-color:var(--text)}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.dot.fam-bolha{background:var(--fam-bolha)}
+.dot.fam-gcn{background:var(--fam-gcn)}
+.day{display:grid;grid-template-columns:130px 1fr;gap:18px;padding:20px 0;border-top:1px solid var(--border)}
+.day-h{display:flex;flex-direction:column;gap:2px}
+.day-h span{font-family:var(--mono);font-size:.78rem;color:var(--text-dim)}
+.rounds{display:grid;gap:14px}
+.round{overflow:hidden}
+.round-h{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;background:var(--surface-2);border-bottom:1px solid var(--border);font-size:.84rem;color:var(--text-dim)}
+.round-h a{color:var(--text-dim)}
+.round-h .mono{color:var(--text)}
+.round-note{margin:0;padding:12px 16px;border-bottom:1px solid var(--border);color:var(--text-dim);font-size:.92rem}
+.item{display:grid;grid-template-columns:4px 1fr auto;gap:0 14px;align-items:center;padding:11px 16px 11px 0;border-bottom:1px solid var(--border)}
+.item:last-child{border-bottom:0}
+.item::before{content:"";align-self:stretch;background:var(--fam-bolha)}
+.item.fam-gcn::before{background:var(--fam-gcn)}
+.item.fam-both::before{background:linear-gradient(var(--fam-bolha) 50%,var(--fam-gcn) 50%)}
+.it-main{display:flex;flex-direction:column;gap:4px;min-width:0}
+.it-name{font-weight:700;overflow-wrap:anywhere}
+.it-name small{font-weight:400;color:var(--text-dim)}
+.it-meta{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:.82rem;color:var(--text-dim)}
+.it-meta a{color:var(--text-dim)}
+.host{font-family:var(--mono)}
+.it-note{margin:0;font-size:.86rem;color:var(--text-dim)}
+.pill.fam{border:0;font-weight:700}
+.pill.fam-bolha{background:var(--fam-bolha);color:var(--on-accent)}
+.pill.fam-gcn{background:var(--fam-gcn);color:#fff}
+.pill.fam-both{background:linear-gradient(90deg,var(--fam-bolha) 50%,var(--fam-gcn) 50%);color:var(--on-accent)}
+.ver{font-family:var(--mono);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ver s{color:var(--text-faint);text-decoration:none}
+.pager{display:flex;gap:10px;justify-content:space-between;margin:20px 0}
+@media (max-width:720px){
+  .day{grid-template-columns:1fr;gap:10px}
+  .day-h{flex-direction:row;gap:10px;align-items:baseline}
+  .item{grid-template-columns:4px 1fr}
+  .item .ver{grid-column:2;margin-top:4px}
+}
 /* the people page: a notice after a change, the invitation form in one row */
 .notice{margin:0 0 16px;padding:12px 16px;border:1px solid var(--ok);border-radius:10px;background:var(--surface)}
 .notice.bad{border-color:var(--danger)}

@@ -136,7 +136,7 @@ type page struct {
 	Local    bool              // a local account: its name links to /account (central accounts are managed there)
 	CSRF     template.HTML     // hidden field for the sign-out form
 	Installs []installView
-	Rounds   []roundView
+	Registra *registraView
 	People   *peopleView
 	Invites  bool // the people page exists (VIGIA_ONE_INVITES_URL)
 }

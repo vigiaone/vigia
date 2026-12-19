@@ -24,6 +24,7 @@ type fakeCentral struct {
 	users   map[string]*fakeUser
 	grants  map[string]*fakeGrant
 	invited map[string]string // user id -> url template of the last invitation
+	named   map[string]string // user id -> application name of the last invitation
 	next    int
 }
 
@@ -49,7 +50,7 @@ const (
 func newFakeCentral(t *testing.T) (*fakeCentral, *httptest.Server) {
 	f := &fakeCentral{t: t, token: "central-machine-token", project: fcProject, next: 900000000,
 		pgrants: map[string]string{fcAlfa: "400000001", fcBeta: "400000002"},
-		users:   map[string]*fakeUser{}, grants: map[string]*fakeGrant{}, invited: map[string]string{}}
+		users:   map[string]*fakeUser{}, grants: map[string]*fakeGrant{}, invited: map[string]string{}, named: map[string]string{}}
 	ts := httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(ts.Close)
 	return f, ts
@@ -126,11 +127,12 @@ func (f *fakeCentral) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.invited[parts[2]] = in["sendCode"].(map[string]any)["urlTemplate"].(string)
+		f.named[parts[2]] = in["sendCode"].(map[string]any)["applicationName"].(string)
 		out(map[string]any{})
 	case r.Method == "POST" && r.URL.Path == "/management/v1/projects/"+f.project+"/grants/_search":
 		var res []any
 		for o, id := range f.pgrants {
-			res = append(res, map[string]any{"grantId": id, "grantedOrgId": o, "state": "PROJECT_GRANT_STATE_ACTIVE"})
+			res = append(res, map[string]any{"grantId": id, "grantedOrgId": o, "grantedOrgName": "Org " + o, "state": "PROJECT_GRANT_STATE_ACTIVE"})
 		}
 		out(map[string]any{"result": res})
 	case r.Method == "POST" && r.URL.Path == "/management/v1/users/grants/_search":
@@ -332,6 +334,9 @@ func TestInvitesNewPerson(t *testing.T) {
 	if !strings.HasPrefix(tpl, "https://central.example/ui/v2/login/verify?") || !strings.Contains(tpl, "{{.Code}}") || !strings.Contains(tpl, "invite=true") {
 		t.Fatalf("invitation link: %q", tpl)
 	}
+	if got := f.named[nova.id]; got != "vigia.one · Org "+fcAlfa {
+		t.Fatalf("the invitation does not name the organization: %q", got)
+	}
 	// someone who never finished signing up, invited by another organization, gets it again
 	delete(f.invited, nova.id)
 	if s, code := svcCall(t, ts, "POST", "/api/v1/orgs/"+fcBeta+"/members", "500000004", `{"email":"nova@example.com","role":"viewer"}`); s != 200 || code != "invited" {
@@ -488,5 +493,18 @@ func TestInvitesChangeLimit(t *testing.T) {
 	}
 	if s, code := svcCall(t, ts, "DELETE", alfaMembers+"/500000003", "500000001", ""); s != 429 || code != "too_many_changes" {
 		t.Fatalf("over the limit: %d %s", s, code)
+	}
+}
+
+func TestInviteName(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                      "vigia.one",
+		"  gcn ":                "vigia.one · gcn",
+		"a\nb\tc":               "vigia.one · abc",
+		strings.Repeat("x", 50): "vigia.one · " + strings.Repeat("x", 39) + "…",
+	} {
+		if got := inviteName("vigia.one", in); got != want {
+			t.Errorf("inviteName(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

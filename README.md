@@ -40,7 +40,8 @@ holds no credential of the monitored systems: those stay in the client's network
 3. Sign in. Each person lands on the first organization where the central sign-in gave them a
    role (owner, admin, editor or viewer), and the header switches between them. `/<org>/` lists
    the installations (version, last report, items lost in the app's queue) and
-   `/<org>/registra` the published rounds. An organization where someone has no role answers
+   `/<org>/registra` the published rounds, in the registra's own look (by day, filters for
+   bolha, gcn and security). An organization where someone has no role answers
    like one that doesn't exist.
 
 `vigia-one install list [org]` and `vigia-one install revoke <id>` manage the installations;

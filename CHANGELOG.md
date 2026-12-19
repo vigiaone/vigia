@@ -3,6 +3,16 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.3.0 — 2026-12-19
+
+### Changed
+- The updates page (`/<org>/registra`) has the registra's own look: rounds grouped by day,
+  each item with its family as a coloured stripe and its version jump, counters on top
+  (items in 7 days, security fixes in 30 days, rounds), filters (bolha, gcn, security), pages
+  of 15 rounds and the legend. Families, levels and hosts sent by the app pass a fixed check
+  before they become a class name or a link.
+- The invitation names the organization: its subject reads "vigia.one · <organization>".
+
 ## 0.2.0 — 2026-12-19
 
 ### Added

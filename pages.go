@@ -36,6 +36,11 @@ var funcs = map[string]any{
 		}
 		return ""
 	},
+	"longDate": longDate,
+	"weekday":  weekday,
+	"clock":    func(t time.Time) string { return t.In(saoPaulo).Format("15:04") },
+	"pick":     pick,
+	"dict":     dict,
 	"date": func(t time.Time) string {
 		if t.IsZero() {
 			return ""
@@ -100,6 +105,7 @@ func (s *server) handleRegistra(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, http.StatusInternalServerError)
 		return
 	}
+	var rounds []roundView
 	for _, it := range items {
 		var rd report.RegistraRound
 		if err := json.Unmarshal([]byte(it.Data), &rd); err != nil {
@@ -109,8 +115,10 @@ func (s *server) handleRegistra(w http.ResponseWriter, r *http.Request) {
 		if rd.Status != "published" { // a retracted round leaves the page, as on the registra itself
 			continue
 		}
-		p.Rounds = append(p.Rounds, roundView{ID: it.Key, RegistraRound: rd})
+		rounds = append(rounds, roundView{ID: it.Key, RegistraRound: rd})
 	}
+	v := buildRegistra(rounds, r.URL.Query().Get("f"), r.URL.Query().Get("page"), time.Now())
+	p.Registra = &v
 	s.render(w, http.StatusOK, "registra.html", p)
 }
 
