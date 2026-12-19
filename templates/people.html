@@ -1,0 +1,41 @@
+{{template "head" .}}
+<section class="hero">
+  <p class="kicker">{{.T.kicker}}</p>
+  <h1>{{.T.people}}</h1>
+  <p class="lede">{{.T.people_lede}}</p>
+</section>
+{{with .People}}{{if .Notice}}<p class="notice{{if hasPrefix .Notice "err_"}} bad{{end}}" role="status">{{index $.T .Notice}}</p>{{end}}
+{{if .Roles}}<section class="card">
+  <h2>{{$.T.invite}}</h2>
+  <form method="post" action="{{$.Org.URL "/people/invite"}}" class="invite">{{$.CSRF}}
+    <label>{{$.T.email}} <input type="email" name="email" required maxlength="254" autocomplete="off"></label>
+    <label>{{$.T.role}} <select name="role">{{range .Roles}}<option value="{{.}}"{{if eq . "viewer"}} selected{{end}}>{{index $.T (print "role_" .)}}</option>{{end}}</select></label>
+    <button>{{$.T.invite_send}}</button>
+  </form>
+  <p class="small">{{$.T.invite_help}}</p>
+</section>
+<section class="card">
+  <h2>{{$.T.members}}</h2>
+  {{if not .Members}}<p class="small">{{$.T.members_none}}</p>{{else}}
+  <table>
+    <thead><tr><th>{{$.T.inst_name}}</th><th>{{$.T.email}}</th><th>{{$.T.role}}</th><th></th></tr></thead>
+    <tbody>{{range .Members}}{{$m := .}}
+      <tr><td>{{.Name}}</td><td class="mono">{{.Email}}</td>
+        <td>{{if or (eq .UserID $.People.You) (and (eq .Role "owner") (not $.People.Owner))}}<span class="pill">{{index $.T (print "role_" .Role)}}</span>{{else}}
+          <form method="post" action="{{$.Org.URL (print "/people/" .UserID "/role")}}" class="inline">{{$.CSRF}}
+            <select name="role" aria-label="{{$.T.role}}">{{range $.People.Roles}}<option value="{{.}}"{{if eq . $m.Role}} selected{{end}}>{{index $.T (print "role_" .)}}</option>{{end}}</select>
+            <button class="secondary">{{$.T.change}}</button></form>{{end}}</td>
+        <td>{{if eq .UserID $.People.You}}<span class="small">{{$.T.you}}</span>{{else if or (ne .Role "owner") $.People.Owner}}
+          <form method="post" action="{{$.Org.URL (print "/people/" .UserID "/remove")}}" class="inline">{{$.CSRF}}<button class="secondary">{{$.T.remove}}</button></form>{{end}}</td></tr>{{end}}
+    </tbody>
+  </table>{{end}}
+  <p class="small">{{$.T.members_help}}</p>
+</section>
+{{if .Log}}<section class="card">
+  <h2>{{$.T.people_log}}</h2>
+  <table>
+    <thead><tr><th>{{$.T.when}}</th><th>{{$.T.who}}</th><th>{{$.T.what}}</th></tr></thead>
+    <tbody>{{range .Log}}<tr><td class="mono">{{date .At}}</td><td>{{short .Actor}}</td><td>{{index $.T (print "log_" .Action)}} <span class="mono">{{.Target}}</span>{{if .Role}} · {{index $.T (print "role_" .Role)}}{{end}}</td></tr>{{end}}</tbody>
+  </table>
+</section>{{end}}{{end}}{{end}}
+{{template "foot" .}}

@@ -61,6 +61,17 @@ CREATE TABLE IF NOT EXISTS dropped (
   n INTEGER NOT NULL,
   PRIMARY KEY (installation_id, kind)
 );
+`,
+	`CREATE TABLE IF NOT EXISTS people_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  org TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  action TEXT NOT NULL,
+  target TEXT NOT NULL,
+  role TEXT NOT NULL,
+  at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS people_log_org ON people_log (org, id);
 `}
 
 var pgSchema = []pgkit.Migration{{Name: "vigia-one-1", SQL: `
@@ -101,6 +112,17 @@ CREATE TABLE IF NOT EXISTS dropped (
   n BIGINT NOT NULL,
   PRIMARY KEY (installation_id, kind)
 );
+`}, {Name: "vigia-one-2", SQL: `
+CREATE TABLE IF NOT EXISTS people_log (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  org TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  action TEXT NOT NULL,
+  target TEXT NOT NULL,
+  role TEXT NOT NULL,
+  at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS people_log_org ON people_log (org, id);
 `}}
 
 type store struct {
@@ -301,4 +323,38 @@ func (s *store) latest(ctx context.Context, orgSlug, component, kind string, lim
 func (s *store) pruneBatches(ctx context.Context, before time.Time) error {
 	_, err := s.db.ExecContext(ctx, s.q(`DELETE FROM batches WHERE received_at < ?`), ts(before))
 	return err
+}
+
+// ---- people_log: the platform's own record of who invited, changed or removed whom
+// (decision 0003). The central only sees the invitations service's machine user.
+
+type peopleLog struct {
+	Org, Actor, Action, Target, Role string
+	At                               time.Time
+}
+
+func (s *store) addPeopleLog(ctx context.Context, l peopleLog) error {
+	_, err := s.db.ExecContext(ctx, s.q(`INSERT INTO people_log (org, actor, action, target, role, at) VALUES (?, ?, ?, ?, ?, ?)`),
+		l.Org, l.Actor, l.Action, l.Target, l.Role, ts(l.At))
+	return err
+}
+
+// peopleLog is the organization's latest changes, newest first.
+func (s *store) peopleLog(ctx context.Context, orgSlug string, limit int) ([]peopleLog, error) {
+	rows, err := s.db.QueryContext(ctx, s.q(`SELECT org, actor, action, target, role, at FROM people_log WHERE org = ? ORDER BY id DESC LIMIT ?`), orgSlug, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []peopleLog
+	for rows.Next() {
+		var l peopleLog
+		var at sql.NullString
+		if err := rows.Scan(&l.Org, &l.Actor, &l.Action, &l.Target, &l.Role, &at); err != nil {
+			return nil, err
+		}
+		l.At = dbkit.ParseTime(at)
+		out = append(out, l)
+	}
+	return out, rows.Err()
 }

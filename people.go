@@ -1,0 +1,241 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
+)
+
+// The platform's side of the invitations (decision 0003): the page /<org>/people for owners,
+// admins and global administrators. Every change goes to the invitations service, which
+// decides; this side only shows, asks and keeps its own record.
+
+// invitesClient calls the invitations service. nil when VIGIA_ONE_INVITES_URL is not set.
+type invitesClient struct {
+	base   string
+	token  string
+	client *http.Client
+}
+
+func newInvitesClient(base, token string) *invitesClient {
+	if base == "" {
+		return nil
+	}
+	return &invitesClient{base: strings.TrimRight(base, "/"), token: token, client: &http.Client{
+		Timeout:       25 * time.Second, // inside the server's WriteTimeout
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}
+}
+
+// invitesAnswer is the service's answer: its status and error code (never shown as is).
+type invitesAnswer struct {
+	Status int
+	Code   string
+}
+
+func (c *invitesClient) do(ctx context.Context, method, path, actor string, in, out any) (invitesAnswer, error) {
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return invitesAnswer{}, err
+		}
+		body = bytes.NewReader(b)
+	}
+	// #nosec G704 -- base is VIGIA_ONE_INVITES_URL; path is built here from ids checked by the caller
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
+	if err != nil {
+		return invitesAnswer{}, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("X-Actor", actor)
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	res, err := c.client.Do(req) // #nosec G704 -- the configured internal service, redirects not followed
+	if err != nil {
+		return invitesAnswer{}, errors.New("invites service: " + strings.ReplaceAll(err.Error(), c.token, "[token]"))
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if err != nil {
+		return invitesAnswer{}, err
+	}
+	a := invitesAnswer{Status: res.StatusCode}
+	if res.StatusCode != http.StatusOK {
+		var p struct {
+			Error string `json:"error"`
+		}
+		_ = json.Unmarshal(data, &p)
+		a.Code = p.Error
+		return a, nil
+	}
+	if out != nil {
+		if err := json.Unmarshal(data, out); err != nil {
+			return a, err
+		}
+	}
+	return a, nil
+}
+
+type memberView struct {
+	UserID string `json:"user_id"`
+	Name   string `json:"name"`
+	Email  string `json:"email"`
+	Role   string `json:"role"`
+}
+
+type peopleView struct {
+	Members []memberView
+	You     string // the actor's own central id: their row has no forms
+	Owner   bool   // may give the owner role
+	Notice  string // key of the text after a change (done_*, err_*)
+	Roles   []string
+	Log     []peopleLog
+}
+
+// peopleActor is what the service gets in X-Actor: only central accounts act.
+func peopleActor(u auth.User) (string, bool) {
+	if u.Provider != "oidc" {
+		return "", false
+	}
+	return u.Key(), true
+}
+
+func (s *server) peoplePage(w http.ResponseWriter, r *http.Request) (page, string, bool) {
+	p, ok := s.orgPage(w, r)
+	if !ok {
+		return p, "", false
+	}
+	if s.invites == nil || p.Org.ProviderID == "" || p.User == nil {
+		s.renderError(w, r, http.StatusNotFound)
+		return p, "", false
+	}
+	actor, ok := peopleActor(*p.User)
+	if !ok {
+		p.People = &peopleView{Notice: "err_not_central"}
+		s.render(w, http.StatusOK, "people.html", p)
+		return p, "", false
+	}
+	return p, actor, true
+}
+
+func (s *server) handlePeople(w http.ResponseWriter, r *http.Request) {
+	p, actor, ok := s.peoplePage(w, r)
+	if !ok {
+		return
+	}
+	var out struct {
+		Members []memberView `json:"members"`
+		You     string       `json:"you"`
+		Global  bool         `json:"global"`
+	}
+	ans, err := s.invites.do(r.Context(), "GET", "/api/v1/orgs/"+url.PathEscape(p.Org.ProviderID)+"/members", actor, nil, &out)
+	if err != nil || (ans.Status != 200 && ans.Status != 403) {
+		log.Printf("people %s: %v %d %s", p.Org.Slug, err, ans.Status, ans.Code)
+		s.renderError(w, r, http.StatusBadGateway)
+		return
+	}
+	_, id, _ := strings.Cut(actor, ":")
+	v := &peopleView{Members: out.Members, You: id, Owner: out.Global || out.You == "owner", Roles: orgRoles}
+	if ans.Status == 403 { // the session says admin, the central says no longer
+		v = &peopleView{Notice: "err_forbidden"}
+	} else if n := r.URL.Query().Get("done"); validNotice(n) {
+		v.Notice = n
+	}
+	if !v.Owner {
+		v.Roles = orgRoles[1:]
+	}
+	if v.Log, err = s.st.peopleLog(r.Context(), p.Org.Slug, 20); err != nil {
+		log.Printf("people %s log: %v", p.Org.Slug, err)
+	}
+	p.People = v
+	s.render(w, http.StatusOK, "people.html", p)
+}
+
+// The notices a redirect may carry: fixed keys, never text from the request.
+var peopleNotices = []string{"done_invited", "done_changed", "done_removed", "err_forbidden", "err_self",
+	"err_last_owner", "err_member", "err_ambiguous", "err_invalid", "err_too_many", "err_central", "err_not_central"}
+
+func validNotice(n string) bool {
+	for _, k := range peopleNotices {
+		if n == k {
+			return true
+		}
+	}
+	return false
+}
+
+func noticeFor(a invitesAnswer, done string) string {
+	if a.Status == 200 {
+		return done
+	}
+	switch a.Code {
+	case "forbidden", "self", "last_owner", "member", "ambiguous", "invalid":
+		return "err_" + a.Code
+	case "too_many_invites":
+		return "err_too_many"
+	}
+	return "err_central"
+}
+
+// change runs one POST of the page and comes back to it with the notice.
+func (s *server) change(w http.ResponseWriter, r *http.Request, action string) {
+	p, actor, ok := s.peoplePage(w, r)
+	if !ok {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
+	if err := r.ParseForm(); err != nil {
+		s.renderError(w, r, http.StatusBadRequest)
+		return
+	}
+	base := "/api/v1/orgs/" + url.PathEscape(p.Org.ProviderID) + "/members"
+	role, user := r.PostFormValue("role"), r.PathValue("user")
+	if action != "invite" && !centralIDRE.MatchString(user) { // only an id goes into the service's path
+		s.renderError(w, r, http.StatusNotFound)
+		return
+	}
+	var (
+		ans    invitesAnswer
+		err    error
+		done   string
+		target string
+	)
+	switch action {
+	case "invite":
+		target = strings.TrimSpace(r.PostFormValue("email"))
+		ans, err = s.invites.do(r.Context(), "POST", base, actor, map[string]string{"email": target, "role": role}, nil)
+		done = "done_invited"
+	case "role":
+		target = user
+		ans, err = s.invites.do(r.Context(), "PUT", base+"/"+url.PathEscape(user), actor, map[string]string{"role": role}, nil)
+		done = "done_changed"
+	case "remove":
+		target, role = user, ""
+		ans, err = s.invites.do(r.Context(), "DELETE", base+"/"+url.PathEscape(user), actor, nil, nil)
+		done = "done_removed"
+	}
+	if err != nil {
+		log.Printf("people %s %s: %v", p.Org.Slug, action, err)
+		ans = invitesAnswer{Status: http.StatusBadGateway, Code: "central"}
+	}
+	if ans.Status == 200 {
+		if err := s.st.addPeopleLog(r.Context(), peopleLog{Org: p.Org.Slug, Actor: p.User.Name, Action: action,
+			Target: target, Role: role, At: s.now()}); err != nil {
+			log.Printf("people %s log: %v", p.Org.Slug, err)
+		}
+	} else {
+		log.Printf("people %s %s refused: %d %s", p.Org.Slug, action, ans.Status, ans.Code)
+	}
+	http.Redirect(w, r, p.Org.URL("/people")+"?done="+noticeFor(ans, done), http.StatusSeeOther)
+}

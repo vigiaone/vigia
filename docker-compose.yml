@@ -14,3 +14,17 @@ services:
       - ./data:/data   # chown 65532:65532 ./data first
     ports:
       - "127.0.0.1:8080:8080"
+
+  # People (decision 0003, optional): the invitations service, only on the private network,
+  # with the central's machine token. Set VIGIA_ONE_INVITES_URL=http://vigia-one-invites:8080
+  # in the platform's .env, and the service's own settings in invites.env.
+  # vigia-one-invites:
+  #   image: vigia-one:local
+  #   container_name: vigia-one-invites
+  #   command: ["invites"]
+  #   restart: unless-stopped
+  #   env_file: invites.env
+  #   read_only: true
+  #   cap_drop: [ALL]
+  #   security_opt: ["no-new-privileges:true"]
+  #   mem_limit: 64m

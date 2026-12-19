@@ -42,6 +42,8 @@ type config struct {
 	dataDir string // local accounts (VIGIA_ONE_AUTH=local), and the SQLite file when db is not set
 	db      string // a postgres:// DSN, or a SQLite file path (default <dataDir>/vigia-one.db)
 	auth    auth.Config
+	// the invitations service (decision 0003); both empty = no people page
+	invitesURL, invitesToken string
 }
 
 func env(key, fallback string) string {
@@ -68,6 +70,10 @@ func loadConfig(withAuth bool) (config, error) {
 	}
 	if _, ok := translations[c.lang]; !ok {
 		return c, fmt.Errorf("VIGIA_ONE_LANG must be pt or en, got %q", c.lang)
+	}
+	c.invitesURL, c.invitesToken = os.Getenv("VIGIA_ONE_INVITES_URL"), os.Getenv("VIGIA_ONE_INVITES_TOKEN")
+	if c.invitesURL != "" && (!strings.HasPrefix(c.invitesURL, "http://") && !strings.HasPrefix(c.invitesURL, "https://") || len(c.invitesToken) < 32) {
+		return c, fmt.Errorf("VIGIA_ONE_INVITES_URL must be the invitations service's http(s) URL, with VIGIA_ONE_INVITES_TOKEN (32+ characters)")
 	}
 	if withAuth {
 		var err error
@@ -116,6 +122,7 @@ const usage = `vigia-one: the central platform the family's apps report to.
 
   vigia-one                         serve (settings: VIGIA_ONE_* variables, see .env.example)
   vigia-one -healthcheck            probe the local server (container healthcheck)
+  vigia-one invites                 the invitations service (decision 0003; VIGIA_ONE_INVITES_*)
   vigia-one org add <slug> <name> [--central-id ID]
                                     create (or rename) an organization; ID is its organization
                                     id at the central sign-in, set once
@@ -201,6 +208,9 @@ func parseTemplates() (*template.Template, error) {
 }
 
 func runCommand(args []string, stdin io.Reader, out io.Writer) error {
+	if args[0] == "invites" { // its own settings; no database, no sign-in
+		return runInvites()
+	}
 	cfg, err := loadConfig(false)
 	if err != nil {
 		return err

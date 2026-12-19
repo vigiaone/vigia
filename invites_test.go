@@ -1,0 +1,401 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"gitlab.gutocarvalho.net/open/gcn/goweb/api"
+)
+
+// fakeCentral is the part of Zitadel's API the invitations service uses, in memory.
+type fakeCentral struct {
+	t       *testing.T
+	mu      sync.Mutex
+	token   string
+	project string
+	pgrants map[string]string // org -> project grant id
+	users   map[string]*fakeUser
+	grants  map[string]*fakeGrant
+	invited map[string]string // user id -> url template of the last invitation
+	next    int
+}
+
+type fakeUser struct {
+	id, org, email, name string
+	verified             bool
+}
+
+type fakeGrant struct {
+	id, user, org, pgrant string
+	roles                 []string
+}
+
+const (
+	fcProject = "100000001"
+	fcAdmin   = "200000001" // the administrators' organization
+	fcPeople  = "200000002"
+	fcAlfa    = "300000001"
+	fcBeta    = "300000002"
+	fcNone    = "300000009" // an organization without the project
+)
+
+func newFakeCentral(t *testing.T) (*fakeCentral, *httptest.Server) {
+	f := &fakeCentral{t: t, token: "central-machine-token", project: fcProject, next: 900000000,
+		pgrants: map[string]string{fcAlfa: "400000001", fcBeta: "400000002"},
+		users:   map[string]*fakeUser{}, grants: map[string]*fakeGrant{}, invited: map[string]string{}}
+	ts := httptest.NewServer(http.HandlerFunc(f.serve))
+	t.Cleanup(ts.Close)
+	return f, ts
+}
+
+func (f *fakeCentral) id() string { f.next++; return fmt.Sprint(f.next) }
+
+func (f *fakeCentral) user(id, org, email string, verified bool) {
+	f.users[id] = &fakeUser{id: id, org: org, email: email, name: strings.Split(email, "@")[0], verified: verified}
+}
+
+func (f *fakeCentral) give(user, org, role string) {
+	g := &fakeGrant{id: f.id(), user: user, org: org, pgrant: f.pgrants[org], roles: []string{role}}
+	f.grants[g.id] = g
+}
+
+func (f *fakeCentral) roleOf(user, org string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, g := range f.grants {
+		if g.user == user && g.org == org {
+			return g.roles[0]
+		}
+	}
+	return ""
+}
+
+func (f *fakeCentral) serve(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if r.Header.Get("Authorization") != "Bearer "+f.token {
+		http.Error(w, `{"code":16}`, http.StatusUnauthorized)
+		return
+	}
+	var in map[string]any
+	_ = json.NewDecoder(r.Body).Decode(&in)
+	org := r.Header.Get("x-zitadel-orgid")
+	out := func(v any) { _ = json.NewEncoder(w).Encode(v) }
+	userJSON := func(u *fakeUser) map[string]any {
+		return map[string]any{"userId": u.id, "username": u.email, "details": map[string]any{"resourceOwner": u.org},
+			"human": map[string]any{"profile": map[string]any{"displayName": u.name}, "email": map[string]any{"email": u.email, "isVerified": u.verified}}}
+	}
+	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	switch {
+	case r.Method == "POST" && r.URL.Path == "/v2/users":
+		q := in["queries"].([]any)[0].(map[string]any)["emailQuery"].(map[string]any)
+		var res []any
+		for _, u := range f.users {
+			if strings.EqualFold(u.email, q["emailAddress"].(string)) {
+				res = append(res, userJSON(u))
+			}
+		}
+		out(map[string]any{"result": res})
+	case r.Method == "GET" && len(parts) == 3 && parts[0] == "v2":
+		u, ok := f.users[parts[2]]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		out(map[string]any{"user": userJSON(u)})
+	case r.Method == "POST" && r.URL.Path == "/v2/users/human":
+		o := in["organization"].(map[string]any)["orgId"].(string)
+		e := in["email"].(map[string]any)["email"].(string)
+		id := f.id()
+		f.user(id, o, e, false)
+		out(map[string]any{"userId": id})
+	case r.Method == "POST" && len(parts) == 4 && parts[3] == "invite_code":
+		f.invited[parts[2]] = in["sendCode"].(map[string]any)["urlTemplate"].(string)
+		out(map[string]any{})
+	case r.Method == "POST" && r.URL.Path == "/management/v1/projects/"+f.project+"/grants/_search":
+		var res []any
+		for o, id := range f.pgrants {
+			res = append(res, map[string]any{"grantId": id, "grantedOrgId": o, "state": "PROJECT_GRANT_STATE_ACTIVE"})
+		}
+		out(map[string]any{"result": res})
+	case r.Method == "POST" && r.URL.Path == "/management/v1/users/grants/_search":
+		var res []any
+		for _, g := range f.grants {
+			if g.org == org {
+				u := f.users[g.user]
+				res = append(res, map[string]any{"id": g.id, "userId": g.user, "displayName": u.name, "email": u.email,
+					"roleKeys": g.roles, "orgId": u.org, "projectGrantId": g.pgrant})
+			}
+		}
+		out(map[string]any{"result": res})
+	case r.Method == "POST" && len(parts) == 5 && parts[4] == "grants":
+		if org == fcAdmin || org == fcPeople {
+			http.Error(w, `{"code":7}`, http.StatusForbidden)
+			return
+		}
+		g := &fakeGrant{id: f.id(), user: parts[3], org: org, pgrant: in["projectGrantId"].(string)}
+		for _, x := range in["roleKeys"].([]any) {
+			g.roles = append(g.roles, x.(string))
+		}
+		f.grants[g.id] = g
+		out(map[string]any{"userGrantId": g.id})
+	case (r.Method == "PUT" || r.Method == "DELETE") && len(parts) == 6 && parts[4] == "grants":
+		g, ok := f.grants[parts[5]]
+		if !ok || g.org != org || g.user != parts[3] {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Method == "DELETE" {
+			delete(f.grants, g.id)
+		} else {
+			g.roles = []string{in["roleKeys"].([]any)[0].(string)}
+		}
+		out(map[string]any{})
+	default:
+		f.t.Errorf("fake central: unexpected %s %s", r.Method, r.URL.Path)
+		http.NotFound(w, r)
+	}
+}
+
+const svcToken = "the-platform-token-for-the-invites-service"
+
+// People of the tests: ana owns alfa, rui is admin there, eva is an editor; zé lives in beta
+// and has no role in alfa; root is the service's global administrator; adminsec lives in
+// the administrators' organization.
+func newInvitesWorld(t *testing.T) (*fakeCentral, *httptest.Server, *invites) {
+	f, cts := newFakeCentral(t)
+	f.user("500000001", fcAlfa, "ana@alfa.example", true)
+	f.user("500000002", fcAlfa, "rui@alfa.example", true)
+	f.user("500000003", fcAlfa, "eva@alfa.example", true)
+	f.user("500000004", fcBeta, "ze@beta.example", true)
+	f.user("500000005", fcAdmin, "adminsec@vigia.example", true)
+	f.user("500000006", fcPeople, "dup@example.com", true)
+	f.user("500000007", fcBeta, "DUP@example.com", true)
+	f.give("500000001", fcAlfa, "owner")
+	f.give("500000002", fcAlfa, "admin")
+	f.give("500000003", fcAlfa, "editor")
+	f.give("500000004", fcBeta, "owner")
+	env := map[string]string{"VIGIA_ONE_INVITES_TOKEN": svcToken, "VIGIA_ONE_INVITES_CENTRAL_URL": cts.URL,
+		"VIGIA_ONE_INVITES_CENTRAL_TOKEN": f.token, "VIGIA_ONE_INVITES_PROJECT": fcProject,
+		"VIGIA_ONE_INVITES_PEOPLE_ORG": fcPeople, "VIGIA_ONE_INVITES_ADMIN_ORG": fcAdmin,
+		"VIGIA_ONE_INVITES_LOGIN_URL": "https://central.example", "VIGIA_ONE_INVITES_GLOBAL_ADMINS": "500000099",
+		"VIGIA_ONE_INVITES_PER_ORG_HOUR": "5", "VIGIA_ONE_INVITES_TOTAL_HOUR": "8"}
+	cfg, err := loadInvitesConfig(func(k string) string { return env[k] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := newInvites(cfg)
+	h, _ := v.routes()
+	ts := httptest.NewServer(h)
+	t.Cleanup(ts.Close)
+	return f, ts, v
+}
+
+func svcCall(t *testing.T, ts *httptest.Server, method, path, actor, body string) (int, string) {
+	t.Helper()
+	req, _ := http.NewRequest(method, ts.URL+path, strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+svcToken)
+	if actor != "" {
+		req.Header.Set("X-Actor", "oidc:"+actor)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var p struct {
+		Error  string `json:"error"`
+		Result string `json:"result"`
+	}
+	_ = json.NewDecoder(res.Body).Decode(&p)
+	return res.StatusCode, p.Error + p.Result
+}
+
+const alfaMembers = "/api/v1/orgs/" + fcAlfa + "/members"
+
+func TestInvitesRules(t *testing.T) {
+	f, ts, _ := newInvitesWorld(t)
+	const ana, rui, eva, ze, root = "500000001", "500000002", "500000003", "500000004", "500000099"
+	cases := []struct {
+		name, method, path, actor, body string
+		status                          int
+		code                            string
+	}{
+		{"no token is refused", "", alfaMembers, ana, "", 401, "unauthorized"},
+		{"a local account is not a central one", "GET", alfaMembers, "", "", 403, "forbidden"},
+		{"an editor may not", "GET", alfaMembers, eva, "", 403, "forbidden"},
+		{"someone of another organization may not", "GET", alfaMembers, ze, "", 403, "forbidden"},
+		{"the administrators' organization is not a target", "GET", "/api/v1/orgs/" + fcAdmin + "/members", root, "", 404, "not_found"},
+		{"the people organization is not a target", "GET", "/api/v1/orgs/" + fcPeople + "/members", root, "", 404, "not_found"},
+		{"an organization without the project", "GET", "/api/v1/orgs/" + fcNone + "/members", root, "", 404, "not_found"},
+		{"a path that is not an id", "GET", "/api/v1/orgs/alfa/members", root, "", 404, "not_found"},
+		{"an admin may not give owner", "POST", alfaMembers, rui, `{"email":"new@x.example","role":"owner"}`, 403, "forbidden"},
+		{"an admin may not change an owner", "PUT", alfaMembers + "/" + ana, rui, `{"role":"viewer"}`, 403, "forbidden"},
+		{"an admin may not remove an owner", "DELETE", alfaMembers + "/" + ana, rui, "", 403, "forbidden"},
+		{"nobody changes their own role", "PUT", alfaMembers + "/" + rui, rui, `{"role":"editor"}`, 403, "self"},
+		{"not even the owner", "DELETE", alfaMembers + "/" + ana, ana, "", 403, "self"},
+		{"the last owner stays", "PUT", alfaMembers + "/" + ana, root, `{"role":"admin"}`, 409, "last_owner"},
+		{"the last owner is not removed", "DELETE", alfaMembers + "/" + ana, root, "", 409, "last_owner"},
+		{"a role that doesn't exist", "PUT", alfaMembers + "/" + eva, ana, `{"role":"god"}`, 422, "invalid"},
+		{"unknown fields", "PUT", alfaMembers + "/" + eva, ana, `{"role":"viewer","org":"x"}`, 400, "bad_json"},
+		{"not a member", "PUT", alfaMembers + "/" + ze, ana, `{"role":"viewer"}`, 404, "not_found"},
+		{"an address with a name", "POST", alfaMembers, ana, `{"email":"Eve <eve@x.example>","role":"viewer"}`, 422, "invalid"},
+		{"two accounts with the address", "POST", alfaMembers, ana, `{"email":"dup@example.com","role":"viewer"}`, 409, "ambiguous"},
+		{"an administrator's account", "POST", alfaMembers, ana, `{"email":"adminsec@vigia.example","role":"viewer"}`, 403, "forbidden"},
+		{"already a member", "POST", alfaMembers, ana, `{"email":"EVA@alfa.example","role":"viewer"}`, 409, "member"},
+		{"an admin changes an editor", "PUT", alfaMembers + "/" + eva, rui, `{"role":"viewer"}`, 200, "changed"},
+		{"an admin invites someone of another organization", "POST", alfaMembers, rui, `{"email":"ze@beta.example","role":"editor"}`, 200, "invited"},
+		{"the owner removes an admin", "DELETE", alfaMembers + "/" + rui, ana, "", 200, "removed"},
+		{"rui no longer manages, at once", "GET", alfaMembers, rui, "", 403, "forbidden"},
+		{"the owner gives owner", "PUT", alfaMembers + "/" + ze, ana, `{"role":"owner"}`, 200, "changed"},
+		{"with two owners one may step down", "PUT", alfaMembers + "/" + ana, ze, `{"role":"admin"}`, 200, "changed"},
+	}
+	for _, c := range cases {
+		var status int
+		var code string
+		if c.method == "" {
+			res, err := http.Get(ts.URL + c.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Body.Close()
+			status, code = res.StatusCode, "unauthorized"
+		} else {
+			status, code = svcCall(t, ts, c.method, c.path, c.actor, c.body)
+		}
+		if status != c.status || code != c.code {
+			t.Errorf("%s: %d %q, want %d %q", c.name, status, code, c.status, c.code)
+		}
+	}
+	if f.roleOf(eva, fcAlfa) != "viewer" || f.roleOf(ze, fcAlfa) != "owner" || f.roleOf(ana, fcAlfa) != "admin" || f.roleOf(rui, fcAlfa) != "" {
+		t.Errorf("roles after the cases: eva %s ze %s ana %s rui %s", f.roleOf(eva, fcAlfa), f.roleOf(ze, fcAlfa), f.roleOf(ana, fcAlfa), f.roleOf(rui, fcAlfa))
+	}
+	if f.roleOf(ze, fcBeta) != "owner" {
+		t.Error("an invitation changed the person's own organization")
+	}
+	if len(f.invited) != 0 {
+		t.Errorf("people who already had an account got an invitation: %v", f.invited)
+	}
+}
+
+func TestInvitesNewPerson(t *testing.T) {
+	f, ts, _ := newInvitesWorld(t)
+	if s, code := svcCall(t, ts, "POST", alfaMembers, "500000001", `{"email":" Nova@Example.com ","role":"editor"}`); s != 200 || code != "invited" {
+		t.Fatalf("invite: %d %s", s, code)
+	}
+	f.mu.Lock()
+	var nova *fakeUser
+	for _, u := range f.users {
+		if u.email == "nova@example.com" {
+			nova = u
+		}
+	}
+	f.mu.Unlock()
+	if nova == nil || nova.org != fcPeople {
+		t.Fatalf("the new account must live in the people organization: %+v", nova)
+	}
+	if f.roleOf(nova.id, fcAlfa) != "editor" {
+		t.Fatal("no role for the new person")
+	}
+	tpl := f.invited[nova.id]
+	if !strings.HasPrefix(tpl, "https://central.example/ui/v2/login/verify?") || !strings.Contains(tpl, "{{.Code}}") || !strings.Contains(tpl, "invite=true") {
+		t.Fatalf("invitation link: %q", tpl)
+	}
+	// someone who never finished signing up, invited by another organization, gets it again
+	delete(f.invited, nova.id)
+	if s, code := svcCall(t, ts, "POST", "/api/v1/orgs/"+fcBeta+"/members", "500000004", `{"email":"nova@example.com","role":"viewer"}`); s != 200 || code != "invited" {
+		t.Fatalf("second invite: %d %s", s, code)
+	}
+	if f.invited[nova.id] == "" || f.roleOf(nova.id, fcBeta) != "viewer" {
+		t.Fatal("a pending person was not invited again")
+	}
+	if len(f.users) != 8 {
+		t.Fatalf("an account was made twice: %d accounts", len(f.users))
+	}
+}
+
+func TestInvitesLimit(t *testing.T) {
+	_, ts, v := newInvitesWorld(t)
+	v.now = func() time.Time { return time.Date(2026, 12, 19, 10, 5, 0, 0, time.UTC) }
+	for i := range 5 {
+		if s, code := svcCall(t, ts, "POST", alfaMembers, "500000001", fmt.Sprintf(`{"email":"p%d@example.com","role":"viewer"}`, i)); s != 200 {
+			t.Fatalf("invite %d: %d %s", i, s, code)
+		}
+	}
+	if s, code := svcCall(t, ts, "POST", alfaMembers, "500000001", `{"email":"p9@example.com","role":"viewer"}`); s != 429 || code != "too_many_invites" {
+		t.Fatalf("over the organization's limit: %d %s", s, code)
+	}
+	beta := "/api/v1/orgs/" + fcBeta + "/members"
+	for i := range 3 {
+		if s, _ := svcCall(t, ts, "POST", beta, "500000004", fmt.Sprintf(`{"email":"b%d@example.com","role":"viewer"}`, i)); s != 200 {
+			t.Fatalf("beta invite %d: %d", i, s)
+		}
+	}
+	if s, _ := svcCall(t, ts, "POST", beta, "500000004", `{"email":"b9@example.com","role":"viewer"}`); s != 429 {
+		t.Fatalf("over the service's limit: %d", s)
+	}
+	v.now = func() time.Time { return time.Date(2026, 12, 19, 11, 0, 0, 0, time.UTC) }
+	if s, _ := svcCall(t, ts, "POST", beta, "500000004", `{"email":"b9@example.com","role":"viewer"}`); s != 200 {
+		t.Fatalf("the next hour: %d", s)
+	}
+}
+
+func TestInvitesSpec(t *testing.T) {
+	_, _, v := newInvitesWorld(t)
+	_, r := v.routes()
+	if diff := api.CheckSpec(invitesOpenAPI, r.Routes()); len(diff) > 0 {
+		t.Fatal(diff)
+	}
+}
+
+func TestInvitesConfig(t *testing.T) {
+	_, err := loadInvitesConfig(func(string) string { return "" })
+	for _, want := range []string{"INVITES_TOKEN", "CENTRAL_URL", "CENTRAL_TOKEN", "PROJECT", "PEOPLE_ORG", "ADMIN_ORG", "LOGIN_URL"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("empty settings: %v, want a word on %s", err, want)
+		}
+	}
+}
+
+func TestCleanEmail(t *testing.T) {
+	for in, want := range map[string]string{"a@b.co": "a@b.co", " A.B@Ex.COM ": "a.b@ex.com"} {
+		if got, ok := cleanEmail(in); !ok || got != want {
+			t.Errorf("%q: %q %v", in, got, ok)
+		}
+	}
+	for _, in := range []string{"", "a", "a@b", "a@b.", "Eve <e@x.co>", "a@b.co, c@d.co", "a@b.co\r\nBcc: x@y.co", strings.Repeat("a", 250) + "@b.co"} {
+		if got, ok := cleanEmail(in); ok {
+			t.Errorf("%q accepted as %q", in, got)
+		}
+	}
+}
+
+// The platform's client against the real service: the actor goes as "oidc:<id>", and the
+// service's codes come back for the page's notices.
+func TestInvitesClientRoundTrip(t *testing.T) {
+	_, ts, _ := newInvitesWorld(t)
+	c := newInvitesClient(ts.URL, svcToken)
+	var out struct {
+		Members []memberView `json:"members"`
+		You     string       `json:"you"`
+	}
+	ans, err := c.do(context.Background(), "GET", alfaMembers, "oidc:500000001", nil, &out)
+	if err != nil || ans.Status != 200 || out.You != "owner" || len(out.Members) != 3 {
+		t.Fatalf("list: %v %+v %+v", err, ans, out)
+	}
+	ans, err = c.do(context.Background(), "PUT", alfaMembers+"/500000001", "oidc:500000001", map[string]string{"role": "viewer"}, nil)
+	if err != nil || noticeFor(ans, "done_changed") != "err_self" {
+		t.Fatalf("self: %v %+v", err, ans)
+	}
+	bad := newInvitesClient(ts.URL, "wrong")
+	if ans, _ := bad.do(context.Background(), "GET", alfaMembers, "oidc:500000001", nil, nil); noticeFor(ans, "") != "err_central" || ans.Status != 401 {
+		t.Fatalf("wrong token: %+v", ans)
+	}
+}

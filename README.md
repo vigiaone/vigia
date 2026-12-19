@@ -46,6 +46,13 @@ holds no credential of the monitored systems: those stay in the client's network
 `vigia-one install list [org]` and `vigia-one install revoke <id>` manage the installations;
 a revoked token is refused at once.
 
+4. People (optional, decision [0003](docs/decisions/0003-invitations.md)): with the
+   invitations service running, owners and admins get `/<org>/people`. There they invite by
+   e-mail, change roles and remove access. Someone without an account at the central gets an
+   e-mail to set a password; someone with one just gains the role. Only an owner gives or
+   touches the owner role, nobody changes their own, and an organization always keeps an
+   owner. A change counts at the person's next sign-in.
+
 Pages are in Portuguese and English: the browser's language is used, and the
 PT/EN links switch it (remembered in a cookie). Release notes are at `/release-notes`, and
 the same data as JSON at `/release-notes.json`.
@@ -75,7 +82,13 @@ merge requests. The image is built and published only from `main`.
 - language choice (query, cookie, browser, default) and every text present in both languages;
 - a panic costs one request a 500 without showing its text;
 - the container healthcheck finds the server whatever form `VIGIA_ONE_LISTEN` takes; bad settings
-  are refused at start.
+  are refused at start;
+- the invitations service against an in-memory central: who may list, invite, change and
+  remove (owners, admins, global administrators; never their own role, never the last owner,
+  owner only from an owner), the administrators' and people organizations out of reach, new
+  accounts made in the people organization, ambiguous addresses refused, the hourly limits, and
+  its OpenAPI document held against its routes. The people page needs CSRF, answers outsiders
+  with a 404 and doesn't exist without the service.
 
 **Reviews.** None yet beyond the automated checks above. List here what is actually done
 (manual review, Strix runs) with dates; don't claim more.
@@ -105,11 +118,17 @@ who run them alone; a separate platform keeps them simple.
    the project's roles on the ID token, and vigia-one reads the project's own roles claim; they
    are matched on the organization's id at the central, bound once to a slug.
 
+5. Invitations (optional) go through a second process from the same image,
+   `vigia-one invites`, on a private network beside the platform. It is the only holder of the
+   central's machine token, and asks the central who the person acting is before each change:
+   a flaw in the public platform reaches the service's rules, not the central.
+
 **Components.**
 
 ```
 apps in the client's network ──HTTPS, outbound──▶ reverse proxy ──▶ vigia-one ──▶ PostgreSQL
 browser ──HTTPS──────────────────────────────────▶ reverse proxy ──▶ vigia-one
+vigia-one ──private network──▶ vigia-one invites ──▶ the central's API (Zitadel)
 ```
 
 **Where data lives.** In PostgreSQL (or one SQLite file): the organizations, the installations
@@ -134,6 +153,18 @@ It listens on 127.0.0.1:8080; put it behind your reverse proxy with HTTPS. Setti
 | `VIGIA_ONE_DATA_DIR` | `data` | local accounts, and the SQLite file when `VIGIA_ONE_DB` is not set |
 | `VIGIA_ONE_DB` | `<DATA_DIR>/vigia-one.db` | a `postgres://` DSN, or a SQLite file |
 | `VIGIA_ONE_BASE_URL`, `VIGIA_ONE_SECRET`, `VIGIA_ONE_AUTH`... | | sign-in, see goweb `auth` and `.env.example` |
+| `VIGIA_ONE_INVITES_URL`, `VIGIA_ONE_INVITES_TOKEN` | | the invitations service and its token; unset = no people page |
+
+**The invitations service** (`vigia-one invites`, its own container, never behind the public
+proxy) reads `VIGIA_ONE_LISTEN` (default `:8080`) and `VIGIA_ONE_INVITES_*`: `TOKEN` (the same
+value the platform has), `CENTRAL_URL` (the central's API, e.g. `http://central-api:8080`),
+`CENTRAL_HOST` (its public host name when the URL is internal), `CENTRAL_TOKEN` (the machine
+user's token), `PROJECT`, `PEOPLE_ORG` and `ADMIN_ORG` (ids at the central), `LOGIN_URL` (the
+central's public URL, for the invitation link), `GLOBAL_ADMINS` (central user ids, comma
+separated), `PER_ORG_HOUR` (20) and `TOTAL_HOUR` (100). Its contract is
+[`invites-openapi.yaml`](invites-openapi.yaml). The machine user needs `IAM_OWNER_VIEWER` on
+the instance, `ORG_USER_MANAGER` in the people organization and `ORG_USER_PERMISSION_EDITOR`
+in each client organization, nothing more (decision 0003).
 
 The published image is `registry.gutocarvalho.net/images/vigia-one:<X.Y.Z-BUILD>`.
 

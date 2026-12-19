@@ -24,6 +24,9 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are VIGIA_ONE_* vari
 | `ingest.go` | `POST /api/ingest/v1/{component}`: the receiving side of goweb `report`; `kinds` checks each kind's data strictly |
 | `limit.go` | batches per installation per minute |
 | `pages.go` | an organization's pages: `/<org>/` and `/<org>/registra` |
+| `people.go` | `/<org>/people` (decision 0003): the page and its client of the invitations service; `people_log` in `store.go` |
+| `invites.go`, `central.go`, `invites-openapi.yaml` | `vigia-one invites`: the internal invitations service, its rules, its Zitadel client and its contract |
+| `invites_test.go`, `people_test.go` | the service against an in-memory central (`fakeCentral`), the page |
 | `world_test.go`, `ingest_test.go` | the real server on TLS with its own database (SQLite, or PostgreSQL with `GOWEB_TEST_BACKEND=postgres`) |
 | `server.go` | routes, security headers, panic recovery, page rendering, error pages |
 | `i18n.go` | every text in pt and en; language from `?lang=`, cookie, Accept-Language, VIGIA_ONE_LANG |
@@ -74,7 +77,12 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are VIGIA_ONE_* vari
     the batch or the path; an unknown organization is a 404 like one the person may not see
     (`TestOrgIsolation`). A new component gets its kinds in `kinds` with a strict decode into
     goweb `report`'s type and goweb's example payloads in `TestKindExamplesFromGoweb`.
-12. **Expensive decisions are written down** in `docs/decisions/` (see its README), in the same
+12. **The central's machine token lives only in `vigia-one invites`** (decision 0003). The web
+    platform never calls the central's API; the service checks every rule itself (actor's role
+    at the central now, owner only from an owner, never one's own role, never the last owner,
+    never the administrators' or people organization) and its routes change with
+    `invites-openapi.yaml` (`TestInvitesSpec`). A new rule gets a row in `TestInvitesRules`.
+13. **Expensive decisions are written down** in `docs/decisions/` (see its README), in the same
     commit as the change. Read them before undoing something that looks odd.
 
 ## Releasing

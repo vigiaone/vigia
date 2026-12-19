@@ -21,10 +21,12 @@ type server struct {
 	auth        *auth.Auth
 	now         func() time.Time
 	ingestLimit *rateLimit
+	invites     *invitesClient // nil: no invitations (decision 0003)
 }
 
 func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) {
-	s := &server{cfg: cfg, tmpl: tmpl, st: st, now: time.Now, ingestLimit: newRateLimit(120)}
+	s := &server{cfg: cfg, tmpl: tmpl, st: st, now: time.Now, ingestLimit: newRateLimit(120),
+		invites: newInvitesClient(cfg.invitesURL, cfg.invitesToken)}
 	ac := cfg.auth
 	ac.Orgs = st.orgs
 	ac.Title, ac.Family, ac.Version = "vigia-one", cfg.family, version
@@ -69,6 +71,13 @@ func (s *server) routes() http.Handler {
 	orgs := http.NewServeMux()
 	orgs.Handle("GET /{org}/{$}", s.auth.RequireOrg(auth.Viewer, http.HandlerFunc(s.handleOrg)))
 	orgs.Handle("GET /{org}/registra", s.auth.RequireOrg(auth.Viewer, http.HandlerFunc(s.handleRegistra)))
+	if s.invites != nil { // owners, admins and global administrators; the service decides the rest
+		admin := func(h http.HandlerFunc) http.Handler { return s.auth.RequireOrg(auth.Admin, h) }
+		orgs.Handle("GET /{org}/people", admin(s.handlePeople))
+		orgs.Handle("POST /{org}/people/invite", s.auth.CSRF(admin(func(w http.ResponseWriter, r *http.Request) { s.change(w, r, "invite") })))
+		orgs.Handle("POST /{org}/people/{user}/role", s.auth.CSRF(admin(func(w http.ResponseWriter, r *http.Request) { s.change(w, r, "role") })))
+		orgs.Handle("POST /{org}/people/{user}/remove", s.auth.CSRF(admin(func(w http.ResponseWriter, r *http.Request) { s.change(w, r, "remove") })))
+	}
 	orgs.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, http.StatusNotFound)
 	})
@@ -128,11 +137,13 @@ type page struct {
 	CSRF     template.HTML     // hidden field for the sign-out form
 	Installs []installView
 	Rounds   []roundView
+	People   *peopleView
+	Invites  bool // the people page exists (VIGIA_ONE_INVITES_URL)
 }
 
 func (s *server) newPage(w http.ResponseWriter, r *http.Request) page {
 	lang := s.language(w, r)
-	p := page{Lang: lang, Family: s.cfg.family, T: translations[lang], Version: version, Path: r.URL.Path}
+	p := page{Lang: lang, Family: s.cfg.family, T: translations[lang], Version: version, Path: r.URL.Path, Invites: s.invites != nil}
 	if s.auth != nil {
 		if u, ok := s.auth.User(r); ok {
 			p.User = &u

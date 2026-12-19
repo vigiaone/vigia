@@ -27,7 +27,8 @@ type roundView struct {
 var funcs = map[string]any{
 	// short: the name for the header, "adminsec@vigia.central.vigia.one" -> "adminsec" (a
 	// long domain would break the bar); the full name goes in the title
-	"short": shortName,
+	"short":     shortName,
+	"hasPrefix": strings.HasPrefix,
 	// link: only web links become hrefs (data from the apps is public, not trusted)
 	"link": func(u string) string {
 		if strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://") {

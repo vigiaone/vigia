@@ -1,0 +1,150 @@
+openapi: 3.1.0
+info:
+  title: vigia-one invitations service
+  version: "1"
+  description: |
+    Internal service (decision 0003): who has a role of the project vigia in an organization
+    of the central sign-in, invitations, role changes and removals. Its only caller is the
+    vigia-one platform, with one Bearer token. Every request names the person acting in
+    X-Actor ("oidc:<central user id>"); the service asks the central what that person holds
+    in the organization now, and refuses anyone who is not an owner, an admin or one of its
+    own global administrators. An admin gives admin, editor and viewer; only an owner gives,
+    changes or takes away the owner role; nobody changes their own role; an organization
+    keeps at least one owner.
+servers:
+  - url: http://vigia-one-invites:8080
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+  parameters:
+    org:
+      name: org
+      in: path
+      required: true
+      description: the organization's id at the central
+      schema: {type: string, pattern: "^[0-9]{6,30}$"}
+    user:
+      name: user
+      in: path
+      required: true
+      description: the member's user id at the central
+      schema: {type: string}
+    actor:
+      name: X-Actor
+      in: header
+      required: true
+      schema: {type: string, example: "oidc:404518134130343938"}
+  schemas:
+    Problem:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: >-
+            unauthorized, forbidden, self, not_found, bad_json, invalid, ambiguous, member,
+            last_owner, too_many_invites, central
+        message: {type: string}
+        fields:
+          type: array
+          items:
+            type: object
+            properties:
+              field: {type: string}
+              code: {type: string}
+    Result:
+      type: object
+      properties:
+        version: {type: string}
+        result: {type: string, enum: [invited, changed, removed]}
+    Role:
+      type: string
+      enum: [owner, admin, editor, viewer]
+security:
+  - bearer: []
+paths:
+  /api/v1/openapi.json:
+    get:
+      summary: this document
+      security: []
+      responses:
+        "200": {description: the document}
+  /api/v1/orgs/{org}/members:
+    parameters:
+      - $ref: "#/components/parameters/org"
+      - $ref: "#/components/parameters/actor"
+    get:
+      summary: who has a role in the organization (a short list, not paged)
+      responses:
+        "200":
+          description: the members
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  version: {type: string}
+                  you: {type: string, description: "the actor's role there; empty for a global administrator without one"}
+                  global: {type: boolean}
+                  members:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        user_id: {type: string}
+                        name: {type: string}
+                        email: {type: string}
+                        role: {$ref: "#/components/schemas/Role"}
+        "403": {description: not an owner or admin there, content: {application/json: {schema: {$ref: "#/components/schemas/Problem"}}}}
+        "404": {description: no such organization, content: {application/json: {schema: {$ref: "#/components/schemas/Problem"}}}}
+    post:
+      summary: invite someone by e-mail, or give the role to the account that has it
+      description: >-
+        No account with the address: one is made in the people organization and the
+        invitation is sent. One account: it gets the role (and the invitation again if it
+        never finished signing up). The answer is the same in both cases.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role]
+              additionalProperties: false
+              properties:
+                email: {type: string, format: email}
+                role: {$ref: "#/components/schemas/Role"}
+      responses:
+        "200": {description: done, content: {application/json: {schema: {$ref: "#/components/schemas/Result"}}}}
+        "409": {description: ambiguous address, or already a member, content: {application/json: {schema: {$ref: "#/components/schemas/Problem"}}}}
+        "422": {description: invalid fields, content: {application/json: {schema: {$ref: "#/components/schemas/Problem"}}}}
+        "429": {description: too many invitations this hour, content: {application/json: {schema: {$ref: "#/components/schemas/Problem"}}}}
+  /api/v1/orgs/{org}/members/{user}:
+    parameters:
+      - $ref: "#/components/parameters/org"
+      - $ref: "#/components/parameters/user"
+      - $ref: "#/components/parameters/actor"
+    put:
+      summary: change a member's role
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              additionalProperties: false
+              properties:
+                role: {$ref: "#/components/schemas/Role"}
+      responses:
+        "200": {description: done, content: {application/json: {schema: {$ref: "#/components/schemas/Result"}}}}
+        "403": {description: not allowed, content: {application/json: {schema: {$ref: "#/components/schemas/Problem"}}}}
+        "409": {description: the last owner, content: {application/json: {schema: {$ref: "#/components/schemas/Problem"}}}}
+    delete:
+      summary: take a member's role away (it counts at their next sign-in)
+      responses:
+        "200": {description: done, content: {application/json: {schema: {$ref: "#/components/schemas/Result"}}}}
+        "403": {description: not allowed, content: {application/json: {schema: {$ref: "#/components/schemas/Problem"}}}}
+        "409": {description: the last owner, content: {application/json: {schema: {$ref: "#/components/schemas/Problem"}}}}

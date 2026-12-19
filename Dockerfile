@@ -3,7 +3,7 @@ FROM golang:1.26-alpine AS build
 WORKDIR /src
 COPY go.* VERSION ./
 RUN go mod download
-COPY *.go CHANGELOG.md ./
+COPY *.go CHANGELOG.md invites-openapi.yaml ./
 COPY internal ./internal
 COPY templates ./templates
 COPY assets ./assets

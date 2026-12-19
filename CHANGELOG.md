@@ -3,6 +3,17 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.2.0 — 2026-12-19
+
+### Added
+- People: owners and admins of an organization invite people by e-mail at `/<org>/people`,
+  change their role and remove their access, and see the latest changes. Someone without an
+  account at central.vigia.one gets an e-mail to set a password; someone with one just gains
+  the role. Only an owner gives or touches the owner role, nobody changes their own role, and
+  an organization always keeps an owner. A change counts at the person's next sign-in.
+- `vigia-one invites`: the internal service that does it, the only holder of the central's
+  machine token (decision 0003). Optional: without `VIGIA_ONE_INVITES_URL` nothing changes.
+
 ## 0.1.2 — 2026-12-19
 
 ### Changed
