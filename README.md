@@ -2,10 +2,11 @@
 
 
 The central platform of the vigia family. The apps an organization runs in its own network
-(registra, rastreia and atualiza; the vigia monitor next) send it a summary of what they
+(registra, rastreia and atualiza; monitora next) send it a summary of what they
 collect, outbound only, and each organization sees its own data in one place.
 
-**Not the same as [vigia](https://gitlab.gutocarvalho.net/open/gcn/vigia)**, the monitor. The four
+vigia is the family's name and this is its dashboard. The fleet monitor that was called vigia
+until December 2026 is now [monitora](https://gitlab.gutocarvalho.net/open/gcn/monitora). The four
 apps stay independent open-source projects, each with its own panel and sign-in; a `vigia_central`
 key in their YAML makes them report here as well (or only here, with `panel: false`). vigia-one
 holds no credential of the monitored systems: those stay in the client's network.

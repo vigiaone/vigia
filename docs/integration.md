@@ -9,7 +9,7 @@ credential of the systems it watches.
 | [registra](https://gitlab.gutocarvalho.net/open/bolha/registra) | published rounds (no authors) | when a round is published |
 | [rastreia](https://gitlab.gutocarvalho.net/open/gcn/rastreia) | critical findings | when it stores a new one |
 | [atualiza](https://gitlab.gutocarvalho.net/open/bolha/atualiza) | the last round: what is behind, where it runs | every round |
-| [vigia monitor](https://gitlab.gutocarvalho.net/open/gcn/vigia) | coming next | |
+| [monitora](https://gitlab.gutocarvalho.net/open/gcn/monitora) (formerly vigia) | coming next | |
 
 `vigia.example.org` below stands for your platform.
 
