@@ -385,6 +385,31 @@ func (v *invites) handleInvite(w http.ResponseWriter, r *http.Request, a actorCt
 	api.JSON(w, http.StatusOK, map[string]any{"version": version, "result": "invited", "email": email})
 }
 
+// settle waits, still holding the organization's lock, until the central's search shows the
+// change just made (done), at most settleFor: the next change then judges the rules ("the
+// last owner", "only an owner") on state that includes this one (Strix vuln-0002: the
+// search may lag a write). A change that does not show in time is logged; the answer is
+// still the write's.
+func (v *invites) settle(ctx context.Context, a actorCtx, done func([]grant) bool) {
+	deadline := time.Now().Add(settleFor)
+	for {
+		gs, err := v.central.grants(ctx, a.Org, a.PGrant)
+		if err == nil && done(gs) {
+			return
+		}
+		if time.Now().After(deadline) || ctx.Err() != nil {
+			log.Printf("invites: org %s: the change did not show at the central within %s (%v)", a.Org, settleFor, err)
+			return
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(settleStep):
+		}
+	}
+}
+
+var settleFor, settleStep = 3 * time.Second, 150 * time.Millisecond
+
 // sendInvite sends the invitation. An account that already has a password answers 400
 // "already initialized".
 func (v *invites) sendInvite(ctx context.Context, userID, orgName string) error {
@@ -503,6 +528,14 @@ func (v *invites) handleRole(w http.ResponseWriter, r *http.Request, a actorCtx)
 		v.fail(w, r, "set grant", err)
 		return
 	}
+	v.settle(r.Context(), a, func(gs []grant) bool {
+		for _, x := range gs {
+			if x.ID == g.ID {
+				return slices.Equal(x.Roles, []string{in.Role})
+			}
+		}
+		return false
+	})
 	v.audit(a, "role", g.UserID, in.Role)
 	api.JSON(w, http.StatusOK, map[string]any{"version": version, "result": "changed", "email": g.Email})
 }
@@ -520,6 +553,9 @@ func (v *invites) handleRemove(w http.ResponseWriter, r *http.Request, a actorCt
 		v.fail(w, r, "remove grant", err)
 		return
 	}
+	v.settle(r.Context(), a, func(gs []grant) bool {
+		return !slices.ContainsFunc(gs, func(x grant) bool { return x.ID == g.ID })
+	})
 	v.audit(a, "remove", g.UserID, "")
 	api.JSON(w, http.StatusOK, map[string]any{"version": version, "result": "removed", "email": g.Email})
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -25,7 +26,12 @@ type fakeCentral struct {
 	grants  map[string]*fakeGrant
 	invited map[string]string // user id -> url template of the last invitation
 	named   map[string]string // user id -> application name of the last invitation
-	next    int
+	// lag: after a role change or removal, the next lag grant searches still show the state
+	// from before it (the real central's searches may trail a write)
+	lag       int
+	stale     []any
+	staleLeft int
+	next      int
 }
 
 type fakeUser struct {
@@ -57,6 +63,19 @@ func newFakeCentral(t *testing.T) (*fakeCentral, *httptest.Server) {
 }
 
 func (f *fakeCentral) id() string { f.next++; return fmt.Sprint(f.next) }
+
+// search is what the grants search answers for org now.
+func (f *fakeCentral) search(org string) []any {
+	var res []any
+	for _, g := range f.grants {
+		if g.org == org {
+			u := f.users[g.user]
+			res = append(res, map[string]any{"id": g.id, "userId": g.user, "displayName": u.name, "email": u.email,
+				"roleKeys": slices.Clone(g.roles), "orgId": g.org, "projectGrantId": g.pgrant}) // orgId: the granting org, as Zitadel
+		}
+	}
+	return res
+}
 
 func (f *fakeCentral) user(id, org, email string, verified bool) {
 	f.users[id] = &fakeUser{id: id, org: org, email: email, name: strings.Split(email, "@")[0], verified: verified}
@@ -136,15 +155,12 @@ func (f *fakeCentral) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		out(map[string]any{"result": res})
 	case r.Method == "POST" && r.URL.Path == "/management/v1/users/grants/_search":
-		var res []any
-		for _, g := range f.grants {
-			if g.org == org {
-				u := f.users[g.user]
-				res = append(res, map[string]any{"id": g.id, "userId": g.user, "displayName": u.name, "email": u.email,
-					"roleKeys": g.roles, "orgId": g.org, "projectGrantId": g.pgrant}) // orgId: the granting org, as Zitadel
-			}
+		if f.staleLeft > 0 {
+			f.staleLeft--
+			out(map[string]any{"result": f.stale})
+			return
 		}
-		out(map[string]any{"result": res})
+		out(map[string]any{"result": f.search(org)})
 	case r.Method == "POST" && len(parts) == 5 && parts[4] == "grants":
 		if org == fcAdmin || org == fcPeople {
 			http.Error(w, `{"code":7}`, http.StatusForbidden)
@@ -157,6 +173,9 @@ func (f *fakeCentral) serve(w http.ResponseWriter, r *http.Request) {
 		f.grants[g.id] = g
 		out(map[string]any{"userGrantId": g.id})
 	case (r.Method == "PUT" || r.Method == "DELETE") && len(parts) == 6 && parts[4] == "grants":
+		if f.lag > 0 {
+			f.stale, f.staleLeft = f.search(org), f.lag
+		}
 		g, ok := f.grants[parts[5]]
 		if !ok || g.org != org || g.user != parts[3] {
 			http.NotFound(w, r)
@@ -479,6 +498,28 @@ func TestInvitesLastOwnerRace(t *testing.T) {
 			}
 		}
 		f.mu.Unlock()
+	}
+}
+
+// Strix vuln-0002 (19/12): with a central whose search trails writes, two owners demoting
+// each other one after the other must not leave the organization without an owner.
+func TestInvitesLastOwnerStaleRead(t *testing.T) {
+	f, ts, _ := newInvitesWorld(t)
+	oldStep, oldFor := settleStep, settleFor
+	settleStep, settleFor = 5*time.Millisecond, time.Second
+	t.Cleanup(func() { settleStep, settleFor = oldStep, oldFor })
+	f.mu.Lock()
+	f.give("500000004", fcAlfa, "owner")
+	f.lag = 3
+	f.mu.Unlock()
+	if s, code := svcCall(t, ts, "PUT", alfaMembers+"/500000004", "500000001", `{"role":"admin"}`); s != 200 {
+		t.Fatalf("first: %d %s", s, code)
+	}
+	if s, code := svcCall(t, ts, "PUT", alfaMembers+"/500000001", "500000004", `{"role":"admin"}`); s == 200 {
+		t.Fatalf("the demoted owner demoted the last one: %s", code)
+	}
+	if f.roleOf("500000001", fcAlfa) != "owner" {
+		t.Fatal("alfa lost its last owner")
 	}
 }
 

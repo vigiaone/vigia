@@ -78,9 +78,10 @@ Measured on Zitadel 4.22 (instance roles and organization roles, 2026-12-19):
   id it knows, a global administrator of the service included, and act as them, within the
   hourly limits. Proving the actor (forwarding the person's central token for the service to
   check) is the next step if the platform's exposure grows.
-- Not covered: the per-organization lock lives in memory (one replica of the service), and the
-  central's searches may lag a write by a moment; changes made directly at the central don't go
-  through these rules. A deactivated person keeps their grants until removed.
+- Not covered: the per-organization lock lives in memory (one replica of the service). The
+  central's searches may lag a write by a moment, so after a role change or a removal the
+  service waits, still holding the lock, until the search shows it (at most 3 s; Strix
+  19/12). Changes made directly at the central don't go through these rules. A deactivated person keeps their grants until removed.
 - What remains if the service's own token leaks: it reads every account's profile, writes roles
   of `vigia`, and can take over the accounts in `pessoas` (it may reset their password and
   e-mail). The token lives only in the service's environment, expires, and is rotated with the
@@ -89,7 +90,10 @@ Measured on Zitadel 4.22 (instance roles and organization roles, 2026-12-19):
 - Each new client organization needs the machine user as `ORG_USER_PERMISSION_EDITOR` there:
   the same step that adds the organization and its grant.
 - A role given or taken away counts at the person's next sign-in (goweb 0012: the session
-  keeps what the sign-in brought). Removing someone in a hurry is also ending their session at
-  the central.
+  keeps what the sign-in brought, for at most the session's lifetime, 4 h by default). The
+  session is a signed cookie with no server-side state, so signing out ends it in that
+  browser only: a copy taken before keeps working until it expires (Strix 19/12, accepted
+  as goweb's design). Removing someone in a hurry is also ending their session at the
+  central; the 4 h is goweb's default, not a setting of vigia-one yet.
 - People who already have an account at the central (in an organization of their own, or the
   bolha's sign-in later) keep it; they only gain a role.

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -130,6 +131,28 @@ func (s *server) handleIngest(w http.ResponseWriter, r *http.Request) {
 			bad = append(bad, i)
 		}
 	}
+	if len(bad) == 0 {
+		// a cap on keys per organization and kind: new keys past it are refused one by one
+		// (the client drops and counts them), updates of known keys always pass
+		over, err := s.st.overQuota(r.Context(), in, b.Items, maxKeys)
+		if err != nil {
+			log.Printf("ingest: installation %d: %v", in.ID, err)
+			jsonError(w, http.StatusInternalServerError, "internal")
+			return
+		}
+		if len(over) > 0 {
+			log.Printf("ingest: installation %d (%s/%s): %d new key(s) past the cap of %d", in.ID, in.Org, component, len(over), maxKeys)
+		}
+		bad = over
+	}
+	// drop counts only for this component's kinds, each bounded: the map is the client's
+	for k, n := range b.Dropped {
+		if _, ok := known[k]; !ok || n <= 0 {
+			delete(b.Dropped, k)
+		} else if n > maxDroppedPerBatch {
+			b.Dropped[k] = maxDroppedPerBatch
+		}
+	}
 	if len(bad) > 0 {
 		log.Printf("ingest: installation %d (%s/%s) sent %d invalid item(s)", in.ID, in.Org, component, len(bad))
 		w.Header().Set("Content-Type", "application/json")
@@ -164,6 +187,50 @@ func tooLarge(b report.Batch, err error) bool {
 
 var errDuplicateBatch = errors.New("batch already taken")
 
+const (
+	maxKeys            = 20000         // keys kept per organization, component and kind
+	maxDroppedPerBatch = 1_000_000     // one batch's drop count, per kind
+	maxDropped         = 1_000_000_000 // the stored total, per installation and kind
+)
+
+// overQuota lists the items (indexes in items) whose key is new and would take their kind
+// past max keys for the installation's organization and component.
+func (s *store) overQuota(ctx context.Context, in installation, items []report.Item, max int) ([]int, error) {
+	counts := map[string]int{}
+	seen := map[[2]string]bool{}
+	var over []int
+	for i, it := range items {
+		if _, ok := counts[it.Kind]; !ok {
+			var n int
+			if err := s.db.QueryRowContext(ctx, s.q(`SELECT COUNT(*) FROM items WHERE org = ? AND component = ? AND kind = ?`),
+				in.Org, in.Component, it.Kind).Scan(&n); err != nil {
+				return nil, err
+			}
+			counts[it.Kind] = n
+		}
+		k := [2]string{it.Kind, it.Key}
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		var one int
+		err := s.db.QueryRowContext(ctx, s.q(`SELECT 1 FROM items WHERE org = ? AND component = ? AND kind = ? AND key = ?`),
+			in.Org, in.Component, it.Kind, it.Key).Scan(&one)
+		switch {
+		case err == nil: // an update of a key it already has
+		case errors.Is(err, sql.ErrNoRows):
+			if counts[it.Kind] >= max {
+				over = append(over, i)
+			} else {
+				counts[it.Kind]++
+			}
+		default:
+			return nil, err
+		}
+	}
+	return over, nil
+}
+
 // ingest stores a checked batch in one transaction: the batch id (per installation), each
 // item as the latest of its key (by arrival: a later batch wins, whatever its "at"), the drop
 // counts, and when the installation was last seen.
@@ -195,7 +262,8 @@ func (s *store) ingest(ctx context.Context, in installation, b report.Batch, now
 			continue
 		}
 		if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO dropped (installation_id, kind, n) VALUES (?, ?, ?)
-  ON CONFLICT (installation_id, kind) DO UPDATE SET n = dropped.n + excluded.n`), in.ID, kind, n); err != nil {
+  ON CONFLICT (installation_id, kind) DO UPDATE SET n = CASE WHEN dropped.n + excluded.n > ? THEN ? ELSE dropped.n + excluded.n END`),
+			in.ID, kind, n, maxDropped, maxDropped); err != nil {
 			return err
 		}
 	}

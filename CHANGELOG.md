@@ -3,6 +3,17 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.3.1 — 2026-12-19
+
+### Security
+- Ingest: drop counts are kept only for the component's own kinds and are bounded, and each
+  organization keeps at most 20,000 keys per component and kind; a new key past that is
+  refused on its own (the app drops and counts it), updates of known keys still pass. Before,
+  an installation token could fill the database (Strix, medium).
+- Invitations: after a role change or a removal the service waits until the central's search
+  shows it before taking the next change, so two owners demoting each other cannot leave an
+  organization without an owner when the search lags (Strix, low).
+
 ## 0.3.0 — 2026-12-19
 
 ### Changed

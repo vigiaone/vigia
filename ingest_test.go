@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"strings"
@@ -280,5 +281,37 @@ func TestShortName(t *testing.T) {
 		if got := shortName(in); got != want {
 			t.Errorf("shortName(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// Strix vuln-0001 (19/12): a token holder could fill the database through made-up drop kinds
+// and an unbounded number of keys.
+func TestIngestBounds(t *testing.T) {
+	w := newWorld(t, "gcn")
+	in, token := w.install(t, "gcn", "registra")
+	var b report.Batch
+	json.Unmarshal(batch("registra"), &b)
+	b.Dropped = map[string]int{"round": 3_000_000, "made-up": 5}
+	for i := range 5000 {
+		b.Dropped[fmt.Sprintf("k%d", i)] = 1
+	}
+	body, _ := json.Marshal(b)
+	if code, _ := w.send(t, token, "registra", body); code != 202 {
+		t.Fatalf("send: %d", code)
+	}
+	got, err := w.st.droppedCount(context.Background(), "gcn", in.ID)
+	if err != nil || len(got) != 1 || got["round"] != maxDroppedPerBatch {
+		t.Fatalf("dropped: %v %v", got, err)
+	}
+	// keys: past the cap only new keys are refused, one by one; known keys still update
+	ctx := context.Background()
+	items := []report.Item{item("a", round("published", "1")), item("b", round("published", "1"))}
+	if over, err := w.st.overQuota(ctx, in, items, 2); err != nil || len(over) != 0 {
+		t.Fatalf("under the cap: %v %v", over, err)
+	}
+	w.send(t, token, "registra", batch("registra", items...))
+	more := []report.Item{item("a", round("published", "2")), item("c", round("published", "1")), item("c", round("published", "1"))}
+	if over, err := w.st.overQuota(ctx, in, more, 2); err != nil || len(over) != 1 || over[0] != 1 {
+		t.Fatalf("past the cap: %v %v", over, err)
 	}
 }
