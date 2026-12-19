@@ -16,10 +16,14 @@ holds no credential of the monitored systems: those stay in the client's network
 - [Testing and security](#testing-and-security)
 - [Architecture](#architecture)
 - [Install](#install)
+- Guides: [Sign-in with Zitadel](docs/zitadel.md) · [Connecting the apps](docs/integration.md)
 - [Development](#development)
 - [License](#license)
 
 ## Using it
+
+Step by step: [docs/zitadel.md](docs/zitadel.md) installs the sign-in (Zitadel) and makes what
+vigia needs in it; [docs/integration.md](docs/integration.md) connects each app.
 
 1. Create the organization and an installation for each app that will report:
 
@@ -162,7 +166,8 @@ cp .env.example .env     # adjust if needed
 docker compose up -d --build
 ```
 
-It listens on 127.0.0.1:8080; put it behind your reverse proxy with HTTPS. Settings:
+It listens on 127.0.0.1:8080; put it behind your reverse proxy with HTTPS. Sign-in needs an
+OIDC provider: [docs/zitadel.md](docs/zitadel.md). Settings:
 
 | Variable | Default | Meaning |
 |---|---|---|

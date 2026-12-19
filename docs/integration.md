@@ -1,0 +1,127 @@
+# Connecting the apps
+
+Each app of the family keeps working on its own, with its own panel. Connected to vigia, it also
+sends a summary of what it collects, **outbound only**: vigia never calls the app and holds no
+credential of the systems it watches.
+
+| App | What it sends | When |
+|---|---|---|
+| [registra](https://gitlab.gutocarvalho.net/open/bolha/registra) | published rounds (no authors) | when a round is published |
+| [rastreia](https://gitlab.gutocarvalho.net/open/gcn/rastreia) | critical findings | when it stores a new one |
+| [atualiza](https://gitlab.gutocarvalho.net/open/bolha/atualiza) | the last round: what is behind, where it runs | every round |
+| [vigia monitor](https://gitlab.gutocarvalho.net/open/gcn/vigia) | coming next | |
+
+`vigia.example.org` below stands for your platform.
+
+## 1. Make the organization and an installation
+
+On the platform's host (the `vigia-one` binary in the container):
+
+```sh
+docker exec vigia-one /vigia-one org add acme "Acme" --central-id <the org id at the central>
+docker exec vigia-one /vigia-one install add acme atualiza "atualiza (office)"
+```
+
+`install add` prints the installation's token **once**: copy it into your secret store. Only its
+hash is kept. One installation per app per place; the name tells two of the same app apart on
+the organization's page.
+
+```sh
+vigia-one install list [org]        # id, app, name, version, last report
+vigia-one install revoke <id>       # refused at once; make a new one to replace it
+```
+
+The organization's id at the central comes from [Sign-in with Zitadel](zitadel.md#client-organizations).
+
+## 2. Configure the app
+
+The token never goes in a file: the app reads the *name* of an environment variable, which
+must start with `VIGIA_CENTRAL_`, and the token comes in that variable. The URL must be
+`https` (plain `http` only to a loopback address).
+
+### rastreia
+
+`rastreia.yaml`:
+
+```yaml
+vigia_central:
+  url: https://vigia.example.org
+  token_env: VIGIA_CENTRAL_TOKEN
+```
+
+Environment of the worker: `VIGIA_CENTRAL_TOKEN=<token>`. Restart the worker.
+
+### registra
+
+`registra.yaml`:
+
+```yaml
+vigia_central:
+  url: https://vigia.example.org
+  token_env: VIGIA_CENTRAL_TOKEN
+```
+
+or the variables `UPDATES_VIGIA_CENTRAL_URL` and `UPDATES_VIGIA_CENTRAL_TOKEN_ENV`. Environment:
+`VIGIA_CENTRAL_TOKEN=<token>`. Restart.
+
+### atualiza
+
+Environment of the worker (the panel doesn't need it):
+
+```sh
+ATUALIZA_VIGIA_CENTRAL_URL=https://vigia.example.org
+ATUALIZA_VIGIA_CENTRAL_TOKEN_ENV=VIGIA_CENTRAL_TOKEN
+VIGIA_CENTRAL_TOKEN=<token>
+```
+
+Restart the worker. Its log says `reporting to https://vigia.example.org`.
+
+## 3. The first send
+
+From then on each app sends what changes. To send what it already has:
+
+```sh
+rastreia report-all -c rastreia.yaml   # every finding already stored
+registra report-all                    # every published round
+atualiza report-all                    # the last round
+```
+
+Run it inside the app's container. It only queues; the worker sends within seconds.
+
+## 4. See that it arrived
+
+Open `https://vigia.example.org/acme/`. The **Installations** table shows each one with its
+version, the last report and tags:
+
+| Tag | Meaning |
+|---|---|
+| **active** | reported at the expected pace |
+| **no signal** | an app that reports every round (atualiza) has sent nothing for over 3 hours |
+| **never reported** | the installation exists, nothing arrived yet |
+| **every hour** / **on news** | the app's pace. rastreia and registra only send on news: days without a report are normal for them |
+| **N lost** | items the app dropped because its queue filled up |
+
+The buttons on top open each app's page: Audit (registra), Vulnerabilities (rastreia),
+Pending updates (atualiza).
+
+## How the sending works
+
+- The app queues each change in its own database, in the same transaction that stores it, and a
+  worker sends batches (`POST /api/ingest/v1/<app>`, Bearer token, up to 1 MiB).
+- If vigia is away, the app keeps the queue and retries with a growing wait (from 30 s). Nothing
+  in the app depends on vigia: its own alerts and panel go on.
+- The queue has a cap per kind. Past it, the oldest items are dropped and counted, and the count
+  shows as **N lost**. Run `report-all` after a long outage to send the current state again.
+- The token alone says which organization and app a batch belongs to. A resent batch is
+  recognized and stored once. The latest item wins for each key.
+
+## Common problems
+
+| Symptom | Look at |
+|---|---|
+| **never reported** | the app's log: wrong URL, the variable named in `token_env` unset, or a token from another installation (`401`) |
+| `401` in the app's log | the token was revoked or mistyped: make a new installation |
+| `422` in the app's log | the app is newer than the platform (an unknown kind): update vigia; the app keeps the items queued |
+| **no signal** on atualiza | its worker stopped, or cannot reach vigia (proxy, firewall, DNS) |
+| **N lost** | vigia was away for long; run `report-all` |
+| a reverse proxy or WAF answers `403`/`413` | allow `POST /api/ingest/v1/*` with JSON bodies up to 1 MiB |
