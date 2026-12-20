@@ -2,7 +2,7 @@ module gitlab.gutocarvalho.net/open/gcn/vigia
 
 go 1.26.0
 
-require gitlab.gutocarvalho.net/open/gcn/goweb v0.22.3
+require gitlab.gutocarvalho.net/open/gcn/goweb v0.22.4
 
 require (
 	github.com/dustin/go-humanize v1.1.0 // indirect

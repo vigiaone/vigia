@@ -1,4 +1,4 @@
-/* open/gcn/ui 0.4.0 — the look of our apps (VISUAL.md). Copied into each app by
+/* open/gcn/ui 0.4.1 — the look of our apps (VISUAL.md). Copied into each app by
    open/gcn/ui sync.sh: do not edit the copy, change it there and sync.
    Tokens and components are numeros's; <html data-family="gcn"> swaps the yellow accent
    for the red one. Light and dark follow the system. Ubuntu font, system fonts as fallback. */
@@ -126,13 +126,13 @@ input:not([type=radio]):not([type=checkbox]):not([type=hidden]),select,textarea{
 .apipage .copy:hover{border-color:var(--accent)}
 .apipage .card p.warnline{color:var(--warn);font-size:.9rem}
 .apipage .side{display:flex;flex-direction:column;gap:8px;min-width:190px}
-.apipage .kv{font-family:var(--mono);font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--text-faint)}
-.apipage .kv b{display:block;font-family:var(--sans);font-size:.95rem;letter-spacing:0;text-transform:none;color:var(--text);margin-top:2px}
+.apipage .apikv{font-family:var(--mono);font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--text-faint)}
+.apipage .apikv b{display:block;font-family:var(--sans);font-size:.95rem;letter-spacing:0;text-transform:none;color:var(--text);margin-top:2px}
 .apipage .tokform{display:flex;flex-direction:column;gap:14px;margin-top:10px}
 .apipage .tokform fieldset{border:0;margin:0;padding:0;min-width:0}
-.apipage .tokform legend,.apipage .field{font-weight:700;padding:0}
-.apipage .field{display:flex;flex-direction:column;gap:6px;max-width:420px}
-.apipage .card p.err{color:var(--danger);font-weight:700}
+.apipage .tokform legend,.apipage .apifield{font-weight:700;padding:0}
+.apipage .apifield{display:flex;flex-direction:column;gap:6px;max-width:420px}
+.apipage .card p.apierr{color:var(--danger);font-weight:700}
 .apipage .days{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0}
 .apipage .days label{position:relative;font-family:var(--mono);font-size:.74rem;font-weight:400;padding:7px 12px;border:1px solid var(--border);border-radius:999px;color:var(--text-dim);cursor:pointer}
 .apipage .days input{position:absolute;opacity:0;width:1px;height:1px}
@@ -143,12 +143,12 @@ input:not([type=radio]):not([type=checkbox]):not([type=hidden]),select,textarea{
 .apipage .mine td{padding:9px 8px;border-bottom:1px solid var(--border)}
 .apipage .mine tr:last-child td{border-bottom:0}
 .apipage .linkbtn{font:inherit;font-size:.82rem;font-weight:400;background:none;border:0;color:var(--danger);cursor:pointer;padding:0}
-.apipage .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.apipage .apisr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .apipage .facts4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .apipage .fact{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px 16px;min-width:0}
-.apipage .fact .lab{font-family:var(--mono);font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;color:var(--text-faint)}
-.apipage .fact .v{margin-top:6px;font-family:var(--mono);font-size:.84rem;white-space:normal;overflow-wrap:anywhere}
-.apipage .fact .v a{color:var(--accent-strong)}
+.apipage .fact .apilab{font-family:var(--mono);font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;color:var(--text-faint)}
+.apipage .fact .apiv{margin-top:6px;font-family:var(--mono);font-size:.84rem;white-space:normal;overflow-wrap:anywhere}
+.apipage .fact .apiv a{color:var(--accent-strong)}
 .apipage .routes{width:100%;border-collapse:collapse}
 .apipage .routes td{padding:11px 10px;border-bottom:1px solid var(--border);vertical-align:top}
 .apipage .routes tr:last-child td{border-bottom:0}
