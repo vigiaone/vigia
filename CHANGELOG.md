@@ -3,6 +3,17 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.8.0 — 2026-12-20
+
+### Added
+- **Make your own token on the API page.** Signed in, open **API** in the menu: give the token
+  a name, pick 1, 7 or 30 days and the organizations it reads, and copy it (it shows only
+  once). Your tokens are listed there with when they were last used, and you revoke them
+  there. Being removed from an organization revokes your tokens for it (decision 0005).
+- **The API page looks the same in every app of the family**: how to call, the routes with the
+  scope each needs, scopes and errors, examples you copy, parameters. The documentation shows
+  to everyone, signed in or not.
+
 ## 0.7.0 — 2026-12-20
 
 ### Added

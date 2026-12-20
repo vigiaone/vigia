@@ -10,6 +10,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/apidocs"
 	"html/template"
 	"io"
 	"log"
@@ -251,7 +252,11 @@ func checkTokenOrgs(ctx context.Context, st *store, args []string) error {
 }
 
 func parseTemplates() (*template.Template, error) {
-	return template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html")
+	t, err := template.New("").Funcs(funcs).Funcs(apidocs.Funcs).ParseFS(templateFS, "templates/*.html")
+	if err != nil {
+		return nil, err
+	}
+	return t.Parse(apidocs.Template)
 }
 
 func runCommand(args []string, stdin io.Reader, out io.Writer) error {

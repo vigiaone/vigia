@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"fmt"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/apidocs"
 	"html/template"
 	"io/fs"
 	"log"
@@ -11,7 +12,6 @@ import (
 	"runtime/debug"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/api"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
 	"gitlab.gutocarvalho.net/open/gcn/vigia/internal/relnotes"
 )
@@ -70,6 +70,8 @@ func (s *server) routes() http.Handler {
 	s.apiRoutes(mux)
 	mux.HandleFunc("GET /release-notes", s.handleNotes)
 	mux.HandleFunc("GET /api-docs", s.handleAPIDocs)
+	mux.Handle("POST /api-docs", s.auth.CSRF(http.HandlerFunc(s.handleAPIDocs)))
+	apidocs.Register(mux)
 	mux.Handle("GET /release-notes.json", relnotes.JSONHandler("vigia-one", version, releases))
 	// An organization's pages live at /<org>/: on their own router behind the catch-all, so
 	// the app's own top-level paths (assets, api, login...) always win. Who enters is goweb's
@@ -152,9 +154,9 @@ type page struct {
 	Monitora *monitoraView
 	OrgStats orgStats
 	People   *peopleView
-	Invites  bool      // the people page exists (VIGIA_ONE_INVITES_URL)
-	APIDocs  *api.Docs // /api-docs: the routes, read from openapi.yaml
-	APIDocsP bool      // the menu marks API as the current page
+	Invites  bool          // the people page exists (VIGIA_ONE_INVITES_URL)
+	APIPage  *apidocs.Page // /api-docs: goweb's page
+	APIDocsP bool          // the menu marks API as the current page
 }
 
 func (s *server) newPage(w http.ResponseWriter, r *http.Request) page {
@@ -191,18 +193,43 @@ func (s *server) handleNotes(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "notes.html", p)
 }
 
-// handleAPIDocs is the "How to use the API" page (goweb docs/api-standard.md): public, like
-// openapi.json, built from the same document the contract test holds against the routes.
+// handleAPIDocs is the API page (goweb apidocs, decision 0005): the documentation for
+// everyone, and a signed-in person's own read tokens, one organization or more each.
 func (s *server) handleAPIDocs(w http.ResponseWriter, r *http.Request) {
-	d, err := api.ReadDocs(openapiDoc)
+	p := s.newPage(w, r)
+	o := apidocs.Options{App: "vigia", Kicker: "vigia.one", BaseURL: s.cfg.auth.BaseURL, Lang: p.Lang,
+		Lede: p.T["api_lede"], Rule: p.T["api_rule"], Warn: p.T["api_warn"],
+		Scopes:   []apidocs.Def{{Name: "read", What: p.T["api_scope_read"]}, {Name: "org:<slug>", What: p.T["api_scope_org"]}},
+		Examples: []apidocs.Example{{Title: p.T["api_ex_orgs"], Code: "TOKEN=vigia-one_…   # " + p.T["api_from_vault"] + "\nAPI=" + s.cfg.auth.BaseURL + "/api/v1\ncurl -s -H \"Authorization: Bearer $TOKEN\" $API/orgs"}, {Title: p.T["api_ex_monitora"], Code: "curl -s -H \"Authorization: Bearer $TOKEN\" $API/orgs/<slug>/monitora"}}}
+	ap, err := apidocs.New(w, r, s.auth, s.webTokens(), openapiDoc, o)
 	if err != nil {
 		log.Printf("api docs: %v", err)
 		s.renderError(w, r, http.StatusInternalServerError)
 		return
 	}
-	p := s.newPage(w, r)
-	p.APIDocs, p.APIDocsP = &d, true
+	p.APIPage, p.APIDocsP = &ap, true
 	s.render(w, http.StatusOK, "apidocs.html", p)
+}
+
+// webTokens: a person makes tokens for the organizations where they hold a role (or all, a
+// global administrator); the choices come from the session on every request.
+func (s *server) webTokens() *auth.WebTokens {
+	return &auth.WebTokens{Tokens: s.tokens,
+		Allow: func(r *http.Request, _ auth.User) bool {
+			ms, err := s.auth.Memberships(r)
+			return err == nil && len(ms) > 0
+		},
+		Choices: func(r *http.Request, _ auth.User) ([]auth.ScopeChoice, error) {
+			ms, err := s.auth.Memberships(r)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]auth.ScopeChoice, 0, len(ms))
+			for _, m := range ms {
+				out = append(out, auth.ScopeChoice{Scope: "org:" + m.Org.Slug, Label: cmp.Or(m.Org.Name, m.Org.Slug), Note: string(m.Role)})
+			}
+			return out, nil
+		}}
 }
 
 // renderError shows a translated error page. Never put an internal error's text

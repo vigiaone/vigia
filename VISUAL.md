@@ -1,6 +1,6 @@
 # VISUAL.md — the look of our apps
 
-<!-- open/gcn/ui 0.3.0 — copied by sync.sh; change it in open/gcn/ui, not in the copy. -->
+<!-- open/gcn/ui 0.4.0 — copied by sync.sh; change it in open/gcn/ui, not in the copy. -->
 
 Every web app we build looks like one family. The reference is **numeros**
 (`open/bolha/numeros`); atualiza and id follow it too. The stylesheet and this document live in
@@ -64,7 +64,7 @@ project's path (`GOAPP_FAMILY`).
 ## Class names the stylesheet owns
 
 An app's own CSS must not reuse these names for something else (ajuda's category cards were
-`.cat`, the section title, and grew its 40px margin): `.accent`, `.brand`, `.btn`, `.bubble`, `.card`, `.cat`, `.danger`, `.hero`, `.hl`, `.info`, `.kicker`, `.lab`, `.langsel`, `.lede`, `.legend`, `.mono`, `.ok`, `.pill`, `.prose`, `.release`, `.relnotes`, `.rule`, `.secondary`, `.small`, `.stamp`, `.tile`, `.tiles`, `.toggle`, `.top`, `.toplinks`, `.val`, `.warn`, `.when`, `.wins`, `.wrap`.
+`.cat`, the section title, and grew its 40px margin): `.accent`, `.brand`, `.btn`, `.bubble`, `.card`, `.cat`, `.danger`, `.hero`, `.hl`, `.info`, `.kicker`, `.lab`, `.langsel`, `.lede`, `.legend`, `.mono`, `.ok`, `.pill`, `.prose`, `.release`, `.relnotes`, `.rule`, `.secondary`, `.small`, `.stamp`, `.tile`, `.tiles`, `.toggle`, `.top`, `.toplinks`, `.val`, `.warn`, `.when`, `.wins`, `.wrap`, and `.apipage` with everything under it (the API page, goweb `apidocs`).
 Overriding one of them on purpose (numeros's own sizes) is fine; reusing the name for another
 thing is not.
 

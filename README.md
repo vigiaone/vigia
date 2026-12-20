@@ -82,6 +82,7 @@ only the organizations it names:
 
 ```sh
 vigia-one token add claude --scope read --scope org:gcn   # prints vigia-one_<id>_<secret> once
+# or, signed in: the menu's API page makes your own (decision 0005)
 vigia-one token list
 vigia-one token revoke <id>
 curl -H "Authorization: Bearer $VIGIA_API_TOKEN" https://vigia.example/api/v1/orgs/gcn/monitora
@@ -97,7 +98,7 @@ curl -H "Authorization: Bearer $VIGIA_API_TOKEN" https://vigia.example/api/v1/or
 | `GET /api/v1/orgs/{org}/registra` | published rounds (`filter=bolha\|gcn\|sec`, `limit`, `offset`) |
 | `GET /api/v1/health` | the database |
 
-The menu's **API** link opens `/api-docs`, the same in a page (built from `openapi.yaml`).
+The menu's **API** link opens `/api-docs`: the documentation (built from `openapi.yaml`) and, signed in, your own tokens (decision 0005).
 The data is what the pages show. An organization the token may not read answers like one that
 doesn't exist (404). The token file is `<VIGIA_ONE_DATA_DIR>/tokens.json`; behind a proxy set
 `VIGIA_ONE_TRUSTED_PROXIES` so bad tokens are counted per real address.

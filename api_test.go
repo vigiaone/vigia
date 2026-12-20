@@ -2,8 +2,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/apidocs"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -193,15 +198,16 @@ func TestTokenCommand(t *testing.T) {
 func TestAPIDocsPage(t *testing.T) {
 	w := newWorld(t, "gcn")
 	res, body := get(t, w.ts.URL+"/api-docs")
-	if res.StatusCode != 200 || !strings.Contains(body, `href="/api-docs" aria-current="page"`) || !strings.Contains(body, `href="/api/v1/openapi.json"`) {
-		t.Fatalf("/api-docs: %d\n%s", res.StatusCode, body)
+	if res.StatusCode != 200 || !strings.Contains(body, `href="/api-docs" aria-current="page"`) || !strings.Contains(body, `href="/api/v1/openapi.json"`) ||
+		!strings.Contains(body, `href="/login?next=/api-docs"`) || strings.Contains(body, "<form method") {
+		t.Fatalf("/api-docs signed out: %d\n%s", res.StatusCode, body)
 	}
 	d, err := api.ReadDocs(openapiDoc)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, o := range d.Operations {
-		if !strings.Contains(body, `id="`+o.ID+`"`) || !strings.Contains(body, "<code>"+o.Path+"</code>") {
+		if !strings.Contains(body, string(apidocs.Path(o.Path))) || !strings.Contains(body, string(apidocs.Ticks(o.Summary))) {
 			t.Errorf("/api-docs misses %s %s", o.Method, o.Path)
 		}
 	}
@@ -211,17 +217,74 @@ func TestAPIDocsPage(t *testing.T) {
 	if err := w.st.orgs.CheckSlug("api-docs"); err == nil {
 		t.Error("api-docs can name an organization")
 	}
+	if res, _ := get(t, w.ts.URL+"/api-docs.js"); res.StatusCode != 200 {
+		t.Error("the page's script")
+	}
 }
 
-func TestTicks(t *testing.T) {
-	for in, want := range map[string]string{
-		"`status` is null":   "<code>status</code> is null",
-		"<b>`x<y>`</b>":      "&lt;b&gt;<code>x&lt;y&gt;</code>&lt;/b&gt;",
-		"one ` unpaired":     "one ` unpaired",
-		"`a` and `b` and `c": "<code>a</code> and <code>b</code> and `c",
-	} {
-		if got := string(ticks(in)); got != want {
-			t.Errorf("ticks(%q) = %q, want %q", in, got, want)
+// TestAPIWebTokens: a person makes a token on the page for an organization where they hold a
+// role, it reads only that one, and removal from the organization revokes it (decision 0005).
+func TestAPIWebTokens(t *testing.T) {
+	w := newWorld(t, "gcn")
+	ctx := context.Background()
+	for _, o := range []auth.Org{{Slug: "gcn", Name: "GCN"}, {Slug: "rabi", Name: "Rabi"}} {
+		if err := w.st.orgs.Ensure(ctx, o, time.Now()); err != nil {
+			t.Fatal(err)
 		}
+	}
+	tokenRE := regexp.MustCompile(`vigia-one_[0-9a-f]{16}_[A-Za-z0-9_-]+`)
+	post := func(c *http.Client, form url.Values) (int, string) {
+		req, _ := http.NewRequest("POST", w.ts.URL+"/api-docs", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		res, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if form.Get("action") == "create" && res.StatusCode == 200 && res.Header.Get("Cache-Control") != "no-store" && strings.Contains(form.Get("name"), "ok") {
+			t.Error("a new token's page must be no-store")
+		}
+		return res.StatusCode, readAll(res)
+	}
+	// someone with no role anywhere sees the docs, no form
+	out := w.signIn(t, "bia", "editor")
+	if _, body := post(out, url.Values{"action": {"create"}, "name": {"x"}, "days": {"1"}, "scope": {"org:gcn"}}); tokenRE.MatchString(body) {
+		t.Fatal("no role, no token")
+	}
+	admin := w.signIn(t, "ana", "admin") // a global administrator sees every organization
+	res, _ := admin.Get(w.ts.URL + "/api-docs")
+	if body := readAll(res); !strings.Contains(body, `name="scope" value="org:gcn"`) || !strings.Contains(body, `name="scope" value="org:rabi"`) {
+		t.Fatalf("the organizations to pick:\n%s", body)
+	}
+	if _, body := post(admin, url.Values{"action": {"create"}, "name": {"x"}, "days": {"1"}, "scope": {"org:outra"}}); tokenRE.MatchString(body) {
+		t.Fatal("an organization not offered")
+	}
+	_, body := post(admin, url.Values{"action": {"create"}, "name": {"ok script"}, "days": {"7"}, "scope": {"org:gcn"}})
+	m := tokenRE.FindString(body)
+	if m == "" {
+		t.Fatalf("no token on the page:\n%s", body)
+	}
+	if res, _ := get(t, w.ts.URL+"/api/v1/orgs/gcn", "Authorization", "Bearer "+m); res.StatusCode != 200 {
+		t.Fatalf("the token reads gcn: %d", res.StatusCode)
+	}
+	if res, _ := get(t, w.ts.URL+"/api/v1/orgs/rabi", "Authorization", "Bearer "+m); res.StatusCode != 404 {
+		t.Fatalf("the token reads rabi: %d", res.StatusCode)
+	}
+	res, _ = admin.Get(w.ts.URL + "/api-docs")
+	if body := readAll(res); strings.Contains(body, m) || !strings.Contains(body, "ok script") {
+		t.Fatal("the value shows once; the list keeps the name")
+	}
+	toks, _ := w.s.tokens.List()
+	if len(toks) != 1 || !strings.HasPrefix(toks[0].Owner, "local:") {
+		t.Fatalf("owner: %+v", toks)
+	}
+	// removal from the organization (the people page) drops it; another person's stays
+	w.s.revokeTokens("bia", "gcn")
+	if toks, _ := w.s.tokens.List(); len(toks) != 1 {
+		t.Fatal("someone else's removal revoked it")
+	}
+	w.s.revokeTokens(strings.TrimPrefix(toks[0].Owner, "local:"), "gcn")
+	if res, _ := get(t, w.ts.URL+"/api/v1/orgs/gcn", "Authorization", "Bearer "+m); res.StatusCode != 401 {
+		t.Fatalf("revoked with the removal: %d", res.StatusCode)
 	}
 }

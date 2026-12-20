@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"html/template"
 	"log"
 	"net/http"
 	"strconv"
@@ -84,9 +83,7 @@ var funcs = map[string]any{
 		}
 		return ""
 	},
-	"longDate": longDate,
-	// ticks: text from openapi.yaml with its `code` spans as <code> (everything else escaped)
-	"ticks":      ticks,
+	"longDate":   longDate,
 	"weekday":    weekday,
 	"clock":      func(t time.Time) string { return t.In(saoPaulo).Format("15:04") },
 	"pick":       pick,
@@ -321,23 +318,6 @@ func (s *server) handleRastreia(w http.ResponseWriter, r *http.Request) {
 	v := buildRastreia(fs, parseRastreiaQuery(r.URL.Query()), r.URL.Query().Get("page"), time.Now())
 	p.Rastreia = &v
 	s.render(w, http.StatusOK, "rastreia.html", p)
-}
-
-// ticks escapes s and turns `spans` into <code>: the API page shows openapi.yaml's texts.
-func ticks(s string) template.HTML {
-	parts := strings.Split(s, "`")
-	var b strings.Builder
-	for i, p := range parts {
-		if i%2 == 1 && i < len(parts)-1 {
-			b.WriteString("<code>" + template.HTMLEscapeString(p) + "</code>")
-			continue
-		}
-		if i%2 == 1 { // an unpaired tick stays as it was
-			b.WriteString("`")
-		}
-		b.WriteString(template.HTMLEscapeString(p))
-	}
-	return template.HTML(b.String()) // #nosec G203 -- every part above is escaped
 }
 
 func shortName(name string) string {
