@@ -3,6 +3,17 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.7.0 — 2026-12-20
+
+### Added
+- **A read API** (decision 0004), in the family's standard: `/api/v1/orgs`,
+  `/api/v1/orgs/{org}` (installations and their state) and one route per app (monitora,
+  atualiza, rastreia, registra), plus `/api/v1/health` and the contract at
+  `/api/v1/openapi.json`. It returns what the pages show, for scripts, automation and an MCP
+  server, without anyone's password. Tokens are made on the server with
+  `vigia-one token add <name> --scope read --scope org:<slug>` and read only the organizations
+  they name; any other answers like one that doesn't exist.
+
 ## 0.6.0 — 2026-12-19
 
 ### Added

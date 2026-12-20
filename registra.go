@@ -64,9 +64,13 @@ func keep(it report.RegistraItem, filter string) bool {
 	return true
 }
 
-// buildRegistra turns the published rounds (any order) into the page for filter and page.
-func buildRegistra(rounds []roundView, filter, pageArg string, now time.Time) registraView {
-	v := registraView{}
+// filterRegistra orders the published rounds newest first, cleans their items, counts them and
+// keeps what filter ("bolha", "gcn", "sec" or "" for all) asks for: what the page and the API show.
+func filterRegistra(rounds []roundView, filter string, now time.Time) (shown []roundView, stats registraStats, f string) {
+	v := struct {
+		Filter string
+		Stats  registraStats
+	}{}
 	switch filter {
 	case "bolha", "gcn", "sec":
 		v.Filter = filter
@@ -77,7 +81,6 @@ func buildRegistra(rounds []roundView, filter, pageArg string, now time.Time) re
 		}
 		return rounds[i].ID > rounds[j].ID
 	})
-	var shown []roundView
 	for _, rd := range rounds {
 		v.Stats.Rounds++
 		var items []report.RegistraItem
@@ -99,6 +102,14 @@ func buildRegistra(rounds []roundView, filter, pageArg string, now time.Time) re
 		rd.Items = items
 		shown = append(shown, rd)
 	}
+	return shown, v.Stats, v.Filter
+}
+
+// buildRegistra turns the published rounds (any order) into the page for filter and page.
+func buildRegistra(rounds []roundView, filter, pageArg string, now time.Time) registraView {
+	v := registraView{}
+	var shown []roundView
+	shown, v.Stats, v.Filter = filterRegistra(rounds, filter, now)
 	pg, _ := strconv.Atoi(pageArg)
 	pages := (len(shown) + roundsPerPage - 1) / roundsPerPage
 	if pg < 1 || pg > pages {

@@ -15,6 +15,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -45,6 +46,16 @@ type config struct {
 	// the invitations service (decision 0003); both empty = no people page
 	invitesURL, invitesToken string
 	central                  string // the central sign-in's name on the pages (the issuer's host)
+	// whose X-Forwarded-For to believe (VIGIA_ONE_TRUSTED_PROXIES): the API's failure limit
+	// counts per real address, not per proxy
+	proxies []netip.Prefix
+}
+
+// apiTokens is the read API's token file (decision 0004), next to the app's data: tokens are
+// "vigia-one_<id>_<secret>" (monitora's are "vigia_...": its old name), made with
+// "vigia-one token add".
+func (c config) apiTokens() *auth.Tokens {
+	return &auth.Tokens{Path: filepath.Join(c.dataDir, "tokens.json"), Prefix: "vigia-one", TrustedProxies: c.proxies}
 }
 
 func env(key, fallback string) string {
@@ -73,6 +84,11 @@ func loadConfig(withAuth bool) (config, error) {
 	if _, ok := translations[c.lang]; !ok {
 		return c, fmt.Errorf("VIGIA_ONE_LANG must be pt or en, got %q", c.lang)
 	}
+	p, err := auth.ParseProxies(os.Getenv("VIGIA_ONE_TRUSTED_PROXIES"))
+	if err != nil {
+		return c, fmt.Errorf("VIGIA_ONE_TRUSTED_PROXIES: %w", err)
+	}
+	c.proxies = p
 	c.invitesURL, c.invitesToken = os.Getenv("VIGIA_ONE_INVITES_URL"), os.Getenv("VIGIA_ONE_INVITES_TOKEN")
 	if c.invitesURL != "" && (!strings.HasPrefix(c.invitesURL, "http://") && !strings.HasPrefix(c.invitesURL, "https://") || len(c.invitesToken) < 32) {
 		return c, fmt.Errorf("VIGIA_ONE_INVITES_URL must be the invitations service's http(s) URL, with VIGIA_ONE_INVITES_TOKEN (32+ characters)")
@@ -135,6 +151,10 @@ const usage = `vigia-one: the central platform the family's apps report to.
   vigia-one install list [org]
   vigia-one install revoke <id>
   vigia-one user ...                local accounts (VIGIA_ONE_AUTH=local), as the family's apps
+  vigia-one token add <name> --scope read --scope org:<slug> [--scope org:<slug>]... [--days N]
+                                    a read API token (decision 0004) for the organizations named;
+                                    prints it once
+  vigia-one token list | token revoke <id>
 `
 
 func main() {
@@ -205,6 +225,31 @@ func main() {
 	}
 }
 
+// checkTokenOrgs refuses a new token that could read nothing (no org: scope) or names an
+// organization that doesn't exist: a typo would otherwise wait silently for that slug.
+func checkTokenOrgs(ctx context.Context, st *store, args []string) error {
+	if len(args) == 0 || args[0] != "add" {
+		return nil
+	}
+	n := 0
+	for i := 1; i+1 < len(args); i++ {
+		if args[i] != "--scope" {
+			continue
+		}
+		if slug, ok := strings.CutPrefix(args[i+1], "org:"); ok {
+			if _, err := st.orgs.Get(ctx, slug); err != nil {
+				return fmt.Errorf("--scope %s: organization %q: %w", args[i+1], slug, err)
+			}
+			n++
+		}
+		i++
+	}
+	if n == 0 {
+		return errors.New("a token reads only the organizations it names: add --scope read --scope org:<slug>")
+	}
+	return nil
+}
+
 func parseTemplates() (*template.Template, error) {
 	return template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html")
 }
@@ -230,6 +275,12 @@ func runCommand(args []string, stdin io.Reader, out io.Writer) error {
 	}
 	defer st.Close()
 	ctx, now := context.Background(), time.Now()
+	if args[0] == "token" {
+		if err := checkTokenOrgs(ctx, st, args[1:]); err != nil {
+			return err
+		}
+		return auth.RunTokenCLI(cfg.apiTokens(), args[1:], out)
+	}
 	sub := ""
 	if len(args) > 1 {
 		sub = args[1]

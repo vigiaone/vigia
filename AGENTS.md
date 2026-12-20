@@ -19,11 +19,12 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are VIGIA_ONE_* vari
 
 | File | What it holds |
 |---|---|
-| `main.go` | config from env (VIGIA_ONE_*), the commands (`org`, `install`, `user`), `-healthcheck`, the HTTP server with its timeouts, graceful shutdown, pruning old batch ids |
+| `main.go` | config from env (VIGIA_ONE_*), the commands (`org`, `install`, `token`, `user`), `-healthcheck`, the HTTP server with its timeouts, graceful shutdown, pruning old batch ids |
 | `store.go` | PostgreSQL or SQLite (goweb pgkit/sqlitekit): organizations (goweb `auth.OrgStore`), installations (token hash), the latest item per key |
 | `ingest.go` | `POST /api/ingest/v1/{component}`: the receiving side of goweb `report`; `kinds` checks each kind's data strictly |
 | `limit.go` | batches per installation per minute |
-| `pages.go` | an organization's pages: `/<org>/`, `/<org>/registra`, `/<org>/rastreia`, `/<org>/atualiza` |
+| `pages.go` | an organization's pages: `/<org>/`, `/<org>/registra`, `/<org>/rastreia`, `/<org>/atualiza`, `/<org>/monitora`; the loaders the API shares |
+| `api.go`, `openapi.yaml`, `api_test.go` | the read API (decision 0004): `/api/v1`, tokens bound to organizations (`org:<slug>`), the contract (`TestAPIContract`) |
 | `registra.go`, `registra_test.go` | the registra page in the registra's own look: rounds by day, counters, filters, pages; app data passes `clean` before it reaches a class or a link |
 | `rastreia.go`, `rastreia_test.go` | the rastreia kind (`finding`, strict and bounded) and the `/<org>/rastreia` page: rastreia's panel table, counters, filters (search, KEV, no fix), pages |
 | `monitora.go`, `monitora_test.go` | the monitora kind (`status`, one key `last`, strict and bounded) and the `/<org>/monitora` page: monitora's panel (tiles, what is not OK, legend) |
@@ -77,7 +78,10 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are VIGIA_ONE_* vari
 10. **An API follows the family's standard**: open/gcn/goweb's
     [docs/api-standard.md](https://gitlab.gutocarvalho.net/open/gcn/goweb/-/blob/main/docs/api-standard.md)
     (`/api/v1`, goweb's `api` and `auth` packages, `openapi.yaml` embedded and held against the
-    routes by a test, one token per consumer). Never a JSON shape of the app's own.
+    routes by a test, one token per consumer). Never a JSON shape of the app's own. The API
+    reads through `pages.go`'s loaders, so it shows exactly what the pages show; a token reads
+    an organization only with its `org:<slug>` scope, and every refusal is the same 404
+    (`TestAPIOrgIsolation`). `openapi.yaml` and the routes change together.
 11. **An organization's data is read only by its organization.** Every store method that reads
     reported data takes the organization; an ingest takes it from the token only, never from
     the batch or the path; an unknown organization is a 404 like one the person may not see

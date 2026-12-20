@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -118,28 +119,27 @@ func (s *server) orgPage(w http.ResponseWriter, r *http.Request) (page, bool) {
 	return p, true
 }
 
-func (s *server) handleOrg(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.orgPage(w, r)
-	if !ok {
-		return
-	}
-	ins, err := s.st.installations(r.Context(), p.Org.Slug)
+// The loaders below read an organization's data the way its pages show it (retracted rounds
+// out, app data cleaned, the same filters): the pages and the API (api.go) both call them, so
+// the API never shows what a page hides.
+
+// loadInstalls is the organization's installations with their state, and the page's tiles.
+func (s *server) loadInstalls(ctx context.Context, org string, now time.Time) ([]installView, orgStats, error) {
+	ins, err := s.st.installations(ctx, org)
 	if err != nil {
-		log.Printf("org %s installations: %v", p.Org.Slug, err)
-		s.renderError(w, r, http.StatusInternalServerError)
-		return
+		return nil, orgStats{}, err
 	}
-	now := time.Now()
 	st := orgStats{}
+	var out []installView
 	for _, in := range ins {
 		v := installView{installation: in}
 		v.State, v.Cadence = installState(in, now)
 		if !in.LastSeenAt.IsZero() {
 			v.Ago = ago(now.Sub(in.LastSeenAt))
 		}
-		d, err := s.st.droppedCount(r.Context(), p.Org.Slug, in.ID)
+		d, err := s.st.droppedCount(ctx, org, in.ID)
 		if err != nil {
-			log.Printf("org %s dropped: %v", p.Org.Slug, err)
+			log.Printf("org %s dropped: %v", org, err)
 		}
 		for _, n := range d {
 			v.Dropped += n
@@ -154,9 +154,107 @@ func (s *server) handleOrg(w http.ResponseWriter, r *http.Request) {
 			}
 			st.Dropped += v.Dropped
 		}
-		p.Installs = append(p.Installs, v)
+		out = append(out, v)
 	}
-	p.OrgStats = st
+	return out, st, nil
+}
+
+// loadRegistra is the organization's published rounds (a retracted round leaves the page, as on
+// the registra itself), newest first.
+func (s *server) loadRegistra(ctx context.Context, org string) ([]roundView, error) {
+	items, err := s.st.latest(ctx, org, "registra", report.KindRegistraRound, maxKeys)
+	if err != nil {
+		return nil, err
+	}
+	var rounds []roundView
+	for _, it := range items {
+		var rd report.RegistraRound
+		if err := json.Unmarshal([]byte(it.Data), &rd); err != nil {
+			log.Printf("org %s round %s: %v", org, it.Key, err)
+			continue
+		}
+		if rd.Status != "published" {
+			continue
+		}
+		rounds = append(rounds, roundView{ID: it.Key, RegistraRound: rd})
+	}
+	return rounds, nil
+}
+
+// loadAtualiza is the last atualiza round, if any.
+func (s *server) loadAtualiza(ctx context.Context, org string) (atualizaView, error) {
+	items, err := s.st.latest(ctx, org, "atualiza", report.KindAtualizaRound, 10)
+	if err != nil {
+		return atualizaView{}, err
+	}
+	v := atualizaView{}
+	for _, it := range items {
+		if it.Key != report.AtualizaRoundKey {
+			continue
+		}
+		var rd report.AtualizaRound
+		if err := json.Unmarshal([]byte(it.Data), &rd); err != nil {
+			log.Printf("org %s atualiza round: %v", org, err)
+			continue
+		}
+		v.Round, v.Received = &rd, it.ReceivedAt
+		break
+	}
+	return v, nil
+}
+
+// loadMonitora is the last monitora status, if any.
+func (s *server) loadMonitora(ctx context.Context, org string, now time.Time) (monitoraView, error) {
+	items, err := s.st.latest(ctx, org, "monitora", report.KindMonitoraStatus, 10)
+	if err != nil {
+		return monitoraView{}, err
+	}
+	v := monitoraView{Now: now}
+	for _, it := range items {
+		if it.Key != report.MonitoraStatusKey {
+			continue
+		}
+		var st report.MonitoraStatus
+		if err := json.Unmarshal([]byte(it.Data), &st); err != nil {
+			log.Printf("org %s monitora status: %v", org, err)
+			continue
+		}
+		v.Status, v.Received = &st, it.ReceivedAt
+		break
+	}
+	return v, nil
+}
+
+// loadRastreia is the organization's findings, newest first.
+func (s *server) loadRastreia(ctx context.Context, org string) ([]findingView, error) {
+	items, err := s.st.latest(ctx, org, "rastreia", report.KindRastreiaFinding, maxKeys)
+	if err != nil {
+		return nil, err
+	}
+	var fs []findingView
+	for _, it := range items {
+		var f report.RastreiaFinding
+		if err := json.Unmarshal([]byte(it.Data), &f); err != nil {
+			log.Printf("org %s finding %s: %v", org, it.Key, err)
+			continue
+		}
+		fs = append(fs, findingView{ID: it.Key, RastreiaFinding: f})
+	}
+	return fs, nil
+}
+
+func (s *server) handleOrg(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.orgPage(w, r)
+	if !ok {
+		return
+	}
+	ins, st, err := s.loadInstalls(r.Context(), p.Org.Slug, time.Now())
+	if err != nil {
+		log.Printf("org %s installations: %v", p.Org.Slug, err)
+		s.renderError(w, r, http.StatusInternalServerError)
+		return
+	}
+	p.Installs, p.OrgStats = ins, st
 	s.render(w, http.StatusOK, "org.html", p)
 }
 
@@ -165,23 +263,11 @@ func (s *server) handleRegistra(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, err := s.st.latest(r.Context(), p.Org.Slug, "registra", report.KindRegistraRound, maxKeys)
+	rounds, err := s.loadRegistra(r.Context(), p.Org.Slug)
 	if err != nil {
 		log.Printf("org %s registra: %v", p.Org.Slug, err)
 		s.renderError(w, r, http.StatusInternalServerError)
 		return
-	}
-	var rounds []roundView
-	for _, it := range items {
-		var rd report.RegistraRound
-		if err := json.Unmarshal([]byte(it.Data), &rd); err != nil {
-			log.Printf("org %s round %s: %v", p.Org.Slug, it.Key, err)
-			continue
-		}
-		if rd.Status != "published" { // a retracted round leaves the page, as on the registra itself
-			continue
-		}
-		rounds = append(rounds, roundView{ID: it.Key, RegistraRound: rd})
 	}
 	v := buildRegistra(rounds, r.URL.Query().Get("f"), r.URL.Query().Get("page"), time.Now())
 	p.Registra = &v
@@ -193,24 +279,11 @@ func (s *server) handleAtualiza(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, err := s.st.latest(r.Context(), p.Org.Slug, "atualiza", report.KindAtualizaRound, 10)
+	v, err := s.loadAtualiza(r.Context(), p.Org.Slug)
 	if err != nil {
 		log.Printf("org %s atualiza: %v", p.Org.Slug, err)
 		s.renderError(w, r, http.StatusInternalServerError)
 		return
-	}
-	v := atualizaView{}
-	for _, it := range items {
-		if it.Key != report.AtualizaRoundKey {
-			continue
-		}
-		var rd report.AtualizaRound
-		if err := json.Unmarshal([]byte(it.Data), &rd); err != nil {
-			log.Printf("org %s atualiza round: %v", p.Org.Slug, err)
-			continue
-		}
-		v.Round, v.Received = &rd, it.ReceivedAt
-		break
 	}
 	p.Atualiza = &v
 	s.render(w, http.StatusOK, "atualiza.html", p)
@@ -221,24 +294,11 @@ func (s *server) handleMonitora(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, err := s.st.latest(r.Context(), p.Org.Slug, "monitora", report.KindMonitoraStatus, 10)
+	v, err := s.loadMonitora(r.Context(), p.Org.Slug, time.Now())
 	if err != nil {
 		log.Printf("org %s monitora: %v", p.Org.Slug, err)
 		s.renderError(w, r, http.StatusInternalServerError)
 		return
-	}
-	v := monitoraView{Now: time.Now()}
-	for _, it := range items {
-		if it.Key != report.MonitoraStatusKey {
-			continue
-		}
-		var st report.MonitoraStatus
-		if err := json.Unmarshal([]byte(it.Data), &st); err != nil {
-			log.Printf("org %s monitora status: %v", p.Org.Slug, err)
-			continue
-		}
-		v.Status, v.Received = &st, it.ReceivedAt
-		break
 	}
 	p.Monitora = &v
 	s.render(w, http.StatusOK, "monitora.html", p)
@@ -249,20 +309,11 @@ func (s *server) handleRastreia(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, err := s.st.latest(r.Context(), p.Org.Slug, "rastreia", report.KindRastreiaFinding, maxKeys)
+	fs, err := s.loadRastreia(r.Context(), p.Org.Slug)
 	if err != nil {
 		log.Printf("org %s rastreia: %v", p.Org.Slug, err)
 		s.renderError(w, r, http.StatusInternalServerError)
 		return
-	}
-	var fs []findingView
-	for _, it := range items {
-		var f report.RastreiaFinding
-		if err := json.Unmarshal([]byte(it.Data), &f); err != nil {
-			log.Printf("org %s finding %s: %v", p.Org.Slug, it.Key, err)
-			continue
-		}
-		fs = append(fs, findingView{ID: it.Key, RastreiaFinding: f})
 	}
 	v := buildRastreia(fs, parseRastreiaQuery(r.URL.Query()), r.URL.Query().Get("page"), time.Now())
 	p.Rastreia = &v

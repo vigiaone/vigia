@@ -1,0 +1,267 @@
+package main
+
+import (
+	"context"
+	_ "embed"
+	"errors"
+	"log"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"gitlab.gutocarvalho.net/open/gcn/goweb/api"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
+)
+
+// The read API (decision 0004), goweb's standard: /api/v1, a token per consumer, JSON objects
+// carrying version. A token reads only the organizations it names in its scopes ("org:gcn");
+// any other organization, and one that doesn't exist, get the same 404. There is no session
+// path: a browser reads the pages. The data is the pages' own (pages.go's loaders), so the API
+// never shows what a page hides.
+
+//go:embed openapi.yaml
+var openapiDoc []byte
+
+// orgScope is the scope that lets a token read one organization.
+func orgScope(slug string) string { return "org:" + slug }
+
+func (s *server) apiRoutes(mux *http.ServeMux) *api.Router {
+	guard := func(h http.Handler) http.Handler {
+		return auth.RequireBearer(s.tokens, func(_ *http.Request, e auth.Event) {
+			log.Printf("auth %s %s level=%v %s", e.Kind, e.Account, e.Level, e.Detail)
+		}, h)
+	}
+	r := api.NewRouter(mux, guard)
+	if err := r.ServeSpec(openapiDoc); err != nil {
+		panic(err) // the embedded document is checked by TestAPIContract
+	}
+	r.Handle("GET /health", guard(http.HandlerFunc(s.apiHealth)))
+	r.Handle("GET /orgs", guard(http.HandlerFunc(s.apiOrgs)))
+	r.Handle("GET /orgs/{org}", guard(s.apiOrg(s.apiOrgSummary)))
+	r.Handle("GET /orgs/{org}/monitora", guard(s.apiOrg(s.apiMonitora)))
+	r.Handle("GET /orgs/{org}/atualiza", guard(s.apiOrg(s.apiAtualiza)))
+	r.Handle("GET /orgs/{org}/rastreia", guard(s.apiOrg(s.apiRastreia)))
+	r.Handle("GET /orgs/{org}/registra", guard(s.apiOrg(s.apiRegistra)))
+	return r
+}
+
+func apiNoOrg(w http.ResponseWriter) {
+	api.Error(w, http.StatusNotFound, api.CodeNotFound, "no such organization")
+}
+
+func apiInternal(w http.ResponseWriter, what string, err error) {
+	log.Printf("api %s: %v", what, err)
+	api.Error(w, http.StatusInternalServerError, api.CodeInternal, "internal error")
+}
+
+// apiOrg lets the request in only for an organization the token names and that exists. Every
+// refusal is the same 404, so a token learns nothing about organizations it may not read.
+func (s *server) apiOrg(h func(http.ResponseWriter, *http.Request, auth.Org)) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tok, ok := auth.TokenFrom(r)
+		slug := r.PathValue("org")
+		if !ok || s.st.orgs.CheckSlug(slug) != nil || !s.tokens.Has(tok, orgScope(slug)) {
+			apiNoOrg(w)
+			return
+		}
+		o, err := s.st.orgs.Get(r.Context(), slug)
+		switch {
+		case errors.Is(err, auth.ErrOrgNotFound):
+			apiNoOrg(w)
+			return
+		case err != nil:
+			apiInternal(w, "org", err)
+			return
+		}
+		h(w, r, o)
+	})
+}
+
+type apiOrgRef struct {
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+}
+
+func orgRef(o auth.Org) apiOrgRef { return apiOrgRef{Slug: o.Slug, Name: o.Name} }
+
+func (s *server) apiHealth(w http.ResponseWriter, r *http.Request) {
+	h := api.Health{App: "vigia", Version: version, Checks: map[string]api.Check{}}
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	if err := s.st.db.PingContext(ctx); err != nil {
+		log.Printf("api health: database: %v", err)
+		h.Checks["database"] = api.Check{Status: api.StatusDown, Detail: "unreachable"}
+	} else {
+		h.Checks["database"] = api.Check{Status: api.StatusOK, At: api.Time(time.Now())}
+	}
+	api.WriteHealth(w, h)
+}
+
+// apiOrgs lists the organizations this token may read (only those that exist).
+func (s *server) apiOrgs(w http.ResponseWriter, r *http.Request) {
+	tok, _ := auth.TokenFrom(r)
+	all, err := s.st.orgs.List(r.Context())
+	if err != nil {
+		apiInternal(w, "orgs", err)
+		return
+	}
+	items := []apiOrgRef{}
+	for _, o := range all {
+		if s.tokens.Has(tok, orgScope(o.Slug)) {
+			items = append(items, orgRef(o))
+		}
+	}
+	slices.SortFunc(items, func(a, b apiOrgRef) int { return strings.Compare(a.Slug, b.Slug) })
+	api.JSON(w, http.StatusOK, map[string]any{"version": version, "items": items, "total": len(items)})
+}
+
+type apiInstall struct {
+	ID         int64   `json:"id"`
+	Component  string  `json:"component"`
+	Name       string  `json:"name"`
+	Instance   string  `json:"instance"`
+	AppVersion string  `json:"app_version"`
+	State      string  `json:"state"`
+	Cadence    string  `json:"cadence"`
+	Dropped    int     `json:"dropped"`
+	CreatedAt  *string `json:"created_at"`
+	LastSeenAt *string `json:"last_seen_at"`
+	RevokedAt  *string `json:"revoked_at"`
+}
+
+func (s *server) apiOrgSummary(w http.ResponseWriter, r *http.Request, o auth.Org) {
+	ins, st, err := s.loadInstalls(r.Context(), o.Slug, time.Now())
+	if err != nil {
+		apiInternal(w, "installations", err)
+		return
+	}
+	items := []apiInstall{}
+	for _, in := range ins {
+		items = append(items, apiInstall{ID: in.ID, Component: in.Component, Name: in.Name, Instance: in.Instance,
+			AppVersion: in.AppVersion, State: in.State, Cadence: in.Cadence, Dropped: in.Dropped,
+			CreatedAt: api.Time(in.CreatedAt), LastSeenAt: api.Time(in.LastSeenAt), RevokedAt: api.Time(in.RevokedAt)})
+	}
+	api.JSON(w, http.StatusOK, map[string]any{
+		"version": version, "org": orgRef(o),
+		"stats":         map[string]int{"total": st.Total, "active": st.Active, "quiet": st.Quiet, "dropped": st.Dropped},
+		"installations": items,
+	})
+}
+
+func (s *server) apiMonitora(w http.ResponseWriter, r *http.Request, o auth.Org) {
+	v, err := s.loadMonitora(r.Context(), o.Slug, time.Now())
+	if err != nil {
+		apiInternal(w, "monitora", err)
+		return
+	}
+	api.JSON(w, http.StatusOK, map[string]any{
+		"version": version, "org": orgRef(o), "received_at": api.Time(v.Received),
+		"status": v.Status, "ok": v.OK(), "cut": v.Cut(),
+	})
+}
+
+func (s *server) apiAtualiza(w http.ResponseWriter, r *http.Request, o auth.Org) {
+	v, err := s.loadAtualiza(r.Context(), o.Slug)
+	if err != nil {
+		apiInternal(w, "atualiza", err)
+		return
+	}
+	api.JSON(w, http.StatusOK, map[string]any{
+		"version": version, "org": orgRef(o), "received_at": api.Time(v.Received), "round": v.Round,
+	})
+}
+
+type apiFinding struct {
+	ID  string `json:"id"`
+	New bool   `json:"new"`
+	report.RastreiaFinding
+}
+
+func (s *server) apiRastreia(w http.ResponseWriter, r *http.Request, o auth.Org) {
+	p, err := api.ParsePage(r)
+	if err != nil {
+		api.Error(w, http.StatusBadRequest, api.CodeBadParameter, err.Error())
+		return
+	}
+	q := r.URL.Query()
+	for _, k := range []string{"kev", "open"} {
+		if v := q.Get(k); v != "" && v != "0" && v != "1" {
+			api.Error(w, http.StatusBadRequest, api.CodeBadParameter, k+" is 0 or 1")
+			return
+		}
+	}
+	if len([]rune(q.Get("q"))) > 100 {
+		api.Error(w, http.StatusBadRequest, api.CodeBadParameter, "q is at most 100 characters")
+		return
+	}
+	fs, err := s.loadRastreia(r.Context(), o.Slug)
+	if err != nil {
+		apiInternal(w, "rastreia", err)
+		return
+	}
+	query := rastreiaQuery{Q: strings.TrimSpace(q.Get("q")), KEV: q.Get("kev") == "1", Open: q.Get("open") == "1"}
+	shown, st := filterRastreia(fs, query, time.Now())
+	all := make([]apiFinding, 0, len(shown))
+	for _, f := range shown {
+		f.URLs = webLinks(f.URLs) // the page links only web links; the API returns no other
+		all = append(all, apiFinding{ID: f.ID, New: f.New, RastreiaFinding: f.RastreiaFinding})
+	}
+	page, l := api.Window(all, p)
+	api.JSON(w, http.StatusOK, map[string]any{
+		"version": version, "org": orgRef(o),
+		"stats":    map[string]int{"total": st.Total, "kev": st.KEV, "week": st.Week},
+		"findings": page, "total": l.Total, "limit": l.Limit, "offset": l.Offset,
+	})
+}
+
+// webLinks keeps the http(s) links, as the pages' link function does.
+func webLinks(us []string) []string {
+	var out []string
+	for _, u := range us {
+		if strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://") {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+type apiRound struct {
+	ID string `json:"id"`
+	report.RegistraRound
+}
+
+func (s *server) apiRegistra(w http.ResponseWriter, r *http.Request, o auth.Org) {
+	p, err := api.ParsePage(r)
+	if err != nil {
+		api.Error(w, http.StatusBadRequest, api.CodeBadParameter, err.Error())
+		return
+	}
+	f := r.URL.Query().Get("filter")
+	switch f {
+	case "", "bolha", "gcn", "sec":
+	default:
+		api.Error(w, http.StatusBadRequest, api.CodeBadParameter, "filter is bolha, gcn or sec")
+		return
+	}
+	rounds, err := s.loadRegistra(r.Context(), o.Slug)
+	if err != nil {
+		apiInternal(w, "registra", err)
+		return
+	}
+	shown, st, _ := filterRegistra(rounds, f, time.Now())
+	all := make([]apiRound, 0, len(shown))
+	for _, rd := range shown {
+		if len(webLinks([]string{rd.PostURL})) == 0 {
+			rd.PostURL = ""
+		}
+		all = append(all, apiRound{ID: rd.ID, RegistraRound: rd.RegistraRound})
+	}
+	page, l := api.Window(all, p)
+	api.JSON(w, http.StatusOK, map[string]any{
+		"version": version, "org": orgRef(o),
+		"stats":  map[string]int{"week": st.Week, "security": st.Security, "rounds": st.Rounds},
+		"rounds": page, "total": l.Total, "limit": l.Limit, "offset": l.Offset,
+	})
+}

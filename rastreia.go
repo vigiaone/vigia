@@ -135,24 +135,25 @@ func (q rastreiaQuery) match(f findingView) bool {
 
 type rastreiaView struct {
 	Findings []findingView
-	Stats    struct{ Total, KEV, Week int }
+	Stats    rastreiaStats
 	Query    rastreiaQuery
 	QS       string // Query.values(), for the pager
 	Prev     int
 	Next     int
 }
 
-// buildRastreia orders the findings by when they were last seen, counts them, filters and
-// keeps one page. Data from the app is shown as text; links only when they are web links (`link`).
-func buildRastreia(fs []findingView, q rastreiaQuery, pageArg string, now time.Time) rastreiaView {
-	v := rastreiaView{Query: q, QS: q.values()}
+type rastreiaStats struct{ Total, KEV, Week int }
+
+// filterRastreia orders the findings by when they were last seen, drops malformed ids, counts
+// them, marks the new ones and keeps what q matches: what the page and the API show.
+func filterRastreia(fs []findingView, q rastreiaQuery, now time.Time) (shown []findingView, stats rastreiaStats) {
+	v := struct{ Stats rastreiaStats }{}
 	sort.SliceStable(fs, func(i, j int) bool {
 		if !fs[i].LastSeen.Equal(fs[j].LastSeen) {
 			return fs[i].LastSeen.After(fs[j].LastSeen)
 		}
 		return fs[i].ID > fs[j].ID
 	})
-	var shown []findingView
 	for _, f := range fs {
 		if !findingIDRe.MatchString(f.ID) {
 			continue
@@ -170,6 +171,15 @@ func buildRastreia(fs []findingView, q rastreiaQuery, pageArg string, now time.T
 		}
 		shown = append(shown, f)
 	}
+	return shown, v.Stats
+}
+
+// buildRastreia orders the findings by when they were last seen, counts them, filters and
+// keeps one page. Data from the app is shown as text; links only when they are web links (`link`).
+func buildRastreia(fs []findingView, q rastreiaQuery, pageArg string, now time.Time) rastreiaView {
+	v := rastreiaView{Query: q, QS: q.values()}
+	var shown []findingView
+	shown, v.Stats = filterRastreia(fs, q, now)
 	pg, _ := strconv.Atoi(pageArg)
 	pages := (len(shown) + findingsPerPage - 1) / findingsPerPage
 	if pg < 1 || pg > pages {

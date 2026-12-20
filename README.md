@@ -18,6 +18,7 @@ holds no credential of the monitored systems: those stay in the client's network
 ## Contents
 
 - [Using it](#using-it)
+- [API](#api)
 - [Testing and security](#testing-and-security)
 - [Architecture](#architecture)
 - [Install](#install)
@@ -71,6 +72,34 @@ a revoked token is refused at once.
 Pages are in Portuguese and English: the browser's language is used, and the
 PT/EN links switch it (remembered in a cookie). Release notes are at `/release-notes`, and
 the same data as JSON at `/release-notes.json`.
+
+## API
+
+A read API in the family's standard (open/gcn/goweb `docs/api-standard.md`, decision
+[0004](docs/decisions/0004-read-api.md)): `/api/v1`, JSON objects that carry `version`, the
+contract at `GET /api/v1/openapi.json` (public). Tokens only, one per consumer, and a token reads
+only the organizations it names:
+
+```sh
+vigia-one token add claude --scope read --scope org:gcn   # prints vigia-one_<id>_<secret> once
+vigia-one token list
+vigia-one token revoke <id>
+curl -H "Authorization: Bearer $VIGIA_API_TOKEN" https://vigia.example/api/v1/orgs/gcn/monitora
+```
+
+| Route | What |
+|---|---|
+| `GET /api/v1/orgs` | the organizations this token may read |
+| `GET /api/v1/orgs/{org}` | installations, their state (active, quiet, never, revoked) and the tiles |
+| `GET /api/v1/orgs/{org}/monitora` | monitora's last status |
+| `GET /api/v1/orgs/{org}/atualiza` | atualiza's last round |
+| `GET /api/v1/orgs/{org}/rastreia` | findings (`q`, `kev=1`, `open=1`, `limit`, `offset`) |
+| `GET /api/v1/orgs/{org}/registra` | published rounds (`filter=bolha\|gcn\|sec`, `limit`, `offset`) |
+| `GET /api/v1/health` | the database |
+
+The data is what the pages show. An organization the token may not read answers like one that
+doesn't exist (404). The token file is `<VIGIA_ONE_DATA_DIR>/tokens.json`; behind a proxy set
+`VIGIA_ONE_TRUSTED_PROXIES` so bad tokens are counted per real address.
 
 ## Testing and security
 

@@ -23,12 +23,14 @@ type server struct {
 	now         func() time.Time
 	ingestLimit *rateLimit
 	invites     *invitesClient // nil: no invitations (decision 0003)
+	tokens      *auth.Tokens   // the read API's tokens (decision 0004)
 	texts       map[string]map[string]string
 }
 
 func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) {
 	s := &server{cfg: cfg, tmpl: tmpl, st: st, now: time.Now, ingestLimit: newRateLimit(120),
-		invites: newInvitesClient(cfg.invitesURL, cfg.invitesToken), texts: withCentral(cmp.Or(cfg.central, "central"))}
+		invites: newInvitesClient(cfg.invitesURL, cfg.invitesToken), texts: withCentral(cmp.Or(cfg.central, "central")),
+		tokens: cfg.apiTokens()}
 	ac := cfg.auth
 	ac.Orgs = st.orgs
 	ac.Title, ac.Family, ac.Version = "vigia", cfg.family, version
@@ -64,6 +66,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /{$}", s.handleIndex)
 	s.auth.Register(mux)
 	mux.HandleFunc("POST /api/ingest/v1/{component}", s.handleIngest)
+	s.apiRoutes(mux)
 	mux.HandleFunc("GET /release-notes", s.handleNotes)
 	mux.Handle("GET /release-notes.json", relnotes.JSONHandler("vigia-one", version, releases))
 	// An organization's pages live at /<org>/: on their own router behind the catch-all, so
