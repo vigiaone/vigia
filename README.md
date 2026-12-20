@@ -298,7 +298,8 @@ hand. Both services use the same image, so they move together. If you left the d
 | `VIGIA_ONE_LISTEN` | `:8080` | address to listen on (`host:port` or `:port`); the healthcheck follows it |
 | `VIGIA_ONE_LANG` | `en` | language when the browser asks for neither pt nor en |
 | `VIGIA_ONE_FAMILY` | `gcn` | the accent color: `gcn` (red) or `bolha` (yellow) |
-| `VIGIA_ONE_DATA_DIR` | `data` (`/data` in the image) | API tokens (`tokens.json`), local accounts, and the SQLite file when `VIGIA_ONE_DB` is not set |
+| `VIGIA_ONE_DATA_DIR` | `data` (`/data` in the image) | API tokens (`tokens.json`), ended sessions (`sessions.json`), local accounts, and the SQLite file when `VIGIA_ONE_DB` is not set; must be writable |
+| `VIGIA_ONE_SESSIONS_FILE` | `<DATA_DIR>/sessions.json` | where ended sessions (sign out, removal or role change on the people page) are kept across restarts |
 | `VIGIA_ONE_DB` | `<DATA_DIR>/vigia-one.db` | a `postgres://` DSN, or a SQLite file |
 | `VIGIA_ONE_TRUSTED_PROXIES` | | the reverse proxy whose `X-Forwarded-For` to believe (sign-in and bad-token limits per real address) |
 | `VIGIA_ONE_BASE_URL`, `VIGIA_ONE_SECRET` | | the public URL; the cookie secret (32+ characters) |
@@ -350,7 +351,8 @@ Send it as `Authorization: Bearer vigia-one_...`.
 
 There are two kinds of token:
 - **Personal**: made on `/api-docs`, owned by you, at most 10. Removing you from an organization
-  on the people page revokes your tokens for it at once.
+  on the people page revokes your tokens for it at once and signs you out everywhere; a role
+  change there signs you out too, so the next sign-in brings the new role.
 - **Service**: made on the server, one per consumer (a backup, a dashboard, an agent):
 
 ```sh

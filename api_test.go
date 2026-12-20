@@ -292,3 +292,104 @@ func TestAPIWebTokens(t *testing.T) {
 		t.Fatalf("revoked with the removal: %d", res.StatusCode)
 	}
 }
+
+// A removal on the people page ends the person's sessions (decision 0005): the session that
+// still carries the old roles can no longer make a token with org:<slug>. The people page
+// acts only for central (OIDC) accounts, which these tests can't sign in, so this drives
+// endAccess, the step the page runs after the service says 200, with a real local session
+// and key; TestMemberKey holds the page's key against goweb's User.Key().
+func TestRemovalEndsSessions(t *testing.T) {
+	w := newWorld(t, "gcn")
+	if err := w.st.orgs.Ensure(context.Background(), auth.Org{Slug: "gcn", Name: "GCN"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	tokenRE := regexp.MustCompile(`vigia-one_[0-9a-f]{16}_[A-Za-z0-9_-]+`)
+	mint := func(c *http.Client) string {
+		req, _ := http.NewRequest("POST", w.ts.URL+"/api-docs", strings.NewReader(url.Values{"action": {"create"}, "name": {"x"}, "days": {"1"}, "scope": {"org:gcn"}}.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		res, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tokenRE.FindString(readAll(res))
+	}
+	ana, eva := w.signIn(t, "ana", "admin"), w.signIn(t, "eva", "admin")
+	// a form from another site makes nothing: auth.CSRF around the POST answers 403 before
+	// the page (goweb's own token_form check is the second line behind it)
+	req, _ := http.NewRequest("POST", w.ts.URL+"/api-docs", strings.NewReader(url.Values{"action": {"create"}, "name": {"x"}, "days": {"1"}, "scope": {"org:gcn"}}.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Sec-Fetch-Site", "cross-site")
+	if res, err := ana.Do(req); err != nil {
+		t.Fatal(err)
+	} else if body := readAll(res); tokenRE.MatchString(body) || res.StatusCode != http.StatusForbidden {
+		t.Fatalf("a cross-site form: %d\n%s", res.StatusCode, body)
+	}
+	tok := mint(ana)
+	if tok == "" || mint(eva) == "" {
+		t.Fatal("both mint a token before the removal")
+	}
+	// the same id at another provider is someone else: ana's session stays
+	w.s.endAccess("oidc:ana", "gcn", true)
+	if mint(ana) == "" {
+		t.Fatal("another provider's removal ended ana's session")
+	}
+	w.s.endAccess("local:ana", "gcn", true)
+	if mint(ana) != "" {
+		t.Fatal("the removed person's old session still makes a token")
+	}
+	if res, _ := get(t, w.ts.URL+"/api/v1/orgs/gcn", "Authorization", "Bearer "+tok); res.StatusCode != 401 {
+		t.Fatalf("the removed person's token still reads: %d", res.StatusCode)
+	}
+	if mint(eva) == "" {
+		t.Fatal("someone else's session ended with the removal")
+	}
+	// a role change ends the sessions too, tokens stay (they read as a viewer at most)
+	evaTok := mint(eva)
+	w.s.endAccess("local:eva", "gcn", false)
+	if mint(eva) != "" {
+		t.Fatal("a role change left the old session")
+	}
+	if res, _ := get(t, w.ts.URL+"/api/v1/orgs/gcn", "Authorization", "Bearer "+evaTok); res.StatusCode != 200 {
+		t.Fatalf("a role change revoked the token: %d", res.StatusCode)
+	}
+	// the same person signing in again works, with what the provider says now
+	if mint(w.logIn(t, "eva")) == "" {
+		t.Fatal("eva's new sign-in after the change")
+	}
+}
+
+// "vigia-one user delete" goes through Local.CLI with the API tokens: the account's web
+// tokens go with it.
+func TestUserDeleteRevokesTokens(t *testing.T) {
+	w := newWorld(t, "gcn")
+	if err := w.st.orgs.Ensure(context.Background(), auth.Org{Slug: "gcn", Name: "GCN"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	c := w.signIn(t, "ana", "admin")
+	req, _ := http.NewRequest("POST", w.ts.URL+"/api-docs", strings.NewReader(url.Values{"action": {"create"}, "name": {"x"}, "days": {"1"}, "scope": {"org:gcn"}}.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	res, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readAll(res)
+	if toks, _ := w.s.tokens.List(); len(toks) != 1 || toks[0].Owner != "local:ana" {
+		t.Fatalf("ana's token: %+v", toks)
+	}
+	if err := runCommand([]string{"user", "delete", "ana"}, strings.NewReader(""), new(strings.Builder)); err != nil {
+		t.Fatal(err)
+	}
+	if toks, _ := w.s.tokens.List(); len(toks) != 0 {
+		t.Fatalf("the deleted account's token stayed: %+v", toks)
+	}
+}
+
+func TestMemberKey(t *testing.T) {
+	actor := auth.User{Source: "central", ID: "500000001", Provider: "oidc"}
+	member := auth.User{Source: "central", ID: "500000002", Provider: "oidc"}
+	if got := memberKey(actor, member.ID); got != member.Key() {
+		t.Fatalf("memberKey %q, the member's User.Key() %q", got, member.Key())
+	}
+}

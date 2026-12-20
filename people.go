@@ -232,10 +232,8 @@ func (s *server) change(w http.ResponseWriter, r *http.Request, action string) {
 		log.Printf("people %s %s: %v", p.Org.Slug, action, err)
 		ans = invitesAnswer{Status: http.StatusBadGateway, Code: "central"}
 	}
-	if ans.Status == 200 && action == "remove" {
-		// the removed person signs in at the same central as the actor (the service takes
-		// only its accounts), so their key is the actor's source and their central id
-		s.revokeTokens(p.User.Source+":"+user, p.Org.Slug)
+	if ans.Status == 200 && action != "invite" {
+		s.endAccess(memberKey(*p.User, user), p.Org.Slug, action == "remove")
 	}
 	if ans.Status == 200 {
 		if err := s.st.addPeopleLog(r.Context(), peopleLog{Org: p.Org.Slug, Actor: p.User.Name, Action: action,
@@ -246,6 +244,27 @@ func (s *server) change(w http.ResponseWriter, r *http.Request, action string) {
 		log.Printf("people %s %s refused: %d %s", p.Org.Slug, action, ans.Status, ans.Code)
 	}
 	http.Redirect(w, r, p.Org.URL("/people")+"?done="+noticeFor(ans, done), http.StatusSeeOther)
+}
+
+// memberKey is a member's key, goweb's User.Key() "<source>:<central id>". The member signs
+// in at the same central as the actor (the service takes only its accounts), so the source
+// is the actor's.
+func memberKey(actor auth.User, centralID string) string { return actor.Source + ":" + centralID }
+
+// endAccess follows a removal or a role change at the central (decision 0005). The person's
+// sessions end at once, on every device: a session carries the roles from sign-in, so a
+// removed or demoted person would otherwise keep them until it expires (and could make a
+// new token with them). The next sign-in brings the roles the central has now. A removal
+// also drops their tokens for the organization.
+func (s *server) endAccess(key, slug string, removed bool) {
+	// sessions first: a live session could otherwise make a token after the tokens went
+	if err := s.auth.RevokeSessions(key); err != nil {
+		// in force in this process anyway; only keeping it across a restart failed
+		log.Printf("people %s: sessions of %s: %v", slug, key, err)
+	}
+	if removed {
+		s.revokeTokens(key, slug)
+	}
 }
 
 // revokeTokens drops the tokens a removed person made on the API page for this organization

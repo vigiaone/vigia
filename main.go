@@ -272,7 +272,8 @@ func runCommand(args []string, stdin io.Reader, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		return auth.RunCLI(l.Store, args[1:], stdin, out)
+		l.Tokens = cfg.apiTokens() // deleting or disabling an account revokes its web tokens
+		return l.CLI().Run(args[1:], stdin, out)
 	}
 	st, err := openStore(cfg.db)
 	if err != nil {

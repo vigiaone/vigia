@@ -3,13 +3,23 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
-## 0.9.1 — 2026-12-20
+## 0.10.0 — 2026-12-20
 
 ### Security
+- Removing a person from an organization on the people page now also signs them out, on every
+  device. Before, their session kept the roles it had at sign-in, and they could still make a
+  new 30-day API token for the organization until the session ended. Changing someone's role
+  there signs them out too, so a demoted admin no longer keeps admin until the session ends;
+  the next sign-in brings the role the central has now.
+- Signing out ends the session on the server (goweb 0.25.0): a copied cookie stops working.
+  Ended sessions are kept in `<data dir>/sessions.json` (`VIGIA_ONE_SESSIONS_FILE`), so a
+  restart doesn't bring them back.
+- Deleting or disabling a local account (`vigia-one user ...` or the accounts page) revokes
+  the API tokens it made on the API page.
 - Nobody gives themselves a role by invitation: inviting one's own address is refused (403
-  `self`), as changing or removing one's own role already was. Before, a global administrator of the
-  invitations service with no role in an organization could invite their own address and
-  become its owner.
+  `self`), as changing or removing one's own role already was. Before, a global administrator
+  of the invitations service with no role in an organization could invite their own address
+  and become its owner.
 - Removing a person from an organization revokes only the API tokens of that exact account.
   Before, an account with the same id at another sign-in provider lost its tokens too.
 

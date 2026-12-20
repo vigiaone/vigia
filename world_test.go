@@ -91,6 +91,12 @@ func (w *world) signIn(t *testing.T, name, level string) *http.Client {
 	if err := auth.RunCLI(l.Store, []string{"add", name, level, "--password-stdin"}, strings.NewReader("a good long password\n"), io.Discard); err != nil {
 		t.Fatal(err)
 	}
+	return w.logIn(t, name)
+}
+
+// logIn signs an existing local account in on a new cookie jar.
+func (w *world) logIn(t *testing.T, name string) *http.Client {
+	t.Helper()
 	jar, _ := cookiejar.New(nil)
 	c := &http.Client{Transport: insecureClient.Transport, Jar: jar}
 	req, _ := http.NewRequest("POST", w.ts.URL+"/login", strings.NewReader(url.Values{"name": {name}, "password": {"a good long password"}, "next": {"/"}}.Encode()))

@@ -46,6 +46,10 @@ func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) 
 	if s.auth, err = auth.New(ac); err != nil {
 		return nil, err
 	}
+	if l, ok := s.auth.Local(); ok {
+		// the accounts page revokes the web tokens of an account it disables or deletes
+		l.Tokens = s.tokens
+	}
 	return s, nil
 }
 
