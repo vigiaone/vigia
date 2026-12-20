@@ -97,6 +97,7 @@ curl -H "Authorization: Bearer $VIGIA_API_TOKEN" https://vigia.example/api/v1/or
 | `GET /api/v1/orgs/{org}/registra` | published rounds (`filter=bolha\|gcn\|sec`, `limit`, `offset`) |
 | `GET /api/v1/health` | the database |
 
+The menu's **API** link opens `/api-docs`, the same in a page (built from `openapi.yaml`).
 The data is what the pages show. An organization the token may not read answers like one that
 doesn't exist (404). The token file is `<VIGIA_ONE_DATA_DIR>/tokens.json`; behind a proxy set
 `VIGIA_ONE_TRUSTED_PROXIES` so bad tokens are counted per real address.

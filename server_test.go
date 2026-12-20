@@ -37,7 +37,7 @@ func get(t *testing.T, url string, header ...string) (*http.Response, string) {
 // Every response carries the security headers, errors and assets included.
 func TestSecurityHeadersEverywhere(t *testing.T) {
 	ts := testServer(t)
-	for _, path := range []string{"/", "/release-notes", "/release-notes.json", "/healthz", "/assets/style.css", "/nope"} {
+	for _, path := range []string{"/", "/release-notes", "/release-notes.json", "/api-docs", "/healthz", "/assets/style.css", "/nope"} {
 		res, _ := get(t, ts.URL+path)
 		h := res.Header
 		if h.Get("X-Content-Type-Options") != "nosniff" {
@@ -71,7 +71,7 @@ func TestFontsServed(t *testing.T) {
 // The strict CSP only works if no page has inline scripts, styles or event handlers.
 func TestPagesHaveNothingInline(t *testing.T) {
 	ts := testServer(t)
-	for _, path := range []string{"/", "/release-notes", "/nope"} {
+	for _, path := range []string{"/", "/release-notes", "/api-docs", "/nope"} {
 		_, body := get(t, ts.URL+path)
 		for _, bad := range []string{"<script>", "<style", " style=", " onclick=", " onload="} {
 			if strings.Contains(body, bad) {

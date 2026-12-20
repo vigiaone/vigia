@@ -11,6 +11,7 @@ import (
 	"runtime/debug"
 	"time"
 
+	"gitlab.gutocarvalho.net/open/gcn/goweb/api"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
 	"gitlab.gutocarvalho.net/open/gcn/vigia/internal/relnotes"
 )
@@ -68,6 +69,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("POST /api/ingest/v1/{component}", s.handleIngest)
 	s.apiRoutes(mux)
 	mux.HandleFunc("GET /release-notes", s.handleNotes)
+	mux.HandleFunc("GET /api-docs", s.handleAPIDocs)
 	mux.Handle("GET /release-notes.json", relnotes.JSONHandler("vigia-one", version, releases))
 	// An organization's pages live at /<org>/: on their own router behind the catch-all, so
 	// the app's own top-level paths (assets, api, login...) always win. Who enters is goweb's
@@ -150,7 +152,9 @@ type page struct {
 	Monitora *monitoraView
 	OrgStats orgStats
 	People   *peopleView
-	Invites  bool // the people page exists (VIGIA_ONE_INVITES_URL)
+	Invites  bool      // the people page exists (VIGIA_ONE_INVITES_URL)
+	APIDocs  *api.Docs // /api-docs: the routes, read from openapi.yaml
+	APIDocsP bool      // the menu marks API as the current page
 }
 
 func (s *server) newPage(w http.ResponseWriter, r *http.Request) page {
@@ -185,6 +189,20 @@ func (s *server) handleNotes(w http.ResponseWriter, r *http.Request) {
 	p := s.newPage(w, r)
 	p.Notes, p.Releases = true, relnotes.HTML(releases)
 	s.render(w, http.StatusOK, "notes.html", p)
+}
+
+// handleAPIDocs is the "How to use the API" page (goweb docs/api-standard.md): public, like
+// openapi.json, built from the same document the contract test holds against the routes.
+func (s *server) handleAPIDocs(w http.ResponseWriter, r *http.Request) {
+	d, err := api.ReadDocs(openapiDoc)
+	if err != nil {
+		log.Printf("api docs: %v", err)
+		s.renderError(w, r, http.StatusInternalServerError)
+		return
+	}
+	p := s.newPage(w, r)
+	p.APIDocs, p.APIDocsP = &d, true
+	s.render(w, http.StatusOK, "apidocs.html", p)
 }
 
 // renderError shows a translated error page. Never put an internal error's text

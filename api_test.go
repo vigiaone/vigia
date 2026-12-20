@@ -188,3 +188,40 @@ func TestTokenCommand(t *testing.T) {
 		t.Fatalf("the new token: %d %s", res.StatusCode, body)
 	}
 }
+
+// TestAPIDocsPage: the menu links the page; it is public and lists every route of the contract.
+func TestAPIDocsPage(t *testing.T) {
+	w := newWorld(t, "gcn")
+	res, body := get(t, w.ts.URL+"/api-docs")
+	if res.StatusCode != 200 || !strings.Contains(body, `href="/api-docs" aria-current="page"`) || !strings.Contains(body, `href="/api/v1/openapi.json"`) {
+		t.Fatalf("/api-docs: %d\n%s", res.StatusCode, body)
+	}
+	d, err := api.ReadDocs(openapiDoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range d.Operations {
+		if !strings.Contains(body, `id="`+o.ID+`"`) || !strings.Contains(body, "<code>"+o.Path+"</code>") {
+			t.Errorf("/api-docs misses %s %s", o.Method, o.Path)
+		}
+	}
+	if _, body := get(t, w.ts.URL+"/"); !strings.Contains(body, `href="/api-docs"`) {
+		t.Error("the menu has no API link")
+	}
+	if err := w.st.orgs.CheckSlug("api-docs"); err == nil {
+		t.Error("api-docs can name an organization")
+	}
+}
+
+func TestTicks(t *testing.T) {
+	for in, want := range map[string]string{
+		"`status` is null":   "<code>status</code> is null",
+		"<b>`x<y>`</b>":      "&lt;b&gt;<code>x&lt;y&gt;</code>&lt;/b&gt;",
+		"one ` unpaired":     "one ` unpaired",
+		"`a` and `b` and `c": "<code>a</code> and <code>b</code> and `c",
+	} {
+		if got := string(ticks(in)); got != want {
+			t.Errorf("ticks(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

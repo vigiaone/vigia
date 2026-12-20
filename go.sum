@@ -36,6 +36,8 @@ gitlab.gutocarvalho.net/open/gcn/goweb v0.20.0 h1:MRDZIMIdyPG3EICJHjfpJOomL8GI7f
 gitlab.gutocarvalho.net/open/gcn/goweb v0.20.0/go.mod h1:7b6ctvnySL+6cWJvHGys3GMiCE6/5i8Cs/1vC8zIYnk=
 gitlab.gutocarvalho.net/open/gcn/goweb v0.20.1 h1:psnHEVXMjo1J9uYVJdeMPokwzc6a8aTYghZPoc2FyDk=
 gitlab.gutocarvalho.net/open/gcn/goweb v0.20.1/go.mod h1:7b6ctvnySL+6cWJvHGys3GMiCE6/5i8Cs/1vC8zIYnk=
+gitlab.gutocarvalho.net/open/gcn/goweb v0.21.0 h1:RgOn1pfG7wvhJwajfIMA6W42LOSC5uhSPMKy2PUGJfI=
+gitlab.gutocarvalho.net/open/gcn/goweb v0.21.0/go.mod h1:7b6ctvnySL+6cWJvHGys3GMiCE6/5i8Cs/1vC8zIYnk=
 go.yaml.in/yaml/v3 v3.0.6 h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=
 go.yaml.in/yaml/v3 v3.0.6/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
 golang.org/x/crypto v0.58.0 h1:COkYLr4k7nDI4r6QtMML2AfzeIswWHAJthLS6K/M/54=

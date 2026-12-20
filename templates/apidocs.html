@@ -1,0 +1,38 @@
+{{template "head" .}}
+{{with .APIDocs}}
+<section class="hero">
+  <p class="kicker">{{$.T.title}}</p>
+  <h1>{{$.T.api_nav}}</h1>
+  <p class="lede">{{$.T.api_lede}}</p>
+</section>
+
+<div class="cat"><h2>{{$.T.api_token_h}}</h2><div class="rule"></div></div>
+<div class="card apidoc">
+  <p>{{$.T.api_token_text}}</p>
+  <pre>vigia-one token add &lt;name&gt; --scope read --scope org:&lt;slug&gt;</pre>
+  <h3>{{$.T.api_example_h}}</h3>
+  <pre>curl -H "Authorization: Bearer $TOKEN" https://&lt;host&gt;/api/v1/orgs
+curl -H "Authorization: Bearer $TOKEN" https://&lt;host&gt;/api/v1/orgs/&lt;slug&gt;/monitora</pre>
+  <p class="small">{{$.T.api_rules}}</p>
+  <p class="small">{{$.T.api_contract}} <a href="/api/v1/openapi.json">/api/v1/openapi.json</a></p>
+</div>
+
+<div class="cat"><h2>{{$.T.api_routes_h}}</h2><div class="rule"></div></div>
+{{range .Operations}}
+<div class="card apidoc" id="{{.ID}}">
+  <h3><span class="pill info">{{.Method}}</span> <code>{{.Path}}</code> {{if .Public}}<span class="pill ok">{{$.T.api_public}}</span>{{else}}<span class="pill">{{$.T.api_token}}</span>{{end}}</h3>
+  <p>{{ticks .Summary}}</p>
+  {{with .Description}}<p class="small">{{ticks .}}</p>{{end}}
+  {{if .Params}}
+  <table>
+    <thead><tr><th>{{$.T.api_params}}</th><th></th><th></th></tr></thead>
+    <tbody>
+    {{range .Params}}<tr><td><code>{{.Name}}</code><br><span class="small">{{.In}}{{if .Required}} · {{$.T.api_required}}{{end}}</span></td><td class="small">{{.Schema}}</td><td>{{ticks .Description}}</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{end}}
+</div>
+{{end}}
+{{end}}
+{{template "foot" .}}

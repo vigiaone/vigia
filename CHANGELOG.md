@@ -13,6 +13,8 @@ published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
   server, without anyone's password. Tokens are made on the server with
   `vigia-one token add <name> --scope read --scope org:<slug>` and read only the organizations
   they name; any other answers like one that doesn't exist.
+- **API** in the menu: `/api-docs` says how to get a token and lists every route with its
+  parameters, built from the same contract the tests hold against the routes. goweb 0.21.0.
 
 ## 0.6.0 — 2026-12-19
 
