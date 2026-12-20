@@ -3,6 +3,17 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.9.0 — 2026-12-20
+
+### Added
+- rastreia's rounds (goweb 0.24.0, kind `round`): a rastreia from 0.23 on sends its last check
+  after every check, with or without news. The organization's page shows its schedule ("a cada
+  6 h", "uma vez por dia") instead of "quando há novidade", and it goes quiet after two missed
+  checks, so a rastreia that stopped no longer looks active. The rastreia page shows the last
+  check under the title.
+- API: `GET /api/v1/orgs/{org}/rastreia` returns `round` and `received_at` (null until the first
+  round); installations have the cadence `every` with `every_hours`.
+
 ## 0.8.1 — 2026-12-20
 
 ### Changed

@@ -34,7 +34,7 @@ import (
 var kinds = map[string]map[string]func(json.RawMessage) error{
 	"registra": {report.KindRegistraRound: checkRegistraRound},
 	"atualiza": {report.KindAtualizaRound: checkAtualizaRound},
-	"rastreia": {report.KindRastreiaFinding: checkRastreiaFinding},
+	"rastreia": {report.KindRastreiaFinding: checkRastreiaFinding, report.KindRastreiaRound: checkRastreiaRound},
 	"monitora": {report.KindMonitoraStatus: checkMonitoraStatus},
 }
 

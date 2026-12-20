@@ -59,9 +59,9 @@ paths:
       description: |
         The organization's page: every installation (one app at the client) with its state.
         `active` reported recently; `quiet` an app that reports on a schedule went silent for
-        longer than it should (atualiza 3 h, monitora 1 h); `never` has not reported yet;
-        `revoked` its token was revoked. Apps that report only news (rastreia, registra) are
-        never quiet.
+        longer than it should (atualiza 3 h, monitora 1 h, rastreia two missed checks); `never`
+        has not reported yet; `revoked` its token was revoked. registra reports only news and is
+        never quiet; so is a rastreia older than 0.23, which sends no rounds.
       parameters:
         - $ref: "#/components/parameters/org"
       responses:
@@ -156,8 +156,11 @@ paths:
     get:
       tags: [reports]
       operationId: listRastreiaFindings
-      summary: The vulnerabilities rastreia found in what the organization runs
-      description: Newest last seen first. `stats` counts every finding, before the filters.
+      summary: The vulnerabilities rastreia found in what the organization runs, and its last check
+      description: |
+        Newest last seen first. `stats` counts every finding, before the filters. `round` is
+        rastreia's last check (when it ran, its schedule, whether it went well), sent after every
+        check; null until the first one, or with a rastreia older than 0.23.
       parameters:
         - $ref: "#/components/parameters/org"
         - name: q
@@ -181,7 +184,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [version, org, stats, findings, total, limit, offset]
+                required: [version, org, stats, findings, total, limit, offset, received_at, round]
                 properties:
                   version: {type: string}
                   org: {$ref: "#/components/schemas/OrgRef"}
@@ -195,6 +198,11 @@ paths:
                   findings:
                     type: array
                     items: {$ref: "#/components/schemas/RastreiaFinding"}
+                  received_at: {$ref: "#/components/schemas/TimeOrNull"}
+                  round:
+                    oneOf:
+                      - {$ref: "#/components/schemas/RastreiaRound"}
+                      - {type: "null"}
                   total: {type: integer, description: Findings that passed the filters.}
                   limit: {type: integer}
                   offset: {type: integer}
@@ -351,7 +359,8 @@ components:
         instance: {type: string, description: The name the app reports for itself.}
         app_version: {type: string, description: The app's version in its last report.}
         state: {type: string, enum: [active, quiet, never, revoked]}
-        cadence: {type: string, enum: [hourly, runs, news], description: "hourly (atualiza), runs (monitora, after every run) or news (sends only when there is something new)."}
+        cadence: {type: string, enum: [hourly, runs, every, news], description: "hourly (atualiza), runs (monitora, after every run), every (rastreia, after every check, every `every_hours`) or news (sends only when there is something new)."}
+        every_hours: {type: integer, description: "With cadence every: the app's schedule, a check every N hours."}
         dropped: {type: integer}
         created_at: {$ref: "#/components/schemas/TimeOrNull"}
         last_seen_at: {$ref: "#/components/schemas/TimeOrNull"}
@@ -406,6 +415,18 @@ components:
               new: {type: boolean}
               where: {type: array, items: {type: string}}
               from: {type: array, items: {type: string}}
+    RastreiaRound:
+      type: object
+      required: [at, every_hours, ok]
+      properties:
+        at: {type: string, format: date-time, description: When the check ran.}
+        every_hours: {type: integer, description: "The schedule: a check every N hours (1-24)."}
+        ok: {type: boolean, description: No source or notifier failed.}
+        errors: {type: integer, description: "Failures and sources unavailable in this check (a count; the text is never sent)."}
+        sources: {type: array, items: {type: string}, description: "The sources asked: nvd, kev, ghsa, debian."}
+        matched: {type: integer, description: CVEs that matched a watched product.}
+        critical: {type: integer}
+        new: {type: integer, description: Critical findings first recorded by this check.}
     RastreiaFinding:
       type: object
       required: [id, new, product, summary, first_seen, last_seen]

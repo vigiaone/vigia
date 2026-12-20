@@ -10,17 +10,22 @@ func TestInstallState(t *testing.T) {
 	now := time.Now()
 	for _, c := range []struct {
 		in             installation
+		every          int
 		state, cadence string
 	}{
-		{installation{Component: "atualiza", LastSeenAt: now.Add(-time.Hour)}, "active", "hourly"},
-		{installation{Component: "atualiza", LastSeenAt: now.Add(-4 * time.Hour)}, "quiet", "hourly"},
-		{installation{Component: "rastreia", LastSeenAt: now.Add(-30 * 24 * time.Hour)}, "active", "news"},
-		{installation{Component: "registra"}, "never", "news"},
-		{installation{Component: "atualiza", LastSeenAt: now, RevokedAt: now}, "revoked", "hourly"},
-		{installation{Component: "monitora", LastSeenAt: now.Add(-30 * time.Minute)}, "active", "runs"},
-		{installation{Component: "monitora", LastSeenAt: now.Add(-2 * time.Hour)}, "quiet", "runs"},
+		{installation{Component: "atualiza", LastSeenAt: now.Add(-time.Hour)}, 0, "active", "hourly"},
+		{installation{Component: "atualiza", LastSeenAt: now.Add(-4 * time.Hour)}, 0, "quiet", "hourly"},
+		{installation{Component: "rastreia", LastSeenAt: now.Add(-30 * 24 * time.Hour)}, 0, "active", "news"},
+		{installation{Component: "registra"}, 0, "never", "news"},
+		{installation{Component: "atualiza", LastSeenAt: now, RevokedAt: now}, 0, "revoked", "hourly"},
+		{installation{Component: "monitora", LastSeenAt: now.Add(-30 * time.Minute)}, 0, "active", "runs"},
+		{installation{Component: "monitora", LastSeenAt: now.Add(-2 * time.Hour)}, 0, "quiet", "runs"},
+		// a rastreia that sends its rounds: quiet after two missed checks
+		{installation{Component: "rastreia", LastSeenAt: now.Add(-12 * time.Hour)}, 6, "active", "every"},
+		{installation{Component: "rastreia", LastSeenAt: now.Add(-14 * time.Hour)}, 6, "quiet", "every"},
+		{installation{Component: "rastreia", LastSeenAt: now.Add(-40 * time.Hour)}, 24, "active", "every"},
 	} {
-		if s, c2 := installState(c.in, now); s != c.state || c2 != c.cadence {
+		if s, c2 := installState(c.in, now, c.every); s != c.state || c2 != c.cadence {
 			t.Errorf("%+v: %s %s, want %s %s", c.in, s, c2, c.state, c.cadence)
 		}
 	}

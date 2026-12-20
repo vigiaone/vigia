@@ -21,7 +21,8 @@ type installView struct {
 	installation
 	Dropped int
 	State   string // active, quiet, never, revoked
-	Cadence string // hourly (atualiza), runs (monitora) or news (sends only when there is something new)
+	Cadence string // hourly (atualiza), runs (monitora), every (rastreia, a round every Every hours) or news
+	Every   int    // with cadence every: the schedule's hours
 	Ago     string // the last report, as "3 h"
 }
 
@@ -29,17 +30,23 @@ type installView struct {
 type orgStats struct{ Total, Active, Quiet, Dropped int }
 
 // quietAfter: how long a component that reports on a schedule may stay silent. Components that
-// report only when they have news (rastreia, registra) are never "quiet": silence is normal.
+// report only when they have news (registra, and a rastreia before 0.23) are never "quiet":
+// silence is normal. A rastreia that sends its rounds goes quiet after two missed checks
+// (everyHours, from its last round).
 // monitora sends after every run (every 20 minutes, in its quiet window too).
 var quietAfter = map[string]time.Duration{"atualiza": 3 * time.Hour, "monitora": time.Hour}
 
 // cadences: what the page says of a component that reports on a schedule.
 var cadences = map[string]string{"atualiza": "hourly", "monitora": "runs"}
 
-func installState(in installation, now time.Time) (state, cadence string) {
+func installState(in installation, now time.Time, everyHours int) (state, cadence string) {
 	cadence = "news"
 	if c, ok := cadences[in.Component]; ok {
 		cadence = c
+	}
+	quiet, scheduled := quietAfter[in.Component]
+	if in.Component == "rastreia" && everyHours > 0 {
+		cadence, quiet, scheduled = "every", time.Duration(2*everyHours+1)*time.Hour, true
 	}
 	switch {
 	case !in.RevokedAt.IsZero():
@@ -47,7 +54,7 @@ func installState(in installation, now time.Time) (state, cadence string) {
 	case in.LastSeenAt.IsZero():
 		return "never", cadence
 	}
-	if d, ok := quietAfter[in.Component]; ok && now.Sub(in.LastSeenAt) > d {
+	if scheduled && now.Sub(in.LastSeenAt) > quiet {
 		return "quiet", cadence
 	}
 	return "active", cadence
@@ -130,10 +137,26 @@ func (s *server) loadInstalls(ctx context.Context, org string, now time.Time) ([
 		return nil, orgStats{}, err
 	}
 	st := orgStats{}
+	every := 0 // the rastreia round's schedule, read once and only when a rastreia is installed
+	for _, in := range ins {
+		if in.Component == "rastreia" {
+			rv, err := s.loadRastreiaRound(ctx, org)
+			if err != nil {
+				return nil, orgStats{}, err
+			}
+			if rv.Round != nil {
+				every = rv.Round.EveryHours
+			}
+			break
+		}
+	}
 	var out []installView
 	for _, in := range ins {
 		v := installView{installation: in}
-		v.State, v.Cadence = installState(in, now)
+		v.State, v.Cadence = installState(in, now, every)
+		if v.Cadence == "every" {
+			v.Every = every
+		}
 		if !in.LastSeenAt.IsZero() {
 			v.Ago = ago(now.Sub(in.LastSeenAt))
 		}
@@ -220,6 +243,28 @@ func (s *server) loadMonitora(ctx context.Context, org string, now time.Time) (m
 			continue
 		}
 		v.Status, v.Received = &st, it.ReceivedAt
+		break
+	}
+	return v, nil
+}
+
+// loadRastreiaRound is rastreia's last check, if any.
+func (s *server) loadRastreiaRound(ctx context.Context, org string) (rastreiaRoundView, error) {
+	items, err := s.st.latest(ctx, org, "rastreia", report.KindRastreiaRound, 10)
+	if err != nil {
+		return rastreiaRoundView{}, err
+	}
+	v := rastreiaRoundView{}
+	for _, it := range items {
+		if it.Key != report.RastreiaRoundKey {
+			continue
+		}
+		var rd report.RastreiaRound
+		if err := json.Unmarshal([]byte(it.Data), &rd); err != nil {
+			log.Printf("org %s rastreia round: %v", org, err)
+			continue
+		}
+		v.Round, v.Received = &rd, it.ReceivedAt
 		break
 	}
 	return v, nil
@@ -316,6 +361,11 @@ func (s *server) handleRastreia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := buildRastreia(fs, parseRastreiaQuery(r.URL.Query()), r.URL.Query().Get("page"), time.Now())
+	if v.Last, err = s.loadRastreiaRound(r.Context(), p.Org.Slug); err != nil {
+		log.Printf("org %s rastreia round: %v", p.Org.Slug, err)
+		s.renderError(w, r, http.StatusInternalServerError)
+		return
+	}
 	p.Rastreia = &v
 	s.render(w, http.StatusOK, "rastreia.html", p)
 }

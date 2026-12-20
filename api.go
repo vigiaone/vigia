@@ -125,6 +125,7 @@ type apiInstall struct {
 	AppVersion string  `json:"app_version"`
 	State      string  `json:"state"`
 	Cadence    string  `json:"cadence"`
+	EveryHours int     `json:"every_hours,omitempty"` // with cadence every
 	Dropped    int     `json:"dropped"`
 	CreatedAt  *string `json:"created_at"`
 	LastSeenAt *string `json:"last_seen_at"`
@@ -140,7 +141,7 @@ func (s *server) apiOrgSummary(w http.ResponseWriter, r *http.Request, o auth.Or
 	items := []apiInstall{}
 	for _, in := range ins {
 		items = append(items, apiInstall{ID: in.ID, Component: in.Component, Name: in.Name, Instance: in.Instance,
-			AppVersion: in.AppVersion, State: in.State, Cadence: in.Cadence, Dropped: in.Dropped,
+			AppVersion: in.AppVersion, State: in.State, Cadence: in.Cadence, EveryHours: in.Every, Dropped: in.Dropped,
 			CreatedAt: api.Time(in.CreatedAt), LastSeenAt: api.Time(in.LastSeenAt), RevokedAt: api.Time(in.RevokedAt)})
 	}
 	api.JSON(w, http.StatusOK, map[string]any{
@@ -201,6 +202,11 @@ func (s *server) apiRastreia(w http.ResponseWriter, r *http.Request, o auth.Org)
 		apiInternal(w, "rastreia", err)
 		return
 	}
+	last, err := s.loadRastreiaRound(r.Context(), o.Slug)
+	if err != nil {
+		apiInternal(w, "rastreia", err)
+		return
+	}
 	query := rastreiaQuery{Q: strings.TrimSpace(q.Get("q")), KEV: q.Get("kev") == "1", Open: q.Get("open") == "1"}
 	shown, st := filterRastreia(fs, query, time.Now())
 	all := make([]apiFinding, 0, len(shown))
@@ -213,6 +219,7 @@ func (s *server) apiRastreia(w http.ResponseWriter, r *http.Request, o auth.Org)
 		"version": version, "org": orgRef(o),
 		"stats":    map[string]int{"total": st.Total, "kev": st.KEV, "week": st.Week},
 		"findings": page, "total": l.Total, "limit": l.Limit, "offset": l.Offset,
+		"received_at": api.Time(last.Received), "round": last.Round,
 	})
 }
 

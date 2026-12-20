@@ -90,6 +90,74 @@ func TestBuildRastreia(t *testing.T) {
 }
 
 // The page shows only its organization's findings, as text, and is not public.
+func rastreiaRound(every int, at time.Time) json.RawMessage {
+	b, _ := json.Marshal(report.RastreiaRound{At: at, EveryHours: every, OK: true, Sources: []string{"nvd", "kev", "ghsa"}, Matched: 23, Critical: 2})
+	return b
+}
+
+func TestRastreiaRoundCheck(t *testing.T) {
+	now := time.Now()
+	if err := checkRastreiaRound(rastreiaRound(6, now)); err != nil {
+		t.Fatalf("a plain round refused: %v", err)
+	}
+	for name, change := range map[string]func(*report.RastreiaRound){
+		"no time":        func(r *report.RastreiaRound) { r.At = time.Time{} },
+		"no schedule":    func(r *report.RastreiaRound) { r.EveryHours = 0 },
+		"long schedule":  func(r *report.RastreiaRound) { r.EveryHours = 25 },
+		"new > critical": func(r *report.RastreiaRound) { r.New = 3 },
+		"negative":       func(r *report.RastreiaRound) { r.Errors = -1 },
+		"odd source":     func(r *report.RastreiaRound) { r.Sources = []string{"<b>"} },
+	} {
+		var r report.RastreiaRound
+		json.Unmarshal(rastreiaRound(6, now), &r)
+		change(&r)
+		b, _ := json.Marshal(r)
+		if checkRastreiaRound(b) == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if checkRastreiaRound(json.RawMessage(`{"at":"2026-12-19T00:00:00Z","every_hours":6,"ok":true,"error":"x"}`)) == nil {
+		t.Error("unknown field (an error text) accepted")
+	}
+}
+
+// A rastreia that sends its rounds shows its schedule, and the API returns the last round.
+func TestRastreiaRounds(t *testing.T) {
+	w := newWorld(t, "gcn")
+	_, ta := w.install(t, "alfa", "rastreia")
+	now := time.Now().UTC().Truncate(time.Second)
+	admin := w.signIn(t, "ana", "admin")
+	res, _ := admin.Get(w.ts.URL + "/alfa/?lang=pt")
+	if page := readAll(res); !strings.Contains(page, "quando há novidade") {
+		t.Error("a rastreia without rounds is not on news")
+	}
+	if code, body := w.send(t, ta, "rastreia", batch("rastreia",
+		report.Item{Kind: report.KindRastreiaRound, Key: report.RastreiaRoundKey, At: now, Data: rastreiaRound(6, now)})); code != 202 {
+		t.Fatalf("send: %d %s", code, body)
+	}
+	res, _ = admin.Get(w.ts.URL + "/alfa/?lang=pt")
+	if page := readAll(res); !strings.Contains(page, "a cada 6 h") {
+		t.Error("no schedule on the organization's page")
+	}
+	res, _ = admin.Get(w.ts.URL + "/alfa/rastreia?lang=pt")
+	if page := readAll(res); !strings.Contains(page, "Última verificação:") || !strings.Contains(page, "sem falhas") {
+		t.Error("no last check on the rastreia page")
+	}
+	bearer := []string{"Authorization", "Bearer " + w.apiToken(t, "read", "org:alfa")}
+	_, body := get(t, w.ts.URL+"/api/v1/orgs/alfa/rastreia", bearer...)
+	var v struct {
+		Round *report.RastreiaRound `json:"round"`
+		Recv  *string               `json:"received_at"`
+	}
+	if err := json.Unmarshal([]byte(body), &v); err != nil || v.Round == nil || v.Round.EveryHours != 6 || !v.Round.At.Equal(now) || v.Recv == nil {
+		t.Fatalf("api round: %v %s", err, body)
+	}
+	_, body = get(t, w.ts.URL+"/api/v1/orgs/alfa", bearer...)
+	if !strings.Contains(body, `"cadence": "every"`) || !strings.Contains(body, `"every_hours": 6`) {
+		t.Errorf("api installation: %s", body)
+	}
+}
+
 func TestRastreiaPage(t *testing.T) {
 	w := newWorld(t, "gcn")
 	_, ta := w.install(t, "alfa", "rastreia")

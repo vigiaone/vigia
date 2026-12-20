@@ -99,7 +99,7 @@ func TestAPIReads(t *testing.T) {
 		t.Fatalf("atualiza: %d %s", res.StatusCode, body)
 	}
 	res, body = get(t, w.ts.URL+"/api/v1/orgs/alfa/rastreia?limit=5", bearer...)
-	if res.StatusCode != 200 || !strings.Contains(body, `"findings": []`) || !strings.Contains(body, `"limit": 5`) {
+	if res.StatusCode != 200 || !strings.Contains(body, `"findings": []`) || !strings.Contains(body, `"limit": 5`) || !strings.Contains(body, `"round": null`) {
 		t.Fatalf("rastreia: %d %s", res.StatusCode, body)
 	}
 	for _, q := range []string{"rastreia?limit=0", "rastreia?kev=yes", "registra?filter=x", "rastreia?q=" + strings.Repeat("a", 101)} {

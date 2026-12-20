@@ -22,7 +22,7 @@
       <td><a class="img" href="/{{$.Org.Slug}}/{{.Component}}">{{.Name}}</a><br><span class="pill src comp-{{.Component}}">{{.Component}}</span></td>
       <td class="v">{{or .AppVersion "–"}}</td>
       <td class="v">{{if .Ago}}{{printf $.T.ago .Ago}}<br><span class="small">{{date .LastSeenAt}}</span>{{else}}–{{end}}</td>
-      <td><span class="pill {{index $.T (print "stc_" .State)}}">{{index $.T (print "st_" .State)}}</span> <span class="pill {{if ne .Cadence "news"}}info{{end}}">{{index $.T (print "cad_" .Cadence)}}</span>{{if .Dropped}} <span class="pill danger">{{.Dropped}} {{$.T.lost}}</span>{{end}}</td>
+      <td><span class="pill {{index $.T (print "stc_" .State)}}">{{index $.T (print "st_" .State)}}</span> <span class="pill {{if ne .Cadence "news"}}info{{end}}">{{if eq .Cadence "every"}}{{if eq .Every 24}}{{$.T.cad_daily}}{{else}}{{printf $.T.cad_every .Every}}{{end}}{{else}}{{index $.T (print "cad_" .Cadence)}}{{end}}</span>{{if .Dropped}} <span class="pill danger">{{.Dropped}} {{$.T.lost}}</span>{{end}}</td>
     </tr>{{end}}
   </tbody>
 </table>{{end}}
@@ -32,7 +32,7 @@
 <dl class="legend">
   <div><dt><span class="pill ok">{{.T.st_active}}</span></dt><dd>{{.T.lg_active}}</dd></div>
   <div><dt><span class="pill warn">{{.T.st_quiet}}</span> <span class="pill warn">{{.T.st_never}}</span></dt><dd>{{.T.lg_quiet}}</dd></div>
-  <div><dt><span class="pill info">{{.T.cad_hourly}}</span> <span class="pill info">{{.T.cad_runs}}</span> <span class="pill">{{.T.cad_news}}</span></dt><dd>{{.T.lg_cadence}}</dd></div>
+  <div><dt><span class="pill info">{{.T.cad_hourly}}</span> <span class="pill info">{{.T.cad_runs}}</span> <span class="pill info">{{printf .T.cad_every 6}}</span> <span class="pill">{{.T.cad_news}}</span></dt><dd>{{.T.lg_cadence}}</dd></div>
   <div><dt><span class="pill danger">3 {{.T.lost}}</span></dt><dd>{{.T.lg_lost}}</dd></div>
 </dl>{{end}}
 {{template "foot" .}}

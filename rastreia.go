@@ -134,6 +134,7 @@ func (q rastreiaQuery) match(f findingView) bool {
 }
 
 type rastreiaView struct {
+	Last     rastreiaRoundView // the last check, shown under the title
 	Findings []findingView
 	Stats    rastreiaStats
 	Query    rastreiaQuery
@@ -143,6 +144,38 @@ type rastreiaView struct {
 }
 
 type rastreiaStats struct{ Total, KEV, Week int }
+
+// rastreiaRoundView is rastreia's last check (its round), if any.
+type rastreiaRoundView struct {
+	Round    *report.RastreiaRound // nil: no round received yet (a rastreia before 0.23)
+	Received time.Time
+}
+
+// checkRastreiaRound lists in bad_items a round rastreia never sends.
+func checkRastreiaRound(data json.RawMessage) error {
+	var r report.RastreiaRound
+	if err := strictDecode(data, &r); err != nil {
+		return err
+	}
+	switch {
+	case r.At.IsZero():
+		return errors.New("at")
+	case r.EveryHours < 1 || r.EveryHours > 24:
+		return errors.New("every_hours")
+	case r.Errors < 0 || r.Errors > 10_000:
+		return errors.New("errors")
+	case r.Matched < 0 || r.Matched > 1_000_000 || r.Critical < 0 || r.Critical > 1_000_000 || r.New < 0 || r.New > r.Critical:
+		return errors.New("counts")
+	case len(r.Sources) > 8:
+		return errors.New("sources")
+	}
+	for _, src := range r.Sources {
+		if !fromRe.MatchString(src) {
+			return errors.New("sources")
+		}
+	}
+	return nil
+}
 
 // filterRastreia orders the findings by when they were last seen, drops malformed ids, counts
 // them, marks the new ones and keeps what q matches: what the page and the API show.
