@@ -36,7 +36,7 @@ var templateFS embed.FS
 var assetFS embed.FS
 
 // config holds every setting. All of them come from VIGIA_ONE_* environment variables
-// (see .env.example); nothing is read from disk.
+// (see vigia.env.example); nothing is read from disk.
 type config struct {
 	listen  string // address to listen on, host:port; ":8080" listens on every address
 	lang    string // language when the browser asks for neither pt nor en
@@ -139,7 +139,7 @@ func healthcheck() int {
 
 const usage = `vigia-one: the central platform the family's apps report to.
 
-  vigia-one                         serve (settings: VIGIA_ONE_* variables, see .env.example)
+  vigia-one                         serve (settings: VIGIA_ONE_* variables, see vigia.env.example)
   vigia-one -healthcheck            probe the local server (container healthcheck)
   vigia-one invites                 the invitations service (decision 0003; VIGIA_ONE_INVITES_*)
   vigia-one org add <slug> <name> [--central-id ID]

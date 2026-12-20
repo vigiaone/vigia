@@ -1,107 +1,487 @@
 # vigia
 
-
-The central dashboard of the vigia family. **Formerly vigia-one:** the repository is now
-`open/gcn/vigia`; the command (`vigia-one`), the image (`images/vigia-one`) and the
-`VIGIA_ONE_*` settings keep their names, so installs don't change.
-
-The central platform of the vigia family. The apps an organization runs in its own network
-(registra, rastreia, atualiza and monitora) send it a summary of what they
-collect, outbound only, and each organization sees its own data in one place.
-
-vigia is the family's name and this is its dashboard. The fleet monitor that was called vigia
-until December 2026 is now [monitora](https://gitlab.gutocarvalho.net/open/gcn/monitora). The four
-apps stay independent open-source projects, each with its own panel and sign-in; a `vigia_central`
-key in their YAML makes them report here as well (or only here, with `panel: false`). vigia-one
-holds no credential of the monitored systems: those stay in the client's network.
+The central dashboard of the vigia stack, live at [app.vigia.one](https://app.vigia.one). The
+apps an organization runs in its own network (registra, rastreia, atualiza and monitora) send it
+a summary of what they collect, outbound only, and each organization sees its own data in one
+place, signed in through Zitadel. **Formerly vigia-one:** the repository is now `open/gcn/vigia`;
+the command (`vigia-one`), the image (`images/vigia-one`) and the `VIGIA_ONE_*` settings keep
+their names, so installs don't change.
 
 ## Contents
 
-- [Using it](#using-it)
-- [API](#api)
-- [Testing and security](#testing-and-security)
-- [Architecture](#architecture)
+- [How it works](#how-it-works)
+- [Organizations and roles](#organizations-and-roles)
 - [Install](#install)
-- Guides: [Try it on your machine](examples/stack/) · [Sign-in with Zitadel](docs/zitadel.md) · [Connecting the apps](docs/integration.md)
+- [API](#api)
+- [Pages](#pages)
+- [People](#people)
+- [Architecture](#architecture)
+- [Testing and security](#testing-and-security)
 - [Development](#development)
+- [Versions](#versions)
 - [License](#license)
 
-## Using it
+Guides: [Try it on your machine](examples/stack/) · [Sign-in with Zitadel](docs/zitadel.md) ·
+[Connecting the apps](docs/integration.md)
 
-To try it first, [examples/stack](examples/stack/) brings up vigia with its sign-in on your
-machine with one command (`./start.sh`). Step by step: [docs/zitadel.md](docs/zitadel.md) installs the sign-in (Zitadel) and makes what
-vigia needs in it; [docs/integration.md](docs/integration.md) connects each app.
+## How it works
 
-1. Create the organization and an installation for each app that will report:
+1. You make an organization in vigia and an **installation** for each app that will report
+   (`vigia-one install add`), which prints the app's token.
+2. Each app keeps working on its own, with its own panel. With a `vigia_central` key in its
+   settings it also queues what changes and sends it to vigia, outbound only. vigia never calls
+   the apps and holds no credential of the systems they watch.
+3. People sign in through the central sign-in (Zitadel). Their role in an organization there
+   decides which organizations they see; the header switches between them.
+4. Scripts read the same data through the [API](#api), with a token bound to organizations.
 
-   ```sh
-   vigia-one org add gcn "Bolha and GCN" --central-id <the organization's id at the central>
-   vigia-one install add gcn registra "registra at the office"   # prints the token once
-   ```
+The fleet monitor that was called vigia until December 2026 is now
+[monitora](https://gitlab.gutocarvalho.net/open/gcn/monitora). The four apps stay independent
+open-source projects; `panel: false` in their YAML makes them report only here.
 
-2. In that app's YAML, point it here and give it the token through an environment variable
-   whose name starts with `VIGIA_CENTRAL_`:
+## Organizations and roles
 
-   ```yaml
-   vigia_central:
-     url: https://vigia.example
-     token_env: VIGIA_CENTRAL_TOKEN
-   ```
+- Each vigia organization is bound once to an organization at Zitadel (its id, `--central-id`),
+  and has a slug used in addresses (`/<org>/`) and in API scopes (`org:<slug>`).
+- A person's role there is `owner`, `admin`, `editor` or `viewer`, from the Zitadel project's
+  roles. Any role reads the organization's pages; owners and admins also manage
+  [People](#people).
+- An organization where someone has no role answers like one that doesn't exist. Global
+  administrators (`VIGIA_ONE_GLOBAL_ADMINS`) see every organization.
+- An installation's token says which organization and app a batch belongs to; nothing in the
+  batch can say otherwise.
 
-3. Sign in. Each person lands on the first organization where the central sign-in gave them a
-   role (owner, admin, editor or viewer), and the header switches between them. `/<org>/` lists
-   the installations (version, last report, items lost in the app's queue) and
-   `/<org>/registra` the published rounds, in the registra's own look (by day, filters for
-   bolha, gcn and security) and `/<org>/rastreia` the critical vulnerabilities rastreia found
-   (rastreia's panel table: score, signals, fix, search and filters) and `/<org>/atualiza` what
-   atualiza's last round says to update (its panel: counts, the lines, where each runs) and
-   `/<org>/monitora` what monitora's last run found out of the ordinary (counts, alerting and
-   waiting keys, acks). An organization where someone has no role answers
-   like one that doesn't exist.
+## Install
 
-`vigia-one install list [org]` and `vigia-one install revoke <id>` manage the installations;
-a revoked token is refused at once.
+vigia runs on any host with Docker. [`docker-compose.yml`](docker-compose.yml) brings vigia, the
+invitations service (`vigia-one invites`) and PostgreSQL. The sign-in, Zitadel, runs apart: one
+you already have, or one you install with [docs/zitadel.md](docs/zitadel.md). Set aside an hour
+if Zitadel is already running. To try everything first on one machine, Zitadel included, use
+[examples/stack](examples/stack/) (`./start.sh`).
 
-4. People (optional, decision [0003](docs/decisions/0003-invitations.md)): with the
-   invitations service running, owners and admins get `/<org>/people`. There they invite by
-   e-mail, change roles and remove access. Someone without an account at the central gets an
-   e-mail to set a password; someone with one just gains the role. Only an owner gives or
-   touches the owner role, nobody changes their own, and an organization always keeps an
-   owner. A change counts at the person's next sign-in.
+Names used below, replace them with yours: `vigia.example.org` (vigia), `id.example.org`
+(Zitadel), `acme` (an organization).
 
-Pages are in Portuguese and English: the browser's language is used, and the
-PT/EN links switch it (remembered in a cookie). Release notes are at `/release-notes`, and
-the same data as JSON at `/release-notes.json`.
+### 1. What you need
+
+- **A Zitadel instance (4.x) and an instance owner's token for it** (the "setup token" Zitadel
+  writes on its first start, or a personal access token of an instance owner). vigia works with
+  any OIDC provider that puts roles per organization in the ID token, but the invitations
+  service and these steps are for Zitadel.
+- **Two addresses behind HTTPS:** vigia (`vigia.example.org`; the sign-in cookie needs HTTPS)
+  and Zitadel (`id.example.org`).
+- **SMTP at Zitadel**, if you use invitations: Zitadel sends the invitation e-mails
+  ([docs/zitadel.md](docs/zitadel.md#2-instance-settings-lockout-and-e-mail)).
+- **Docker with compose.** PostgreSQL comes in the compose file.
+
+```sh
+git clone https://gitlab.gutocarvalho.net/open/gcn/vigia.git && cd vigia
+cp .env.example .env                 # passwords, image, port: read by docker compose
+cp vigia.env.example vigia.env       # the platform's settings: filled in step 2
+cp invites.env.example invites.env   # the invitations service's settings: filled in step 2
+```
+
+Fill `.env`: each password and `INVITES_TOKEN` with `openssl rand -hex 24`. The compose file
+pulls `registry.gutocarvalho.net/images/vigia-one:latest`; in production set `VIGIA_ONE_IMAGE`
+there to the immutable `X.Y.Z-BUILD` tag of a release (see [Versions](#versions)). Without the people
+page, remove `invites` from `COMPOSE_PROFILES` there and `VIGIA_ONE_INVITES_URL` from
+`vigia.env`.
+
+### 2. Zitadel (sign-in and invitations)
+
+Everything here can be done in Zitadel's console; the commands below do it through its API and
+print the ids you need. They are the same calls [examples/stack](examples/stack/)'s
+`bootstrap.py` makes. Run them where `curl` and `jq` are installed, with the setup token in `T`
+(read it from your secret store, never type it on the command line):
+
+```sh
+Z=https://id.example.org
+# METHOD PATH [BODY]; ORG=<org id> makes a /management call act in that organization
+api() {
+  curl -s -X "$1" -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
+    ${ORG:+-H "x-zitadel-orgid: $ORG"} --data-binary "${3:-"{}"}" "$Z$2"
+}
+```
+
+`/management/v1/...` acts in the setup token's organization, the administrators' organization,
+unless `ORG` says otherwise.
+
+**a. The project and its roles.** A project `vigia`, with **role assertion** on, and the four
+roles vigia knows:
+
+```sh
+pid=$(api POST /management/v1/projects '{"name":"vigia","projectRoleAssertion":true}' | jq -r .id)
+api POST /management/v1/projects/$pid/roles/_bulk '{"roles":[
+  {"key":"owner","displayName":"owner"},{"key":"admin","displayName":"admin"},
+  {"key":"editor","displayName":"editor"},{"key":"viewer","displayName":"viewer"}]}'
+echo "project id: $pid"
+```
+
+In `vigia.env`: `VIGIA_ONE_OIDC_ORG_ROLES_CLAIM=urn:zitadel:iam:org:project:<project id>:roles`
+(the project's own claim; the generic one mixes every project). In `invites.env`:
+`VIGIA_ONE_INVITES_PROJECT=<project id>`.
+
+**b. The OIDC app.** A web app, code flow, client secret by basic auth, roles in the ID token.
+The redirect URI is vigia's `/auth/callback`; the post-logout URI, vigia's root, lets "sign out"
+end Zitadel's session too (`VIGIA_ONE_OIDC_END_SESSION=on`):
+
+```sh
+api POST /management/v1/projects/$pid/apps/oidc '{
+  "name": "vigia",
+  "redirectUris": ["https://vigia.example.org/auth/callback"],
+  "postLogoutRedirectUris": ["https://vigia.example.org/"],
+  "responseTypes": ["OIDC_RESPONSE_TYPE_CODE"],
+  "grantTypes": ["OIDC_GRANT_TYPE_AUTHORIZATION_CODE"],
+  "appType": "OIDC_APP_TYPE_WEB",
+  "authMethodType": "OIDC_AUTH_METHOD_TYPE_BASIC",
+  "idTokenRoleAssertion": true,
+  "idTokenUserinfoAssertion": true,
+  "accessTokenType": "OIDC_TOKEN_TYPE_BEARER",
+  "devMode": false}' | jq '{clientId, clientSecret}'
+```
+
+The secret shows only once: put `clientId` and `clientSecret` in `VIGIA_ONE_CLIENT_ID` and
+`VIGIA_ONE_CLIENT_SECRET` right away. A new secret:
+`POST /management/v1/projects/$pid/apps/<appId>/oidc_config/_generate_client_secret` (the old
+one stops working).
+
+**c. The administrators' organization and the global admins.** The setup token's organization
+holds the instance's administrators and no client data. Its id goes in
+`VIGIA_ONE_INVITES_ADMIN_ORG` (invitations never touch it). A person's user id goes in
+`VIGIA_ONE_GLOBAL_ADMINS=oidc:<user id>` (and `VIGIA_ONE_INVITES_GLOBAL_ADMINS=<user id>`) to
+let them into every organization; list exact accounts, never a group:
+
+```sh
+api POST /management/v1/users/_search '{"queries":[{"emailQuery":
+  {"emailAddress":"admin@example.org","method":"TEXT_QUERY_METHOD_EQUALS"}}]}' \
+  | jq -r '.result[0] | "user id: \(.id)  administrators org id: \(.details.resourceOwner)"'
+```
+
+**d. The people organization and the invitations' machine user** (skip without the people
+page). New accounts the service creates go to the people organization; a person invited to
+several vigia organizations has one account there. The machine user `vigia-invites` gets
+**exactly** these memberships (nothing less works on Zitadel 4.22, nothing more is needed):
+
+| Where | Role |
+|---|---|
+| the instance | `IAM_OWNER_VIEWER` |
+| the people organization | `ORG_USER_MANAGER` |
+| each client organization (step e) | `ORG_USER_PERMISSION_EDITOR` |
+
+```sh
+people=$(api POST /management/v1/orgs '{"name":"people"}' | jq -r .id)
+uid=$(api POST /management/v1/users/machine '{"userName":"vigia-invites","name":"vigia invitations",
+  "accessTokenType":"ACCESS_TOKEN_TYPE_BEARER"}' | jq -r .userId)
+api POST /admin/v1/members "{\"userId\":\"$uid\",\"roles\":[\"IAM_OWNER_VIEWER\"]}"
+ORG=$people api POST /management/v1/orgs/me/members "{\"userId\":\"$uid\",\"roles\":[\"ORG_USER_MANAGER\"]}"
+api POST /management/v1/users/$uid/pats '{"expirationDate":"2027-12-31T00:00:00Z"}' | jq -r .token
+echo "people org id: $people"
+```
+
+The token printed goes in `VIGIA_ONE_INVITES_CENTRAL_TOKEN`, and the people organization's id in
+`VIGIA_ONE_INVITES_PEOPLE_ORG`. Set `VIGIA_ONE_INVITES_CENTRAL_URL` and `LOGIN_URL` to
+`https://id.example.org`.
+
+**e. A client organization and its grant**, once per vigia organization. The project grant of
+the four roles is what lets the organization's people hold vigia roles:
+
+```sh
+oid=$(api POST /management/v1/orgs '{"name":"Acme"}' | jq -r .id)
+api POST /management/v1/projects/$pid/grants "{\"grantedOrgId\":\"$oid\",\"roleKeys\":[\"owner\",\"admin\",\"editor\",\"viewer\"]}"
+ORG=$oid api POST /management/v1/orgs/me/members "{\"userId\":\"$uid\",\"roles\":[\"ORG_USER_PERMISSION_EDITOR\"]}"   # with invitations
+echo "Acme's id at the central: $oid"
+```
+
+Give the first person a role there (an owner, who then invites the rest on the people page), in
+the console: the organization, *Authorizations*, the `vigia` project and a role.
+
+**The credentials**, what each one is and where it lives:
+
+| Credential | Account | For | Goes in | Required |
+|---|---|---|---|---|
+| setup token | Zitadel's instance owner (`setup` machine user) | the steps above only; keep it off the host afterwards | your secret store | for setup |
+| OIDC client id and secret | the `vigia` OIDC app | signing people in | `VIGIA_ONE_CLIENT_ID`, `VIGIA_ONE_CLIENT_SECRET` (`vigia.env`) | yes |
+| central token | the `vigia-invites` machine user | the invitations service changes accounts and roles at Zitadel | `VIGIA_ONE_INVITES_CENTRAL_TOKEN` (`invites.env` only, never the platform's) | for the people page |
+| invitations token | none: a shared secret | vigia talks to the invitations service | `INVITES_TOKEN` (`.env`) | for the people page |
+| installation token (`vo1_...`) | a vigia installation (step 3) | an app sends its reports | the app's `VIGIA_CENTRAL_TOKEN` | one per app |
+| API token (`vigia-one_...`) | a person or a consumer (step 4) | reading the [API](#api) | your script's secret store | optional |
+
+**Test them** before going on:
+
+```sh
+# the issuer vigia will check: https://id.example.org
+curl -s $Z/.well-known/openid-configuration | jq -r .issuer
+# setup token: "setup" (401: wrong or expired token)
+curl -s -H "Authorization: Bearer $T" $Z/auth/v1/users/me | jq -r .user.userName
+# central token: "vigia-invites", then 200 (403: IAM_OWNER_VIEWER is missing)
+curl -s -H "Authorization: Bearer $CENTRAL_TOKEN" $Z/auth/v1/users/me | jq -r .user.userName
+curl -s -o /dev/null -w '%{http_code}\n' -X POST -H "Authorization: Bearer $CENTRAL_TOKEN" \
+  -H "Content-Type: application/json" -d '{}' $Z/admin/v1/orgs/_search
+# OIDC secret: "invalid_request" (Errors.User.Code.Invalid) means the secret is right;
+# "invalid_client" means a wrong id or secret
+curl -s -u "$CLIENT_ID:$CLIENT_SECRET" -d grant_type=authorization_code -d code=x \
+  -d redirect_uri=https://vigia.example.org/auth/callback $Z/oauth/v2/token | jq -r .error
+```
+
+Installing Zitadel itself, its lockout and SMTP settings, the invitation e-mail's text and a WAF
+in front: [docs/zitadel.md](docs/zitadel.md).
+
+### 3. Organizations and the apps
+
+After the start (step 4), on the vigia host. Bind each organization once to its id at Zitadel
+(the binding never moves), then make an installation per app:
+
+```sh
+docker compose exec vigia /vigia-one org add acme "Acme" --central-id <Acme's id at the central>
+docker compose exec vigia /vigia-one install add acme atualiza "atualiza (office)"
+# installation 1: atualiza at acme (atualiza (office))
+# token (shown once; put it in the app's VIGIA_CENTRAL_TOKEN):
+# vo1_...
+```
+
+Only the token's hash is kept: copy it into your secret store. Then point the app at vigia,
+with the token in an environment variable whose name starts with `VIGIA_CENTRAL_` (rastreia's
+and registra's YAML shown; atualiza and monitora in [docs/integration.md](docs/integration.md)):
+
+```yaml
+vigia_central:
+  url: https://vigia.example.org
+  token_env: VIGIA_CENTRAL_TOKEN
+```
+
+`install list [org]` shows each one's version and last report; `install revoke <id>` refuses its
+token at once. The first send, the tags on the organization's page and common problems:
+[docs/integration.md](docs/integration.md).
+
+### 4. Start
+
+Fill in the rest of `vigia.env` (`VIGIA_ONE_SECRET` with `openssl rand -hex 32`) and
+`invites.env`, then:
+
+```sh
+docker compose pull                 # a `latest` cached from before would otherwise be used as is
+docker compose up -d
+docker compose logs vigia invites   # "vigia-one X listening on :8080", "vigia-one invites X listening on :8080"
+curl -s http://127.0.0.1:8080/healthz                                       # ok
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/api-docs     # 200
+```
+
+PostgreSQL creates vigia's database and role on first boot (`contrib/initdb`), and vigia
+creates its tables at start. Point your HTTPS reverse proxy at `127.0.0.1:8080`
+(`VIGIA_ONE_PORT` in `.env` changes the port) for `vigia.example.org`, set
+`VIGIA_ONE_TRUSTED_PROXIES` to the proxy's address, and allow `POST /api/ingest/v1/*` with JSON
+bodies up to 1 MiB through any WAF. Then:
+
+1. Make the organizations and installations (step 3).
+2. Sign in with an account that has a role in an organization: you land on its page.
+3. Make an API token on `/api-docs` (the menu's **API**) if you need one.
+
+The invitations service has no published port; only vigia reaches it, at `http://invites:8080`.
+
+### Upgrading
+
+Read the [CHANGELOG](CHANGELOG.md), set `VIGIA_ONE_IMAGE` in `.env` to the new release
+(`registry.gutocarvalho.net/images/vigia-one:X.Y.Z-BUILD`, see [Versions](#versions)) and run
+`docker compose up -d`. vigia migrates its own tables at start; there is nothing to apply by
+hand. Both services use the same image, so they move together. If you left the default
+`latest`, `docker compose pull && docker compose up -d` upgrades, but you no longer choose when.
+
+### Settings
+
+- [`vigia.env.example`](vigia.env.example): the platform's settings, each one commented.
+- [`invites.env.example`](invites.env.example): the invitations service's settings.
+- [`.env.example`](.env.example): what `docker-compose.yml` reads (passwords, image, port,
+  profiles); it builds `VIGIA_ONE_DB` and both services' `VIGIA_ONE_INVITES_TOKEN` from it.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `VIGIA_ONE_LISTEN` | `:8080` | address to listen on (`host:port` or `:port`); the healthcheck follows it |
+| `VIGIA_ONE_LANG` | `en` | language when the browser asks for neither pt nor en |
+| `VIGIA_ONE_FAMILY` | `gcn` | the accent color: `gcn` (red) or `bolha` (yellow) |
+| `VIGIA_ONE_DATA_DIR` | `data` (`/data` in the image) | API tokens (`tokens.json`), local accounts, and the SQLite file when `VIGIA_ONE_DB` is not set |
+| `VIGIA_ONE_DB` | `<DATA_DIR>/vigia-one.db` | a `postgres://` DSN, or a SQLite file |
+| `VIGIA_ONE_TRUSTED_PROXIES` | | the reverse proxy whose `X-Forwarded-For` to believe (sign-in and bad-token limits per real address) |
+| `VIGIA_ONE_BASE_URL`, `VIGIA_ONE_SECRET` | | the public URL; the cookie secret (32+ characters) |
+| `VIGIA_ONE_AUTH` | | `oidc` (also `local` or `mastodon`, goweb `auth`) |
+| `VIGIA_ONE_OIDC_ISSUER`, `VIGIA_ONE_CLIENT_ID`, `VIGIA_ONE_CLIENT_SECRET` | | Zitadel's URL and the OIDC app |
+| `VIGIA_ONE_OIDC_ORG_ROLES_CLAIM` | | `urn:zitadel:iam:org:project:<project id>:roles` |
+| `VIGIA_ONE_OIDC_SCOPES` | | `openid profile email` |
+| `VIGIA_ONE_OIDC_END_SESSION` | | `on`: sign out also ends Zitadel's session |
+| `VIGIA_ONE_OIDC_PROMPT` | | `login` (always ask) or `select_account` |
+| `VIGIA_ONE_GLOBAL_ADMINS` | | `oidc:<user id>`, comma separated: who enters every organization |
+| `VIGIA_ONE_INVITES_URL`, `VIGIA_ONE_INVITES_TOKEN` | | the invitations service and its token; unset = no people page |
+
+The invitations service (`vigia-one invites`) reads `VIGIA_ONE_LISTEN` (default `:8080`) and
+`VIGIA_ONE_INVITES_*`: `TOKEN` (the same value the platform has), `CENTRAL_URL` (Zitadel's API),
+`CENTRAL_HOST` (its public host name when the URL is internal), `CENTRAL_TOKEN`, `PROJECT`,
+`PEOPLE_ORG` and `ADMIN_ORG` (ids at Zitadel), `LOGIN_URL` (Zitadel's public URL, for the
+invitation link), `GLOBAL_ADMINS` (user ids), `APP_NAME` (`vigia`), `PER_ORG_HOUR` (20) and
+`TOTAL_HOUR` (100). Its contract is [`invites-openapi.yaml`](invites-openapi.yaml).
+
+### Other ways to run
+
+**On your machine, Zitadel included.** [examples/stack](examples/stack/): `./start.sh` brings up
+vigia, Zitadel, the invitations service, PostgreSQL and a mail catcher on localhost, makes the
+Zitadel objects of step 2 and a demo organization. For trying and developing, not production.
+
+**Containers by hand or Kubernetes.** The image runs as the platform with no command and as the
+invitations service with `invites`. Give the platform a writable volume at `/data` owned by
+65532, a PostgreSQL database it owns, and the settings above; give the service no published
+port and only the platform as client. [docs/zitadel.md](docs/zitadel.md#5-the-invitations-service-optional)
+shows the service with `docker run`.
+
+**From source.** `go build -o vigia-one .`, then run it with the settings above (without
+`VIGIA_ONE_DB` it uses a SQLite file in the data directory).
 
 ## API
 
-A read API in the family's standard (open/gcn/goweb `docs/api-standard.md`, decision
-[0004](docs/decisions/0004-read-api.md)): `/api/v1`, JSON objects that carry `version`, the
-contract at `GET /api/v1/openapi.json` (public). Tokens only, one per consumer, and a token reads
-only the organizations it names:
+A read API in the family's standard: everything the organization pages show, under `/api/v1` on
+vigia's own address, in goweb's API standard (open/gcn/goweb `docs/api-standard.md`, decisions
+[0004](docs/decisions/0004-read-api.md) and [0005](docs/decisions/0005-personal-tokens.md)).
+Tokens only, never the browser session, and **a token reads only the organizations it names**,
+one `org:<slug>` scope each.
+
+### Getting a token
+
+Open **API** in the menu (`/api-docs`). The page documents every route from the contract, signed
+in or not. Signed in, the same page makes a token for the organizations where you hold a role
+(you tick them), for 1, 7 or 30 days, shows it once, and lists and revokes your own tokens.
+Send it as `Authorization: Bearer vigia-one_...`.
+
+There are two kinds of token:
+- **Personal**: made on `/api-docs`, owned by you, at most 10. Removing you from an organization
+  on the people page revokes your tokens for it at once.
+- **Service**: made on the server, one per consumer (a backup, a dashboard, an agent):
 
 ```sh
-vigia-one token add claude --scope read --scope org:gcn   # prints vigia-one_<id>_<secret> once
-# or, signed in: the menu's API page makes your own (decision 0005)
-vigia-one token list
-vigia-one token revoke <id>
-curl -H "Authorization: Bearer $VIGIA_API_TOKEN" https://vigia.example/api/v1/orgs/gcn/monitora
+docker compose exec vigia /vigia-one token add reports --scope read --scope org:acme [--days 90]
+docker compose exec vigia /vigia-one token list
+docker compose exec vigia /vigia-one token revoke <id>
 ```
 
-| Route | What |
+| Scope | Lets the token |
 |---|---|
-| `GET /api/v1/orgs` | the organizations this token may read |
-| `GET /api/v1/orgs/{org}` | installations, their state (active, quiet, never, revoked) and the tiles |
+| `read` (every token) | call the API's routes |
+| `org:<slug>` | read that organization; one per organization (a token with none is refused when made) |
+
+The tokens are in `<VIGIA_ONE_DATA_DIR>/tokens.json` (hashes only).
+
+### Endpoints
+
+| | |
+|---|---|
+| `GET /api/v1/openapi.json` | The contract (OpenAPI 3.1), public; `/api-docs` shows it for people |
+| `GET /api/v1/health` | Health in goweb's standard format (the database); 503 when down |
+| `GET /api/v1/orgs` | The organizations this token may read |
+| `GET /api/v1/orgs/{org}` | Installations, their state (active, quiet, never, revoked) and the tiles |
 | `GET /api/v1/orgs/{org}/monitora` | monitora's last status |
 | `GET /api/v1/orgs/{org}/atualiza` | atualiza's last round |
-| `GET /api/v1/orgs/{org}/rastreia` | findings (`q`, `kev=1`, `open=1`, `limit`, `offset`) |
-| `GET /api/v1/orgs/{org}/registra` | published rounds (`filter=bolha\|gcn\|sec`, `limit`, `offset`) |
-| `GET /api/v1/health` | the database |
+| `GET /api/v1/orgs/{org}/rastreia?q=&kev=1&open=1&limit=&offset=` | Findings, and rastreia's last check |
+| `GET /api/v1/orgs/{org}/registra?filter=bolha\|gcn\|sec&limit=&offset=` | Published rounds |
 
-The menu's **API** link opens `/api-docs`: the documentation (built from `openapi.yaml`) and, signed in, your own tokens (decision 0005).
-The data is what the pages show. An organization the token may not read answers like one that
-doesn't exist (404). The token file is `<VIGIA_ONE_DATA_DIR>/tokens.json`; behind a proxy set
-`VIGIA_ONE_TRUSTED_PROXIES` so bad tokens are counted per real address.
+`limit` is 1 to 200 (50 by default). The data is what the pages show.
+
+### Errors
+
+Errors come as `{"error": "code", "message": "..."}` (goweb's standard body; programs read
+`error`, the message is for people, and may be absent). Every successful answer carries
+`version`. An unknown path under `/api/v1` answers a JSON 404, a wrong method a 405 with
+`Allow`; both need a valid token first (401 without one).
+
+| Status | Code | |
+|---|---|---|
+| 400 | `bad_parameter` | A query parameter out of range |
+| 401 | `unauthorized` | No token, a malformed one, or it ended or was revoked |
+| 403 | `forbidden` | The token lacks the `read` scope |
+| 404 | `not_found` | No such route, or no such organization, or one the token may not read: **every refusal of another organization is the same 404** |
+| 405 | `method_not_allowed` | The route exists with another method |
+| 429 | `too_many_attempts` | Too many bad tokens from one address (counted per real address behind `VIGIA_ONE_TRUSTED_PROXIES`) |
+| 500 | `internal` | Logged on the server; the answer carries no detail |
+
+### Examples
+
+```sh
+TOKEN=vigia-one_...         # from /api-docs, kept in your vault
+API=https://vigia.example.org/api/v1
+
+curl -s -H "Authorization: Bearer $TOKEN" $API/orgs
+curl -s -H "Authorization: Bearer $TOKEN" $API/orgs/acme
+curl -s -H "Authorization: Bearer $TOKEN" $API/orgs/acme/monitora
+
+# critical findings in CISA's KEV catalog with no fix yet
+curl -s -H "Authorization: Bearer $TOKEN" "$API/orgs/acme/rastreia?kev=1&open=1"
+
+# the last security updates published
+curl -s -H "Authorization: Bearer $TOKEN" "$API/orgs/acme/registra?filter=sec&limit=10"
+```
+
+## Pages
+
+Each person lands on the first organization where Zitadel gave them a role, and the header
+switches between them:
+
+- `/<org>/` lists the installations (version, last report, items lost in the app's queue);
+- `/<org>/registra`, the published rounds in the registra's own look (by day, filters for
+  bolha, gcn and security);
+- `/<org>/rastreia`, the critical vulnerabilities rastreia found (score, signals, fix, search
+  and filters) and its last check;
+- `/<org>/atualiza`, what atualiza's last round says to update (counts, the lines, where each
+  runs);
+- `/<org>/monitora`, what monitora's last run found out of the ordinary (counts, alerting and
+  waiting keys, acks).
+
+Pages are in Portuguese and English: the browser's language is used, and the PT/EN links switch
+it (remembered in a cookie). Release notes are at `/release-notes`, and the same data as JSON at
+`/release-notes.json`.
+
+## People
+
+Optional, decision [0003](docs/decisions/0003-invitations.md). With the invitations service
+running, owners and admins get `/<org>/people`. There they invite by e-mail, change roles and
+remove access. Someone without an account at Zitadel gets an e-mail to set a password; someone
+with one just gains the role. Only an owner gives or touches the owner role, nobody changes
+their own, and an organization always keeps an owner. A change counts at the person's next
+sign-in.
+
+## Architecture
+
+**Why it exists.** Each app of the family has its own panel, good for one team. An
+organization with several of them, or someone who looks after several organizations, needs one
+place that keeps them apart. Making each app multi-organization would break them for the people
+who run them alone; a separate platform keeps them simple.
+
+**How it works.**
+
+1. An app queues each change in its own database, in the same transaction, and a worker sends
+   batches to `POST /api/ingest/v1/{component}` (goweb `report`, decision 0013 there).
+2. The token says which organization and which component the batch belongs to; nothing in the
+   batch can say otherwise. Each item is decoded strictly into the kind's type in goweb
+   `report`; the latest batch wins for each key.
+3. A batch id already taken from that installation answers 409, so a resend after a lost answer
+   stores nothing twice. An item that can never be valid is listed in `bad_items` (the app drops
+   it); a kind this version doesn't know yet answers 422 and the app keeps it queued.
+4. The pages read only the organization in their path, and only for someone with a role there
+   (goweb `auth.RequireOrg`). Roles come from the central sign-in (Zitadel): the OIDC app asserts
+   the project's roles on the ID token, and vigia-one reads the project's own roles claim; they
+   are matched on the organization's id at the central, bound once to a slug.
+5. Invitations (optional) go through a second process from the same image,
+   `vigia-one invites`, on a private network beside the platform. It is the only holder of the
+   central's machine token, and asks the central who the person acting is before each change:
+   a flaw in the public platform reaches the service's rules, not the central.
+
+**Components.**
+
+```
+apps in the client's network ──HTTPS, outbound──▶ reverse proxy ──▶ vigia-one ──▶ PostgreSQL
+browser ──HTTPS──────────────────────────────────▶ reverse proxy ──▶ vigia-one
+vigia-one ──private network──▶ vigia-one invites ──▶ the central's API (Zitadel)
+```
+
+**Where data lives.** In PostgreSQL (or one SQLite file): the organizations, the installations
+(the token's SHA-256 only), the latest state of each reported item, the batch ids of the last
+7 days and the counts of items an app dropped. What the apps send is already public data
+(registra sends only published rounds, without authors). API tokens (hashes) and local
+accounts, when used, are in the data directory.
 
 ## Testing and security
 
@@ -129,6 +509,8 @@ merge requests. The image is built and published only from `main`.
 - a panic costs one request a 500 without showing its text;
 - the container healthcheck finds the server whatever form `VIGIA_ONE_LISTEN` takes; bad settings
   are refused at start;
+- the read API held against `openapi.yaml`, and a token never reading an organization it doesn't
+  name;
 - the invitations service against an in-memory central: who may list, invite, change and
   remove (owners, admins, global administrators; never their own role, never the last owner,
   owner only from an owner), the administrators' and people organizations out of reach, new
@@ -146,94 +528,24 @@ decision 0003. No Strix run yet. List here what is actually done, with dates; do
 **Reporting a vulnerability.** Write to contato@gutocarvalho.net. Please don't open a public
 issue for it.
 
-## Architecture
-
-**Why it exists.** Each app of the family has its own panel, good for one team. An
-organization with several of them, or someone who looks after several organizations, needs one
-place that keeps them apart. Making each app multi-organization would break them for the people
-who run them alone; a separate platform keeps them simple.
-
-**How it works.**
-
-1. An app queues each change in its own database, in the same transaction, and a worker sends
-   batches to `POST /api/ingest/v1/{component}` (goweb `report`, decision 0013 there).
-2. The token says which organization and which component the batch belongs to; nothing in the
-   batch can say otherwise. Each item is decoded strictly into the kind's type in goweb
-   `report`; the latest batch wins for each key.
-3. A batch id already taken from that installation answers 409, so a resend after a lost answer
-   stores nothing twice. An item that can never be valid is listed in `bad_items` (the app drops
-   it); a kind this version doesn't know yet answers 422 and the app keeps it queued.
-4. The pages read only the organization in their path, and only for someone with a role there
-   (goweb `auth.RequireOrg`). Roles come from the central sign-in (Zitadel): the OIDC app asserts
-   the project's roles on the ID token, and vigia-one reads the project's own roles claim; they
-   are matched on the organization's id at the central, bound once to a slug.
-
-5. Invitations (optional) go through a second process from the same image,
-   `vigia-one invites`, on a private network beside the platform. It is the only holder of the
-   central's machine token, and asks the central who the person acting is before each change:
-   a flaw in the public platform reaches the service's rules, not the central.
-
-**Components.**
-
-```
-apps in the client's network ──HTTPS, outbound──▶ reverse proxy ──▶ vigia-one ──▶ PostgreSQL
-browser ──HTTPS──────────────────────────────────▶ reverse proxy ──▶ vigia-one
-vigia-one ──private network──▶ vigia-one invites ──▶ the central's API (Zitadel)
-```
-
-**Where data lives.** In PostgreSQL (or one SQLite file): the organizations, the installations
-(the token's SHA-256 only), the latest state of each reported item, the batch ids of the last
-7 days and the counts of items an app dropped. What the apps send is already public data
-(registra sends only published rounds, without authors). Local accounts, when used, are in the
-data directory.
-
-## Install
-
-### Docker image
-
-Public: pulling needs no account. The image is
-[`registry.gutocarvalho.net/images/vigia-one`](https://gitlab.gutocarvalho.net/images/vigia-one/container_registry).
-Each build is tagged `X.Y.Z-BUILD` (immutable: pin this one), `X.Y.Z` and `latest`; the
-versions are in the [CHANGELOG](CHANGELOG.md).
-
-```sh
-docker pull registry.gutocarvalho.net/images/vigia-one:latest
-```
-
-```sh
-cp .env.example .env     # adjust if needed
-docker compose up -d --build
-```
-
-It listens on 127.0.0.1:8080; put it behind your reverse proxy with HTTPS. Sign-in needs an
-OIDC provider: [docs/zitadel.md](docs/zitadel.md). Settings:
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `VIGIA_ONE_LISTEN` | `:8080` | address to listen on (`host:port` or `:port`); the healthcheck follows it |
-| `VIGIA_ONE_LANG` | `en` | language when the browser asks for neither pt nor en |
-| `VIGIA_ONE_DATA_DIR` | `data` | local accounts, and the SQLite file when `VIGIA_ONE_DB` is not set |
-| `VIGIA_ONE_DB` | `<DATA_DIR>/vigia-one.db` | a `postgres://` DSN, or a SQLite file |
-| `VIGIA_ONE_BASE_URL`, `VIGIA_ONE_SECRET`, `VIGIA_ONE_AUTH`... | | sign-in, see goweb `auth` and `.env.example` |
-| `VIGIA_ONE_INVITES_URL`, `VIGIA_ONE_INVITES_TOKEN` | | the invitations service and its token; unset = no people page |
-
-**The invitations service** (`vigia-one invites`, its own container, never behind the public
-proxy) reads `VIGIA_ONE_LISTEN` (default `:8080`) and `VIGIA_ONE_INVITES_*`: `TOKEN` (the same
-value the platform has), `CENTRAL_URL` (the central's API, e.g. `http://central-api:8080`),
-`CENTRAL_HOST` (its public host name when the URL is internal), `CENTRAL_TOKEN` (the machine
-user's token), `PROJECT`, `PEOPLE_ORG` and `ADMIN_ORG` (ids at the central), `LOGIN_URL` (the
-central's public URL, for the invitation link), `GLOBAL_ADMINS` (central user ids, comma
-separated), `PER_ORG_HOUR` (20) and `TOTAL_HOUR` (100). Its contract is
-[`invites-openapi.yaml`](invites-openapi.yaml). The machine user needs `IAM_OWNER_VIEWER` on
-the instance, `ORG_USER_MANAGER` in the people organization and `ORG_USER_PERMISSION_EDITOR`
-in each client organization, nothing more (decision 0003).
-
-The published image is `registry.gutocarvalho.net/images/vigia-one:<X.Y.Z-BUILD>`.
-
 ## Development
 
-See [AGENTS.md](AGENTS.md) for the commands, the map of the code and the rules a change must keep,
-and [docs/decisions/](docs/decisions/) for why the expensive choices were made.
+```sh
+go test -p 1 ./...
+```
+
+Tests use SQLite by default; `GOWEB_TEST_BACKEND=postgres` runs the server tests against
+PostgreSQL (see `.gitlab-ci.yml`), only on a database whose name ends in `_test`.
+[`AGENTS.md`](AGENTS.md) is the guide for changing vigia, by hand or with a coding agent: the
+commands, a map of the code and the rules a change must keep, with the tests that guard each
+one. [docs/decisions/](docs/decisions/) says why the expensive choices were made.
+
+## Versions
+
+`X.Y.Z-BUILD`: `X.Y.Z` in `VERSION`, `BUILD` the pipeline number. The image is
+`registry.gutocarvalho.net/images/vigia-one:X.Y.Z-BUILD` (public: pulling needs no account; also
+tagged `X.Y.Z` and `latest`); pin the `X.Y.Z-BUILD` tag in production. What changed in each one:
+[CHANGELOG](CHANGELOG.md), also at `/release-notes`.
 
 ## License
 

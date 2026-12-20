@@ -2,3 +2,5 @@
 /vigia-one
 .claude/worktrees/
 /data/
+vigia.env
+invites.env

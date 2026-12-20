@@ -13,7 +13,7 @@ docker build --build-arg BUILD=local -t vigia-one:local .
 ```
 
 Run it: `go run .` and open http://127.0.0.1:8080. Settings are VIGIA_ONE_* variables
-(`.env.example`).
+(`vigia.env.example`; `invites.env.example` for `vigia-one invites`).
 
 ## Map
 
@@ -42,7 +42,8 @@ Run it: `go run .` and open http://127.0.0.1:8080. Settings are VIGIA_ONE_* vari
 | `VISUAL.md` | the visual standard (copy from open/gcn/ui) |
 | `server_test.go` | tests for everything above |
 | `.gitlab-ci.yml` | shared security stage + test job + image build on `main` |
-| `Dockerfile`, `docker-compose.yml`, `.env.example` | how it runs |
+| `Dockerfile`, `docker-compose.yml`, `contrib/initdb/` | how it runs: vigia, `invites` and PostgreSQL (database and role made on first boot); the install steps are the README's |
+| `.env.example`, `vigia.env.example`, `invites.env.example` | the compose's values (passwords, image, port, profiles), the platform's settings, the invitations service's settings |
 | `docs/zitadel.md`, `docs/integration.md` | guides: installing the sign-in, connecting the apps (example names only) |
 | `examples/stack/` | the whole stack on localhost (`./start.sh`): compose, `bootstrap.py` (what vigia needs at Zitadel), demo data. Run it after changing sign-in, invitations or the env |
 | `docs/decisions/` | one short file per decision that is expensive to change (data model, sign-in, grants, storage) |

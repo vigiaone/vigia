@@ -1,30 +1,89 @@
-# Put it behind your usual reverse proxy. Settings go in .env (see .env.example).
+# vigia with what it needs on one host: PostgreSQL and the invitations service. The sign-in
+# (Zitadel) runs elsewhere. Step by step: README > Install.
+#
+#   cp .env.example .env                    # passwords, image, port (this file reads it)
+#   cp vigia.env.example vigia.env          # the platform's settings: address, sign-in
+#   cp invites.env.example invites.env      # the invitations service's settings (optional)
+#   docker compose up -d
+#
+# Put vigia behind your HTTPS reverse proxy (127.0.0.1:8080 by default): the sign-in cookie
+# needs HTTPS. The invitations service has no published port: only vigia reaches it.
+# PostgreSQL creates the database and role on first boot only (an empty volume).
+#
+# To try everything on one machine, Zitadel included: examples/stack (./start.sh).
 services:
-  vigia-one:
-    build: .
-    image: vigia-one:local
-    container_name: vigia-one
+  vigia:
+    image: ${VIGIA_ONE_IMAGE:-registry.gutocarvalho.net/images/vigia-one:latest}
+    # build: .              # to build from this checkout instead of pulling the image
     restart: unless-stopped
-    env_file: .env
+    env_file: vigia.env
+    environment:
+      # built from .env, so the passwords live in one place
+      VIGIA_ONE_DB: postgres://vigia_one:${VIGIA_DB_PASSWORD:?set VIGIA_DB_PASSWORD in .env}@postgres:5432/vigia_one?sslmode=disable
+      VIGIA_ONE_INVITES_TOKEN: ${INVITES_TOKEN:-}
+      VIGIA_ONE_DATA_DIR: /data
+    volumes:
+      - data:/data   # API tokens (tokens.json); local accounts with VIGIA_ONE_AUTH=local
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 128m
-    volumes:
-      - ./data:/data   # chown 65532:65532 ./data first
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${VIGIA_ONE_PORT:-8080}:8080"
+    networks: [default, db]
+    depends_on:
+      vigia-data: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
 
-  # People (decision 0003, optional): the invitations service, only on the private network,
-  # with the central's machine token. Set VIGIA_ONE_INVITES_URL=http://vigia-one-invites:8080
-  # in the platform's .env, and the service's own settings in invites.env.
-  # vigia-one-invites:
-  #   image: vigia-one:local
-  #   container_name: vigia-one-invites
-  #   command: ["invites"]
-  #   restart: unless-stopped
-  #   env_file: invites.env
-  #   read_only: true
-  #   cap_drop: [ALL]
-  #   security_opt: ["no-new-privileges:true"]
-  #   mem_limit: 64m
+  # gives the data volume to the user the image runs as (distroless nonroot, 65532)
+  vigia-data:
+    image: busybox:1.37
+    command: ["chown", "65532:65532", "/data"]
+    volumes:
+      - data:/data
+    network_mode: none
+    restart: "no"
+
+  # People (decision 0003, optional): the only holder of the central's machine token. On by
+  # default through COMPOSE_PROFILES=invites in .env; vigia uses it when vigia.env sets
+  # VIGIA_ONE_INVITES_URL=http://invites:8080.
+  invites:
+    image: ${VIGIA_ONE_IMAGE:-registry.gutocarvalho.net/images/vigia-one:latest}
+    profiles: [invites]
+    command: ["invites"]
+    restart: unless-stopped
+    env_file: invites.env
+    environment:
+      VIGIA_ONE_LISTEN: ":8080"
+      VIGIA_ONE_INVITES_TOKEN: ${INVITES_TOKEN:?set INVITES_TOKEN in .env, or remove invites from COMPOSE_PROFILES}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    networks: [default]   # reaches the central; never the database
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      VIGIA_DB_PASSWORD: ${VIGIA_DB_PASSWORD}   # read by contrib/initdb to create the role
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./contrib/initdb:/docker-entrypoint-initdb.d:ro
+    networks: [db]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+networks:
+  default:
+  db:
+    internal: true   # PostgreSQL talks only to vigia
+
+volumes:
+  data:
+  postgres:

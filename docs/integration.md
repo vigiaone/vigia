@@ -18,8 +18,8 @@ credential of the systems it watches.
 On the platform's host (the `vigia-one` binary in the container):
 
 ```sh
-docker exec vigia-one /vigia-one org add acme "Acme" --central-id <the org id at the central>
-docker exec vigia-one /vigia-one install add acme atualiza "atualiza (office)"
+docker compose exec vigia /vigia-one org add acme "Acme" --central-id <the org id at the central>
+docker compose exec vigia /vigia-one install add acme atualiza "atualiza (office)"
 ```
 
 `install add` prints the installation's token **once**: copy it into your secret store. Only its

@@ -333,6 +333,9 @@ the central**. The public platform never calls the central's API.
 
 ### The container
 
+The repository's [`docker-compose.yml`](../docker-compose.yml) already runs it (service `invites`,
+settings in `invites.env`, README > Install). By hand:
+
 ```sh
 docker network create --internal vigia-invites    # platform <-> service only
 docker run -d --name vigia-one-invites --restart unless-stopped \
