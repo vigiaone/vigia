@@ -3,6 +3,13 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.8.1 — 2026-12-20
+
+### Changed
+- The API page's look: the routes legend in its own card (it now explains "public" too),
+  scopes and errors in color, and the examples colored like an editor. Copy still copies the
+  plain text.
+
 ## 0.8.0 — 2026-12-20
 
 ### Added
