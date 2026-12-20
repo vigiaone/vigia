@@ -3,6 +3,32 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.10.1 — 2026-12-20
+
+### Security
+- A registra round carries at most 100 items, and each of its texts a bounded size; a bigger
+  round is refused (`bad_items`). Before, one round could hold some 21,000 empty items, and a
+  registra token could make each read of the organization's registra page or API take
+  gigabytes of memory, for every organization on the platform. Real rounds have up to 16.
+- The registra and rastreia pages and their API routes read a bounded window of the newest
+  data: the newest 1,000 rounds (at most 8 MiB of them) and up to 16 MiB of findings. The
+  counters and `total` describe that window; older rounds stay stored.
+- An item's `upstream` in the API is a web link (http or https) or empty, as on the page.
+  Before, the API returned any value registra sent, `javascript:` included.
+- A local global administrator who is demoted loses the API tokens they made on the API page
+  (goweb 0.26.0). Before, a demoted administrator kept tokens for every organization for up
+  to 30 days. The API now checks the owner of a local account's token on every use: an
+  account deleted, disabled, re-created or demoted below the level it had when it made the
+  token gets 401. Tokens made before this version are checked only against the viewer level,
+  so an administrator demoted earlier should have their tokens revoked
+  (`vigia-one token revoke <id>`).
+
+### Fixed
+- Removing a person on the people page signs them out and revokes their tokens for the
+  organization even when the invitations service's answer is lost after the removal was
+  done: the page checks the member list again. Before, the removal looked failed, and a retry
+  found no member, so the removed person kept their session and tokens.
+
 ## 0.10.0 — 2026-12-20
 
 ### Security

@@ -85,7 +85,7 @@ var funcs = map[string]any{
 	"hasPrefix": strings.HasPrefix,
 	// link: only web links become hrefs (data from the apps is public, not trusted)
 	"link": func(u string) string {
-		if strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://") {
+		if webLink(u) {
 			return u
 		}
 		return ""
@@ -182,12 +182,35 @@ func (s *server) loadInstalls(ctx context.Context, org string, now time.Time) ([
 	return out, st, nil
 }
 
+// readWindow bounds what one read of a kind with many keys decodes (Strix vuln-0003, 20/12):
+// the newest rows, at most rows of them and at most bytes of stored data, counted in the
+// database before anything is read. Older items stay stored; the page, its counters and the
+// API's total describe the window.
+type readWindow struct{ rows, bytes int }
+
+var (
+	// registra: real rounds are 1–3 KB and come about once a day, so 1,000 rounds are years
+	// of them. The row cap bounds what small rounds cost once decoded (at most maxRoundItems
+	// items each): some 40 MB at worst, against more than 5 GiB measured without it.
+	registraWindow = readWindow{rows: 1000, bytes: 8 << 20}
+	// rastreia: findings are about 1 KB, with bounded lists (checkRastreiaFinding), so 16 MiB
+	// holds every finding of a real organization; a cut means thousands of critical findings.
+	rastreiaWindow = readWindow{rows: maxKeys, bytes: 16 << 20}
+)
+
 // loadRegistra is the organization's published rounds (a retracted round leaves the page, as on
 // the registra itself), newest first.
 func (s *server) loadRegistra(ctx context.Context, org string) ([]roundView, error) {
-	items, err := s.st.latest(ctx, org, "registra", report.KindRegistraRound, maxKeys)
+	return s.loadRegistraIn(ctx, org, registraWindow)
+}
+
+func (s *server) loadRegistraIn(ctx context.Context, org string, win readWindow) ([]roundView, error) {
+	items, total, err := s.st.window(ctx, org, "registra", report.KindRegistraRound, win.rows, win.bytes)
 	if err != nil {
 		return nil, err
+	}
+	if len(items) < total {
+		log.Printf("org %s registra: read the newest %d of %d rounds (read window)", org, len(items), total)
 	}
 	var rounds []roundView
 	for _, it := range items {
@@ -197,6 +220,10 @@ func (s *server) loadRegistra(ctx context.Context, org string) ([]roundView, err
 			continue
 		}
 		if rd.Status != "published" {
+			continue
+		}
+		if err := registraSizes(rd); err != nil { // stored before the caps existed
+			log.Printf("org %s round %s: %v", org, it.Key, err)
 			continue
 		}
 		rounds = append(rounds, roundView{ID: it.Key, RegistraRound: rd})
@@ -272,9 +299,16 @@ func (s *server) loadRastreiaRound(ctx context.Context, org string) (rastreiaRou
 
 // loadRastreia is the organization's findings, newest first.
 func (s *server) loadRastreia(ctx context.Context, org string) ([]findingView, error) {
-	items, err := s.st.latest(ctx, org, "rastreia", report.KindRastreiaFinding, maxKeys)
+	return s.loadRastreiaIn(ctx, org, rastreiaWindow)
+}
+
+func (s *server) loadRastreiaIn(ctx context.Context, org string, win readWindow) ([]findingView, error) {
+	items, total, err := s.st.window(ctx, org, "rastreia", report.KindRastreiaFinding, win.rows, win.bytes)
 	if err != nil {
 		return nil, err
+	}
+	if len(items) < total {
+		log.Printf("org %s rastreia: read the newest %d of %d findings (read window)", org, len(items), total)
 	}
 	var fs []findingView
 	for _, it := range items {

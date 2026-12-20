@@ -287,6 +287,13 @@ func TestLinksGuarded(t *testing.T) {
 	if strings.Contains(body, "javascript:") || strings.Contains(body, "data:text") || strings.Contains(body, "ZgotmplZ") {
 		t.Fatalf("unsafe link on the page:\n%s", body)
 	}
+	// the API shows what the page shows: no post_url, no upstream (Strix vuln-0004, 20/12)
+	tok := w.apiToken(t, "read", "org:gcn")
+	res, body = get(t, w.ts.URL+"/api/v1/orgs/gcn/registra", "Authorization", "Bearer "+tok)
+	if res.StatusCode != 200 || !strings.Contains(body, `"app": "a"`) || strings.Contains(body, "javascript:") ||
+		strings.Contains(body, "data:text") || strings.Contains(body, `"upstream"`) || strings.Contains(body, `"post_url"`) {
+		t.Fatalf("unsafe link in the API: %d\n%s", res.StatusCode, body)
+	}
 }
 
 func TestShortName(t *testing.T) {

@@ -4,8 +4,11 @@ import (
 	"context"
 	"html/template"
 	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -158,4 +161,71 @@ func TestPeopleForbiddenView(t *testing.T) {
 	if body := b.String(); !strings.Contains(body, template.HTMLEscapeString(translations["en"]["err_forbidden"])) || strings.Contains(body, "<form method=\"post\" action=\"/alfa/people") {
 		t.Fatalf("forbidden view:\n%s", body)
 	}
+}
+
+// Strix vuln-0002 (20/12): a removal the central applied but whose answer was lost still ends
+// the person's access, and only for someone who was a member of this organization before.
+// removeMember's 200 is what makes change() run endAccess (sessions and tokens).
+func TestRemovalAnswerLost(t *testing.T) {
+	f, svc, _ := newInvitesWorld(t)
+	var lose, abort atomic.Bool // the next DELETE reaches the service, its answer becomes a 504 (lose) or a cut connection (abort)
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete && (lose.Load() || abort.Load()) {
+			rec := httptest.NewRecorder()
+			httputil.NewSingleHostReverseProxy(mustURL(t, svc.URL)).ServeHTTP(rec, r)
+			lose.Store(false)
+			if abort.Swap(false) {
+				panic(http.ErrAbortHandler) // the client gets an error, no answer at all
+			}
+			http.Error(w, "gateway timeout", http.StatusGatewayTimeout)
+			return
+		}
+		httputil.NewSingleHostReverseProxy(mustURL(t, svc.URL)).ServeHTTP(w, r)
+	}))
+	t.Cleanup(proxy.Close)
+	s := &server{invites: newInvitesClient(proxy.URL, svcToken)}
+	ctx := context.Background()
+	rui := "oidc:500000002" // admin of alfa
+
+	// eva, an editor of alfa: the central removes her, the answer is lost
+	lose.Store(true)
+	ans, email, err := s.removeMember(ctx, "alfa", alfaMembers, rui, "500000003")
+	if err != nil || ans.Status != 200 || email != "eva@alfa.example" || f.roleOf("500000003", fcAlfa) != "" {
+		t.Fatalf("lost answer: %v %+v %q, role now %q", err, ans, email, f.roleOf("500000003", fcAlfa))
+	}
+	// the retry: she is no longer a member, so nothing is ended for her a second time
+	if ans, _, _ := s.removeMember(ctx, "alfa", alfaMembers, rui, "500000003"); ans.Status == 200 {
+		t.Fatalf("retry of a removal already done: %+v", ans)
+	}
+	// zé owns beta and was never a member of alfa: alfa's admin naming him ends nothing,
+	// whatever the answer
+	lose.Store(true)
+	if ans, _, _ := s.removeMember(ctx, "alfa", alfaMembers, rui, "500000004"); ans.Status == 200 || f.roleOf("500000004", fcBeta) != "owner" {
+		t.Fatalf("a member of another organization: %+v, beta role %q", ans, f.roleOf("500000004", fcBeta))
+	}
+	lose.Store(false)
+	// a refusal leaves the member in place: not a removal (an admin may not remove an owner)
+	if ans, _, _ := s.removeMember(ctx, "alfa", alfaMembers, rui, "500000001"); ans.Status != 403 || f.roleOf("500000001", fcAlfa) != "owner" {
+		t.Fatalf("an owner by an admin: %+v", ans)
+	}
+	// the connection is cut after the central applied it: the client's error path
+	f.give("500000003", fcAlfa, "viewer")
+	abort.Store(true)
+	if ans, email, err := s.removeMember(ctx, "alfa", alfaMembers, rui, "500000003"); err != nil || ans.Status != 200 || email != "eva@alfa.example" || f.roleOf("500000003", fcAlfa) != "" {
+		t.Fatalf("cut connection: %v %+v %q", err, ans, email)
+	}
+	// the plain path: the service answers 200
+	f.give("500000003", fcAlfa, "viewer")
+	if ans, email, err := s.removeMember(ctx, "alfa", alfaMembers, rui, "500000003"); err != nil || ans.Status != 200 || email != "eva@alfa.example" {
+		t.Fatalf("plain removal: %v %+v %q", err, ans, email)
+	}
+}
+
+func mustURL(t *testing.T, s string) *url.URL {
+	t.Helper()
+	u, err := url.Parse(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
 }

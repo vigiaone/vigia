@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -88,6 +89,17 @@ func TestRegistraClean(t *testing.T) {
 			t.Errorf("host %q kept", bad)
 		}
 	}
+	// upstream: web links only, as the page's link (Strix vuln-0004, 20/12)
+	for _, bad := range []string{"javascript:alert(document.domain)", "JavaScript:alert(1)", "data:text/html,x", "//evil.example", "ftp://x.org", " https://x.org"} {
+		if u := clean(report.RegistraItem{Upstream: bad}).Upstream; u != "" {
+			t.Errorf("upstream %q kept as %q", bad, u)
+		}
+	}
+	for _, good := range []string{"https://example.org/releases/1.2", "http://example.org/notes"} {
+		if u := clean(report.RegistraItem{Upstream: good}).Upstream; u != good {
+			t.Errorf("upstream %q became %q", good, u)
+		}
+	}
 }
 
 func TestRegistraPage(t *testing.T) {
@@ -127,5 +139,133 @@ func TestRegistraPage(t *testing.T) {
 	res.Body.Close()
 	if s := string(body); !strings.Contains(s, "Zonas") || strings.Contains(s, "Cofre") || !strings.Contains(s, "note") {
 		t.Errorf("gcn filter: wrong items or language")
+	}
+}
+
+// Strix vuln-0003 (20/12): a round's size is bounded at ingest. One 64 KiB item held some
+// 21,000 empty items, and every read decoded them all.
+func TestRegistraRoundSizes(t *testing.T) {
+	w := newWorld(t, "gcn")
+	_, token := w.install(t, "gcn", "registra")
+	at := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	rd := func(n int, edit func(*report.RegistraRound)) json.RawMessage {
+		r := report.RegistraRound{Status: "published", PublishedAt: at}
+		for i := range n {
+			r.Items = append(r.Items, report.RegistraItem{App: fmt.Sprintf("app-%d", i), Name: "App", Family: "gcn", From: "1.0", To: "1.1",
+				Upstream: "https://example.org/notes"})
+		}
+		if edit != nil {
+			edit(&r)
+		}
+		b, _ := json.Marshal(r)
+		return b
+	}
+	empty := json.RawMessage(`{"status":"published","published_at":"2026-12-20T12:00:00Z","items":[` + strings.Repeat("{},", 20999) + `{}]}`)
+	if len(empty) > report.MaxItemData {
+		t.Fatalf("the test round is %d bytes, over goweb's item limit", len(empty))
+	}
+	for name, data := range map[string]json.RawMessage{
+		"21,000 empty items": empty,
+		"101 items":          rd(maxRoundItems+1, nil),
+		"a long name":        rd(1, func(r *report.RegistraRound) { r.Items[0].Name = strings.Repeat("n", maxItemName+1) }),
+		"a long version":     rd(1, func(r *report.RegistraRound) { r.Items[0].To = strings.Repeat("9", maxItemShort+1) }),
+		"a long item note":   rd(1, func(r *report.RegistraRound) { r.Items[0].NoteEN = strings.Repeat("x", maxItemNote+1) }),
+		"a long upstream": rd(1, func(r *report.RegistraRound) {
+			r.Items[0].Upstream = "https://x.org/" + strings.Repeat("u", maxRegistraLink)
+		}),
+		"a long round note": rd(1, func(r *report.RegistraRound) { r.Note = strings.Repeat("x", maxRoundNote+1) }),
+		"a long post_url":   rd(1, func(r *report.RegistraRound) { r.PostURL = "https://x.org/" + strings.Repeat("p", maxRegistraLink) }),
+	} {
+		if checkRegistraRound(data) == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	// over the wire: the bad round is listed, as registra expects, and nothing is stored
+	code, body := w.send(t, token, "registra", batch("registra", item("ok", rd(maxRoundItems, nil)), item("bad", empty)))
+	if code != 422 || strings.TrimSpace(body) != `{"bad_items":[1]}` {
+		t.Fatalf("a batch with the empty-items round: %d %s", code, body)
+	}
+	if code, body := w.send(t, token, "registra", batch("registra", item("ok", rd(maxRoundItems, nil)))); code != 202 {
+		t.Fatalf("a round of %d items: %d %s", maxRoundItems, code, body)
+	}
+}
+
+// putItems stores n items of one kind straight in the database (the ingest takes 200 per
+// batch), at i minutes after base: the last one is the newest.
+func putItems(t *testing.T, w *world, org, component, kind string, n int, base time.Time, data func(i int) string) {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := w.st.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	for i := range n {
+		at := base.Add(time.Duration(i) * time.Minute)
+		if _, err := tx.ExecContext(ctx, w.st.q(`INSERT INTO items (org, component, kind, key, at, data, installation_id, received_at)
+  VALUES (?, ?, ?, ?, ?, ?, 1, ?)`), org, component, kind, fmt.Sprintf("k-%05d", i), ts(at), data(i), ts(at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Strix vuln-0003 (20/12): one read decodes a bounded window of the newest items, whatever is
+// stored (400 crafted rounds took the process past 5 GiB in one request).
+func TestReadWindow(t *testing.T) {
+	w := newWorld(t, "gcn")
+	w.install(t, "alfa", "registra")
+	ctx := context.Background()
+	base := time.Now().UTC().Add(-48 * time.Hour).Truncate(time.Second)
+	small := func(i int) string {
+		b, _ := json.Marshal(rv("", base.Add(time.Duration(i)*time.Minute), report.RegistraItem{App: "a", Name: "A", From: "1", To: "2"}).RegistraRound)
+		return string(b)
+	}
+	n := registraWindow.rows + 100
+	putItems(t, w, "alfa", "registra", report.KindRegistraRound, n, base, small)
+	// a round stored before the caps existed, the newest of all: read, then left out
+	if _, err := w.st.db.ExecContext(ctx, w.st.q(`INSERT INTO items (org, component, kind, key, at, data, installation_id, received_at)
+  VALUES ('alfa', 'registra', 'round', 'z-crafted', ?, ?, 1, ?)`), ts(base.Add(48*time.Hour)),
+		`{"status":"published","published_at":"`+base.Add(47*time.Hour).Format(time.RFC3339)+`","items":[`+strings.Repeat("{},", 20999)+`{}]}`, ts(base)); err != nil {
+		t.Fatal(err)
+	}
+	rounds, err := w.s.loadRegistra(ctx, "alfa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rounds) != registraWindow.rows-1 || rounds[0].ID != fmt.Sprintf("k-%05d", n-1) {
+		t.Fatalf("decoded %d rounds (window %d), first %s", len(rounds), registraWindow.rows, rounds[0].ID)
+	}
+	for _, rd := range rounds {
+		if rd.ID == "z-crafted" || rd.ID == "k-00000" {
+			t.Fatalf("%s read", rd.ID)
+		}
+	}
+	// the byte budget, counted in the database: five rounds' worth reads five
+	putItems(t, w, "gamma", "registra", report.KindRegistraRound, 20, base, small)
+	if rounds, err := w.s.loadRegistraIn(ctx, "gamma", readWindow{rows: 1000, bytes: 5 * len(small(19))}); err != nil || len(rounds) != 5 || rounds[0].ID != "k-00019" {
+		t.Fatalf("byte budget: %d rounds, %v", len(rounds), err)
+	}
+	// the API reads the same window: total is the window, not what is stored
+	tok := w.apiToken(t, "read", "org:alfa")
+	res, body := get(t, w.ts.URL+"/api/v1/orgs/alfa/registra?limit=1", "Authorization", "Bearer "+tok)
+	if res.StatusCode != 200 || !strings.Contains(body, fmt.Sprintf(`"total": %d`, registraWindow.rows-1)) {
+		t.Fatalf("API: %d %s", res.StatusCode, body[:min(len(body), 400)])
+	}
+	// rastreia's findings have their window too
+	finding := func(i int) string {
+		b, _ := json.Marshal(report.RastreiaFinding{Product: "nginx", Score: 9.8, Summary: strings.Repeat("s", 500),
+			LastSeen: base.Add(time.Duration(i) * time.Minute)})
+		return string(b)
+	}
+	putItems(t, w, "alfa", "rastreia", report.KindRastreiaFinding, 50, base, finding)
+	fs, err := w.s.loadRastreiaIn(ctx, "alfa", readWindow{rows: maxKeys, bytes: 10 * len(finding(49))})
+	if err != nil || len(fs) != 10 || fs[0].ID != "k-00049" {
+		t.Fatalf("rastreia window: %d findings, %v", len(fs), err)
+	}
+	if fs, err := w.s.loadRastreia(ctx, "alfa"); err != nil || len(fs) != 50 {
+		t.Fatalf("rastreia default window: %d, %v", len(fs), err)
 	}
 }

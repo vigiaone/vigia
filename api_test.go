@@ -6,9 +6,12 @@ import (
 	"encoding/json"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/apidocs"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
+	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -391,5 +394,71 @@ func TestMemberKey(t *testing.T) {
 	member := auth.User{Source: "central", ID: "500000002", Provider: "oidc"}
 	if got := memberKey(actor, member.ID); got != member.Key() {
 		t.Fatalf("memberKey %q, the member's User.Key() %q", got, member.Key())
+	}
+}
+
+// Strix vuln-0001 (20/12), closed by goweb 0.26.0: a local global administrator who mints an
+// org: token and is then demoted loses it. The accounts page revokes it at once; and the API's
+// guard (Auth.RequireBearer) checks the owner on every use, so a demotion that revokes
+// nothing (plain RunCLI) is refused too.
+func TestDemotedAdminLosesTokens(t *testing.T) {
+	w := newWorld(t, "gcn")
+	for _, slug := range []string{"alfa", "beta"} {
+		if err := w.st.orgs.Ensure(context.Background(), auth.Org{Slug: slug, Name: strings.ToUpper(slug)}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tokenRE := regexp.MustCompile(`vigia-one_[0-9a-f]{16}_[A-Za-z0-9_-]+`)
+	post := func(c *http.Client, path string, form url.Values) string {
+		t.Helper()
+		req, _ := http.NewRequest("POST", w.ts.URL+path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		res, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return readAll(res)
+	}
+	mint := func(c *http.Client) string {
+		t.Helper()
+		tok := tokenRE.FindString(post(c, "/api-docs", url.Values{"action": {"create"}, "name": {"x"}, "days": {"30"}, "scope": {"org:alfa", "org:beta"}}))
+		if tok == "" {
+			t.Fatal("no token minted")
+		}
+		return tok
+	}
+	reads := func(tok string) int {
+		t.Helper()
+		res, _ := get(t, w.ts.URL+"/api/v1/orgs/beta", "Authorization", "Bearer "+tok)
+		return res.StatusCode
+	}
+	boss, ana := w.signIn(t, "boss", "admin"), w.signIn(t, "ana", "admin")
+	tok := mint(ana)
+	if code := reads(tok); code != 200 {
+		t.Fatalf("the admin's token before: %d", code)
+	}
+	post(boss, "/admin/users/ana/level", url.Values{"level": {"viewer"}})
+	if code := reads(tok); code != 401 {
+		t.Fatalf("the demoted admin's token: %d", code)
+	}
+	// the guard's own check: a demotion that revokes nothing still ends the token's reads
+	eva := w.signIn(t, "eva", "admin")
+	evaTok := mint(eva)
+	l, err := auth.LocalFromEnv("VIGIA_ONE", os.Getenv, w.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.RunCLI(l.Store, []string{"level", "eva", "viewer"}, strings.NewReader(""), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if toks, _ := w.s.tokens.List(); !slices.ContainsFunc(toks, func(x auth.Token) bool { return x.Owner == "local:eva" }) {
+		t.Fatal("plain RunCLI revoked the token: the guard is not what this tests")
+	}
+	if code := reads(evaTok); code != 401 {
+		t.Fatalf("the token of an admin demoted without revocation: %d", code)
+	}
+	if code := reads(mint(boss)); code != 200 {
+		t.Fatalf("an admin still in place: %d", code)
 	}
 }

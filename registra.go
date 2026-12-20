@@ -49,6 +49,9 @@ func clean(it report.RegistraItem) report.RegistraItem {
 	if !hostRe.MatchString(it.URL) || len(it.URL) > 253 {
 		it.URL = ""
 	}
+	if !webLink(it.Upstream) { // the API shows what the page links (Strix vuln-0004, 20/12)
+		it.Upstream = ""
+	}
 	return it
 }
 

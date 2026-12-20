@@ -16,6 +16,7 @@ import (
 	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/dbkit"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/pgkit"
+	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
 	"gitlab.gutocarvalho.net/open/gcn/goweb/sqlitekit"
 )
 
@@ -297,25 +298,36 @@ type storedItem struct {
 	ReceivedAt time.Time
 }
 
-// latest lists an organization's items of one component and kind, newest first.
+// latest lists an organization's items of one component and kind, newest first, at most limit.
 func (s *store) latest(ctx context.Context, orgSlug, component, kind string, limit int) ([]storedItem, error) {
-	rows, err := s.db.QueryContext(ctx, s.q(`SELECT kind, key, at, data, received_at FROM items
-  WHERE org = ? AND component = ? AND kind = ? ORDER BY at DESC, key DESC LIMIT ?`), orgSlug, component, kind, limit)
+	items, _, err := s.window(ctx, orgSlug, component, kind, limit, limit*report.MaxItemData)
+	return items, err
+}
+
+// window lists an organization's items of one component and kind, newest first: at most limit
+// items and, counted in the database, at most budget bytes of their data (Strix vuln-0003,
+// 20/12: a read must not decode everything 20,000 keys may hold). The older items stay stored
+// but are not read. total is how many items the kind has.
+func (s *store) window(ctx context.Context, orgSlug, component, kind string, limit, budget int) (items []storedItem, total int, err error) {
+	rows, err := s.db.QueryContext(ctx, s.q(`SELECT kind, key, at, data, received_at, total FROM (
+  SELECT kind, key, at, data, received_at, COUNT(*) OVER () AS total,
+    SUM(OCTET_LENGTH(data)) OVER (ORDER BY at DESC, key DESC ROWS UNBOUNDED PRECEDING) AS upto
+  FROM items WHERE org = ? AND component = ? AND kind = ?) t
+  WHERE upto <= ? ORDER BY at DESC, key DESC LIMIT ?`), orgSlug, component, kind, budget, limit)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
-	var out []storedItem
 	for rows.Next() {
 		var it storedItem
 		var at, rec sql.NullString
-		if err := rows.Scan(&it.Kind, &it.Key, &at, &it.Data, &rec); err != nil {
-			return nil, err
+		if err := rows.Scan(&it.Kind, &it.Key, &at, &it.Data, &rec, &total); err != nil {
+			return nil, 0, err
 		}
 		it.At, it.ReceivedAt = dbkit.ParseTime(at), dbkit.ParseTime(rec)
-		out = append(out, it)
+		items = append(items, it)
 	}
-	return out, rows.Err()
+	return items, total, rows.Err()
 }
 
 // pruneBatches forgets batch ids older than keep: a client resends an unacknowledged batch

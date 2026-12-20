@@ -33,6 +33,14 @@ until acknowledged. This platform is the other end, and it holds several organiz
   guard what they show (only web links become links). A kind this version does not know answers
   422 without the list, so the app keeps it queued until the platform is updated. A batch too
   large (body, item count, one item) answers 413, so the app sends less.
+- **Sizes inside an item are bounded too** (Strix 20/12): a registra round carries at most
+  100 items and each string a fixed number of bytes (`registraSizes`), far above what registra
+  sends (40 items in a round it publishes, 16 in the busiest real one); past them the round is
+  in `bad_items`. Every kind's lists are capped the same way.
+- **A read decodes a window, not everything stored** (Strix 20/12): the newest rows, at most a
+  number of rows and of bytes counted in the database (`readWindow`: registra 1,000 rounds and
+  8 MiB, rastreia 16 MiB of findings). Older items stay stored; the pages, their counters and
+  the API's `total` describe the window.
 - **An organization's pages read only that organization** (`/<org>/...`), on their own router
   behind the catch-all so the app's own paths always win, behind goweb's `RequireOrg` (its
   decision 0012): a role there from the central sign-in, or a global administrator. The

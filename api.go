@@ -28,11 +28,10 @@ var openapiDoc []byte
 func orgScope(slug string) string { return "org:" + slug }
 
 func (s *server) apiRoutes(mux *http.ServeMux) *api.Router {
-	guard := func(h http.Handler) http.Handler {
-		return auth.RequireBearer(s.tokens, func(_ *http.Request, e auth.Event) {
-			log.Printf("auth %s %s level=%v %s", e.Kind, e.Account, e.Level, e.Detail)
-		}, h)
-	}
+	// the Auth's guard (goweb 0.26.0), not the package's: with local sign-in on, a token's
+	// local owner is checked on every use (gone, disabled, re-created or demoted below the
+	// level it had when it made the token: 401). Its events go to Config.OnEvent (server.go).
+	guard := func(h http.Handler) http.Handler { return s.auth.RequireBearer(s.tokens, h) }
 	r := api.NewRouter(mux, guard)
 	if err := r.ServeSpec(openapiDoc); err != nil {
 		panic(err) // the embedded document is checked by TestAPIContract
@@ -223,11 +222,17 @@ func (s *server) apiRastreia(w http.ResponseWriter, r *http.Request, o auth.Org)
 	})
 }
 
+// webLink: only http(s) links become links, on the pages (link), in the API (webLinks) and in
+// the items clean keeps.
+func webLink(u string) bool {
+	return strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://")
+}
+
 // webLinks keeps the http(s) links, as the pages' link function does.
 func webLinks(us []string) []string {
 	var out []string
 	for _, u := range us {
-		if strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://") {
+		if webLink(u) {
 			out = append(out, u)
 		}
 	}
@@ -260,7 +265,7 @@ func (s *server) apiRegistra(w http.ResponseWriter, r *http.Request, o auth.Org)
 	shown, st, _ := filterRegistra(rounds, f, time.Now())
 	all := make([]apiRound, 0, len(shown))
 	for _, rd := range shown {
-		if len(webLinks([]string{rd.PostURL})) == 0 {
+		if !webLink(rd.PostURL) {
 			rd.PostURL = ""
 		}
 		all = append(all, apiRound{ID: rd.ID, RegistraRound: rd.RegistraRound})

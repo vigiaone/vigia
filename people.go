@@ -225,7 +225,7 @@ func (s *server) change(w http.ResponseWriter, r *http.Request, action string) {
 		done = "done_changed"
 	case "remove":
 		role = ""
-		ans, err = s.invites.do(r.Context(), "DELETE", base+"/"+url.PathEscape(user), actor, nil, &out)
+		ans, out.Email, err = s.removeMember(r.Context(), p.Org.Slug, base, actor, user)
 		done = "done_removed"
 	}
 	if err != nil {
@@ -244,6 +244,69 @@ func (s *server) change(w http.ResponseWriter, r *http.Request, action string) {
 		log.Printf("people %s %s refused: %d %s", p.Org.Slug, action, ans.Status, ans.Code)
 	}
 	http.Redirect(w, r, p.Org.URL("/people")+"?done="+noticeFor(ans, done), http.StatusSeeOther)
+}
+
+// Time budgets of a removal, about the server's WriteTimeout (30 s): the list before, the
+// removal itself and the list after a failed answer. The removal gets what the service may
+// take: its own 20 s, then its wait for the central's search (settleFor), and a second. Cut
+// shorter, a slow removal would look failed while the service still settles, and the list
+// after it would still show the person; overrunning the WriteTimeout costs only the redirect.
+const (
+	memberCheckTimeout = 2 * time.Second
+	recheckTimeout     = 3 * time.Second
+)
+
+func removeTimeout() time.Duration { return 20*time.Second + settleFor + time.Second }
+
+// removeMember asks the service to remove user from the organization (members is its path)
+// and answers as the service did, with the person's e-mail. A removal whose answer was lost
+// (Strix vuln-0002, 20/12: a timeout or a gateway error after the central applied it) would
+// otherwise never end the person's access: a retry finds no member and answers 404. So the
+// members are listed before; after any answer but 200 they are listed again, and when the
+// person was a member of this organization before and is not after, the removal happened and
+// counts as a 200. Someone who was not a member before never counts: an admin of one
+// organization can't end the sessions of another organization's people by naming their id.
+// Not covered: when either list fails, or the second still shows the person (the central's
+// search may trail the write), the retry finds no member and nothing is ended; they keep
+// their session and tokens as after a removal made at the central (decision 0005).
+func (s *server) removeMember(ctx context.Context, slug, members, actor, user string) (invitesAnswer, string, error) {
+	before, _ := s.memberOf(ctx, members, actor, user, memberCheckTimeout)
+	dctx, cancel := context.WithTimeout(ctx, removeTimeout())
+	defer cancel()
+	var out struct {
+		Email string `json:"email"`
+	}
+	ans, err := s.invites.do(dctx, "DELETE", members+"/"+url.PathEscape(user), actor, nil, &out)
+	if (err == nil && ans.Status == http.StatusOK) || before == nil {
+		return ans, out.Email, err
+	}
+	// detached: the removal may have failed because the request's own context ended
+	after, known := s.memberOf(context.WithoutCancel(ctx), members, actor, user, recheckTimeout)
+	if !known || after != nil {
+		return ans, out.Email, err
+	}
+	log.Printf("people %s remove: the answer was lost (%d %s %v), but the member is gone at the central", slug, ans.Status, ans.Code, err)
+	return invitesAnswer{Status: http.StatusOK}, before.Email, nil
+}
+
+// memberOf is user's row in the organization's members as the service lists them now (nil:
+// not a member). known is false when the service gave no list.
+func (s *server) memberOf(ctx context.Context, members, actor, user string, timeout time.Duration) (m *memberView, known bool) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	var out struct {
+		Members []memberView `json:"members"`
+	}
+	ans, err := s.invites.do(ctx, "GET", members, actor, nil, &out)
+	if err != nil || ans.Status != http.StatusOK {
+		return nil, false
+	}
+	for i := range out.Members {
+		if out.Members[i].UserID == user {
+			return &out.Members[i], true
+		}
+	}
+	return nil, true
 }
 
 // memberKey is a member's key, goweb's User.Key() "<source>:<central id>". The member signs

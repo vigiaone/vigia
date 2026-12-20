@@ -24,13 +24,21 @@ agents without a shell; goweb 0.22.0 brought the family's API page with that (go
   their sessions (goweb 0.25.0 `Auth.RevokeSessions` with the same key, `endAccess`). A
   session carries the roles from sign-in: without this, the removed person could make a new
   30-day token for the organization until the session ended. They sign in again with the
-  roles the central has now. Someone removed directly at the central keeps reading until the
+  roles the central has now. A removal whose answer was lost (a timeout or a gateway error
+  after the central applied it) counts when the members, listed before and again after the
+  failed answer, show the person before and not after (Strix 20/12, `removeMember`); someone
+  who was not a member of this organization before never counts. If either list fails, or
+  the second still shows them, a retry finds no member and ends nothing: as a removal made at
+  the central. Someone removed directly at the central keeps reading until the
   token ends, 30 days at most, and keeps their session until it ends (VIGIA_ONE_SESSION_TTL).
 - **Role change** on the people page ends the person's sessions too (the same reason: a
   demoted admin would keep admin until the session ended); their tokens stay.
 - Ended sessions are kept in `<data dir>/sessions.json` (`VIGIA_ONE_SESSIONS_FILE`), so a
   restart doesn't bring them back; only the server process (the people page) writes it.
-- The API still never reads through a session (0004): only tokens.
+- The API still never reads through a session (0004): only tokens. Its guard is the Auth's
+  (goweb 0.26.0 `Auth.RequireBearer`): a token of a local account is refused once the
+  account is gone, disabled, re-created or below the level it had when it made the token, and
+  a demotion on the accounts page or with `vigia-one user` revokes it (Strix 20/12).
 
 ## Consequences
 

@@ -160,7 +160,8 @@ paths:
       description: |
         Newest last seen first. `stats` counts every finding, before the filters. `round` is
         rastreia's last check (when it ran, its schedule, whether it went well), sent after every
-        check; null until the first one, or with a rastreia older than 0.23.
+        check; null until the first one, or with a rastreia older than 0.23. A read covers the
+        newest findings up to 16 MiB of them (thousands): `stats` and `total` describe that window.
       parameters:
         - $ref: "#/components/parameters/org"
         - name: q
@@ -219,6 +220,8 @@ paths:
       description: |
         Newest first; retracted rounds are left out. With a filter, a round keeps only the
         items that pass and disappears when none does. `stats` counts before the filter.
+        A read covers the newest 1,000 rounds (and at most 8 MiB of them): `stats` and
+        `total` describe that window.
       parameters:
         - $ref: "#/components/parameters/org"
         - name: filter
@@ -475,7 +478,7 @@ components:
               note: {type: string}
               note_en: {type: string}
               url: {type: string, description: A host name, when valid.}
-              upstream: {type: string}
+              upstream: {type: string, description: The release notes (web links only, otherwise empty).}
     Health:
       type: object
       required: [app, version, status, checks]

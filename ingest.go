@@ -50,13 +50,33 @@ func strictDecode(data json.RawMessage, into any) error {
 	return nil
 }
 
+// Sizes of a registra round (Strix vuln-0003, 20/12). Without a cap on the item count, one
+// 64 KiB item held some 21,000 empty items, each a struct of eleven strings once decoded, and
+// every read decoded them all. registra itself sends at most 40 items in a round it publishes
+// (its maxItems), and the busiest real round so far has 16; rounds imported from old posts
+// skip registra's rules, so the caps here sit well above both: a refused item is dropped by
+// registra for good. Strings are capped in bytes, generously: an imported item that did not
+// parse keeps a whole line of the post as its name, and an imported round's note is every
+// other line of the post (posts of up to 2,400 characters).
+const (
+	maxRoundItems   = 100    // items in one round
+	maxRoundNote    = 10_000 // bytes of a round's note, note_en
+	maxItemNote     = 4_000  // bytes of an item's note, note_en
+	maxItemName     = 1_000  // bytes of an item's name
+	maxItemShort    = 200    // bytes of app, component, family, from, to, level
+	maxRegistraLink = 2_000  // bytes of post_url, an item's url and upstream
+)
+
 // checkRegistraRound lists in bad_items only what registra itself never sends: a shape that
-// doesn't decode, a status other than the two public ones, or the dates they need. Content
-// rules (versions, links) stay registra's: rounds imported from old posts carry items with no
-// app or version, and the pages here guard what they show.
+// doesn't decode, a status other than the two public ones, the dates they need, or a round
+// past the sizes above. Content rules (versions, links) stay registra's: rounds imported from
+// old posts carry items with no app or version, and the pages here guard what they show.
 func checkRegistraRound(data json.RawMessage) error {
 	var r report.RegistraRound
 	if err := strictDecode(data, &r); err != nil {
+		return err
+	}
+	if err := registraSizes(r); err != nil {
 		return err
 	}
 	switch r.Status {
@@ -70,6 +90,25 @@ func checkRegistraRound(data json.RawMessage) error {
 		}
 	default:
 		return fmt.Errorf("status %q", r.Status)
+	}
+	return nil
+}
+
+// registraSizes refuses a round past the caps above.
+func registraSizes(r report.RegistraRound) error {
+	if len(r.Items) > maxRoundItems {
+		return fmt.Errorf("%d items, at most %d", len(r.Items), maxRoundItems)
+	}
+	if len(r.Note) > maxRoundNote || len(r.NoteEN) > maxRoundNote || len(r.PostURL) > maxRegistraLink {
+		return errors.New("round note or post_url too long")
+	}
+	for i, it := range r.Items {
+		short := len(it.App) > maxItemShort || len(it.Component) > maxItemShort || len(it.Family) > maxItemShort ||
+			len(it.From) > maxItemShort || len(it.To) > maxItemShort || len(it.Level) > maxItemShort
+		if short || len(it.Name) > maxItemName || len(it.Note) > maxItemNote || len(it.NoteEN) > maxItemNote ||
+			len(it.URL) > maxRegistraLink || len(it.Upstream) > maxRegistraLink {
+			return fmt.Errorf("item %d: a field too long", i)
+		}
 	}
 	return nil
 }
