@@ -214,7 +214,7 @@ func (s *server) handleAPIDocs(w http.ResponseWriter, r *http.Request) {
 // webTokens: a person makes tokens for the organizations where they hold a role (or all, a
 // global administrator); the choices come from the session on every request.
 func (s *server) webTokens() *auth.WebTokens {
-	return &auth.WebTokens{Tokens: s.tokens,
+	return &auth.WebTokens{Tokens: s.tokens, RequireOrg: true,
 		Allow: func(r *http.Request, _ auth.User) bool {
 			ms, err := s.auth.Memberships(r)
 			return err == nil && len(ms) > 0
