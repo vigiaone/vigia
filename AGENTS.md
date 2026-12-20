@@ -1,6 +1,9 @@
 # AGENTS.md — vigia (formerly vigia-one; command, image and VIGIA_ONE_* keep the old name)
 
 
+Before a merge request, run `scripts/pre-pr.sh` (the pipeline's gates, locally, in Docker) and follow
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Commands
 
 ```sh
@@ -8,7 +11,7 @@ gofmt -l .                  # must print nothing
 go vet ./...
 go test -p 1 ./...          # what CI runs (no -race: CI builds with CGO_ENABLED=0)
 go install golang.org/x/vuln/cmd/govulncheck@v1.9.0 && "$(go env GOPATH)/bin/govulncheck" ./...
-~/storage/bin/sec-check .   # the CI security gates, locally
+scripts/pre-pr.sh           # every CI gate, locally (Docker only); --quick while iterating
 docker build --build-arg BUILD=local -t vigia-one:local .
 ```
 

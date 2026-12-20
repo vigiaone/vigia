@@ -540,6 +540,9 @@ PostgreSQL (see `.gitlab-ci.yml`), only on a database whose name ends in `_test`
 commands, a map of the code and the rules a change must keep, with the tests that guard each
 one. [docs/decisions/](docs/decisions/) says why the expensive choices were made.
 
+Before opening a merge request, run `scripts/pre-pr.sh`: it runs every check of the pipeline
+locally, with only Docker and git. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
+
 ## Versions
 
 `X.Y.Z-BUILD`: `X.Y.Z` in `VERSION`, `BUILD` the pipeline number. The image is
