@@ -265,6 +265,8 @@ const alfaMembers = "/api/v1/orgs/" + fcAlfa + "/members"
 func TestInvitesRules(t *testing.T) {
 	f, ts, _ := newInvitesWorld(t)
 	const ana, rui, eva, ze, root = "500000001", "500000002", "500000003", "500000004", "500000099"
+	f.user(root, fcPeople, "root@vigia.example", true) // the global administrator's own account
+	betaMembers := "/api/v1/orgs/" + fcBeta + "/members"
 	cases := []struct {
 		name, method, path, actor, body string
 		status                          int
@@ -283,6 +285,9 @@ func TestInvitesRules(t *testing.T) {
 		{"an admin may not remove an owner", "DELETE", alfaMembers + "/" + ana, rui, "", 403, "forbidden"},
 		{"nobody changes their own role", "PUT", alfaMembers + "/" + rui, rui, `{"role":"editor"}`, 403, "self"},
 		{"not even the owner", "DELETE", alfaMembers + "/" + ana, ana, "", 403, "self"},
+		{"a global administrator does not invite themselves", "POST", betaMembers, root, `{"email":"root@vigia.example","role":"owner"}`, 403, "self"},
+		{"nor does the owner", "POST", alfaMembers, ana, `{"email":"ANA@alfa.example","role":"owner"}`, 403, "self"},
+		{"nor an admin", "POST", alfaMembers, rui, `{"email":"rui@alfa.example","role":"admin"}`, 403, "self"},
 		{"the last owner stays", "PUT", alfaMembers + "/" + ana, root, `{"role":"admin"}`, 409, "last_owner"},
 		{"the last owner is not removed", "DELETE", alfaMembers + "/" + ana, root, "", 409, "last_owner"},
 		{"a role that doesn't exist", "PUT", alfaMembers + "/" + eva, ana, `{"role":"god"}`, 422, "invalid"},
@@ -326,6 +331,9 @@ func TestInvitesRules(t *testing.T) {
 	}
 	if f.roleOf("500000009", fcAlfa) != "" || f.roleOf("500000010", fcAlfa) != "admin" {
 		t.Error("a refused person got or lost a role")
+	}
+	if f.roleOf(root, fcBeta) != "" || f.roleOf(root, fcAlfa) != "" {
+		t.Error("the global administrator gave themselves a role")
 	}
 	if f.roleOf(ze, fcBeta) != "owner" {
 		t.Error("an invitation changed the person's own organization")

@@ -45,7 +45,8 @@ Measured on Zitadel 4.22 (instance roles and organization roles, 2026-12-19):
     administrators' organization or `pessoas` itself as the target;
   - owner and admin may invite; only an owner (or a global administrator, named in the
     service's own settings) may give, change or take away the owner role;
-  - nobody changes or removes their own role, and an organization never loses its last owner;
+  - nobody gives themselves a role (an invitation of their own address included), changes or
+    removes their own, and an organization never loses its last owner;
   - one role per person per organization;
   - hourly limits per organization and per actor, and one for the whole service: for
     invitations (refused attempts count too), and three times that for role changes and

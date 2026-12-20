@@ -233,7 +233,9 @@ func (s *server) change(w http.ResponseWriter, r *http.Request, action string) {
 		ans = invitesAnswer{Status: http.StatusBadGateway, Code: "central"}
 	}
 	if ans.Status == 200 && action == "remove" {
-		s.revokeTokens(user, p.Org.Slug)
+		// the removed person signs in at the same central as the actor (the service takes
+		// only its accounts), so their key is the actor's source and their central id
+		s.revokeTokens(p.User.Source+":"+user, p.Org.Slug)
 	}
 	if ans.Status == 200 {
 		if err := s.st.addPeopleLog(r.Context(), peopleLog{Org: p.Org.Slug, Actor: p.User.Name, Action: action,
@@ -247,15 +249,16 @@ func (s *server) change(w http.ResponseWriter, r *http.Request, action string) {
 }
 
 // revokeTokens drops the tokens a removed person made on the API page for this organization
-// (decision 0005). Owners are "<provider>:<central id>"; the id is the central's own.
-func (s *server) revokeTokens(centralID, slug string) {
+// (decision 0005). owner is the person's exact key, goweb's User.Key() "<source>:<id>": a
+// person with the same id at another provider is someone else and keeps their tokens.
+func (s *server) revokeTokens(owner, slug string) {
 	toks, err := s.tokens.List()
 	if err != nil {
 		log.Printf("people %s: tokens: %v", slug, err)
 		return
 	}
 	for _, tok := range toks {
-		if tok.Owner != "" && strings.HasSuffix(tok.Owner, ":"+centralID) && s.tokens.Has(tok, "org:"+slug) {
+		if owner != "" && tok.Owner == owner && s.tokens.Has(tok, "org:"+slug) {
 			if err := s.tokens.RevokeOwned(tok.Owner, tok.ID); err == nil {
 				log.Printf("people %s: revoked token %s of the removed person", slug, tok.ID)
 			}

@@ -19,7 +19,8 @@ agents without a shell; goweb 0.22.0 brought the family's API page with that (go
   Never a write scope.
 - Owned, 1, 7 or 30 days, at most 10 per person; the value shows once (goweb 0014).
 - **Removal**: when a person is removed from an organization on the people page, their tokens
-  for it are revoked at once (`revokeTokens`). Someone removed directly at the central keeps
+  for it are revoked at once (`revokeTokens`, matching the exact owner key
+  `<source>:<central id>`: the same id at another provider is someone else). Someone removed directly at the central keeps
   reading until the token ends, 30 days at most.
 - The API still never reads through a session (0004): only tokens.
 

@@ -346,6 +346,12 @@ func (v *invites) handleInvite(w http.ResponseWriter, r *http.Request, a actorCt
 		v.refuseAddress(w, a, "more than one account")
 		return
 	}
+	// never one's own role (rule 12): a global administrator without a grant here would
+	// otherwise give themselves one by inviting their own address
+	if p.ID == a.ID {
+		api.Error(w, http.StatusForbidden, "self", "nobody gives themselves a role")
+		return
+	}
 	if p.Org == v.cfg.adminOrg {
 		v.refuseAddress(w, a, "an administrators' account")
 		return

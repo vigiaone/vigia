@@ -3,6 +3,16 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.9.1 — 2026-12-20
+
+### Security
+- Nobody gives themselves a role by invitation: inviting one's own address is refused (403
+  `self`), as changing or removing one's own role already was. Before, a global administrator of the
+  invitations service with no role in an organization could invite their own address and
+  become its owner.
+- Removing a person from an organization revokes only the API tokens of that exact account.
+  Before, an account with the same id at another sign-in provider lost its tokens too.
+
 ## 0.9.0 — 2026-12-20
 
 ### Added

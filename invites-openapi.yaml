@@ -121,6 +121,7 @@ paths:
                 role: {$ref: "#/components/schemas/Role"}
       responses:
         "200": {description: done, content: {application/json: {schema: {$ref: "#/components/schemas/Result"}}}}
+        "403": {description: "only an owner gives owner (forbidden); the address is the actor's own (self)", content: {application/json: {schema: {$ref: "#/components/schemas/Problem"}}}}
         "409": {description: "an address that can not be invited from here, or already a member", content: {application/json: {schema: {$ref: "#/components/schemas/Problem"}}}}
         "422": {description: invalid fields, content: {application/json: {schema: {$ref: "#/components/schemas/Problem"}}}}
         "429": {description: too many invitations this hour, content: {application/json: {schema: {$ref: "#/components/schemas/Problem"}}}}

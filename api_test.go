@@ -278,12 +278,16 @@ func TestAPIWebTokens(t *testing.T) {
 	if len(toks) != 1 || !strings.HasPrefix(toks[0].Owner, "local:") {
 		t.Fatalf("owner: %+v", toks)
 	}
-	// removal from the organization (the people page) drops it; another person's stays
-	w.s.revokeTokens("bia", "gcn")
-	if toks, _ := w.s.tokens.List(); len(toks) != 1 {
-		t.Fatal("someone else's removal revoked it")
+	// removal from the organization (the people page) drops it; another person's stays, and
+	// so does the same id at another provider (the owner matches exactly, not by its end)
+	_, id, _ := strings.Cut(toks[0].Owner, ":")
+	for _, other := range []string{"local:bia", "oidc:" + id, "x" + toks[0].Owner, id, ":" + id, ""} {
+		w.s.revokeTokens(other, "gcn")
+		if toks, _ := w.s.tokens.List(); len(toks) != 1 {
+			t.Fatalf("the removal of %q revoked it", other)
+		}
 	}
-	w.s.revokeTokens(strings.TrimPrefix(toks[0].Owner, "local:"), "gcn")
+	w.s.revokeTokens(toks[0].Owner, "gcn")
 	if res, _ := get(t, w.ts.URL+"/api/v1/orgs/gcn", "Authorization", "Bearer "+m); res.StatusCode != 401 {
 		t.Fatalf("revoked with the removal: %d", res.StatusCode)
 	}
