@@ -3,6 +3,13 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+
+## 0.11.2 — 2026-12-21
+
+### Changed
+- The repository is now `open/vigia/centraliza`, in the vigia family's group, and the Go module
+  path follows. The address app.vigia.one, the image `images/vigia-one`, the command and the
+  `VIGIA_ONE_*` variables stay as they were. No change in behaviour; the old addresses redirect.
 ## 0.11.1 — 2026-12-21
 
 ### Changed

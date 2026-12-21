@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"gitlab.gutocarvalho.net/open/gcn/vigia/internal/relnotes"
+	"gitlab.gutocarvalho.net/open/vigia/centraliza/internal/relnotes"
 )
 
 // testServer runs the real routes, with the real templates, on a local listener.

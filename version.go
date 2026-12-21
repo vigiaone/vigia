@@ -4,7 +4,7 @@ import (
 	_ "embed"
 	"strings"
 
-	"gitlab.gutocarvalho.net/open/gcn/vigia/internal/relnotes"
+	"gitlab.gutocarvalho.net/open/vigia/centraliza/internal/relnotes"
 )
 
 // The version is X.Y.Z-BUILD. X.Y.Z comes from the VERSION file, and CI sets

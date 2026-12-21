@@ -7,7 +7,7 @@ to change it without breaking anything: [AGENTS.md](AGENTS.md). What changed in 
 
 ## Opening a merge request
 
-The project lives on our GitLab: <https://gitlab.gutocarvalho.net/open/gcn/vigia>.
+The project lives on our GitLab: <https://gitlab.gutocarvalho.net/open/vigia/centraliza>.
 
 1. Sign in, fork the project and create a branch from `main`.
 2. Make the change, with a test that fails without it.

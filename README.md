@@ -3,7 +3,7 @@
 The central dashboard of the vigia stack, live at [app.vigia.one](https://app.vigia.one). The
 apps an organization runs in its own network (registra, rastreia, atualiza and monitora) send it
 a summary of what they collect, outbound only, and each organization sees its own data in one
-place, signed in through Zitadel. **Formerly vigia-one:** the repository is now `open/gcn/vigia`;
+place, signed in through Zitadel. **Formerly vigia-one, then open/gcn/vigia:** the repository is now `open/vigia/centraliza`;
 the command (`vigia-one`), the image (`images/vigia-one`) and the `VIGIA_ONE_*` settings keep
 their names, so installs don't change.
 
@@ -75,7 +75,7 @@ Names used below, replace them with yours: `vigia.example.org` (vigia), `id.exam
 - **Docker with compose.** PostgreSQL comes in the compose file.
 
 ```sh
-git clone https://gitlab.gutocarvalho.net/open/gcn/vigia.git && cd vigia
+git clone https://gitlab.gutocarvalho.net/open/vigia/centraliza.git && cd centraliza
 cp .env.example .env                 # passwords, image, port: read by docker compose
 cp vigia.env.example vigia.env       # the platform's settings: filled in step 2
 cp invites.env.example invites.env   # the invitations service's settings: filled in step 2
