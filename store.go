@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
 	"gitlab.gutocarvalho.net/open/base/goweb/dbkit"
 	"gitlab.gutocarvalho.net/open/base/goweb/pgkit"
 	"gitlab.gutocarvalho.net/open/base/goweb/report"
@@ -75,7 +76,9 @@ CREATE TABLE IF NOT EXISTS dropped (
 );
 CREATE INDEX IF NOT EXISTS people_log_org ON people_log (org, id);
 `,
-	panelLinksSchema}
+	panelLinksSchema,
+	// vigia.yaml's last good copy (decision 0009): one row, settings only, never a secret
+	confkit.Schema}
 
 // panel_links: the web address of an installation's own panel, set by the operator
 // (vigia-one install url, decision 0006). A table of its own, not a column: the SQLite schema
@@ -135,7 +138,9 @@ CREATE TABLE IF NOT EXISTS people_log (
   at TIMESTAMPTZ NOT NULL
 );
 CREATE INDEX IF NOT EXISTS people_log_org ON people_log (org, id);
-`}, {Name: "vigia-one-3", SQL: panelLinksSchema}}
+`}, {Name: "vigia-one-3", SQL: panelLinksSchema},
+	// vigia.yaml's last good copy (decision 0009), appended after vigia-one-3
+	confkit.PostgresMigrations[0]}
 
 type store struct {
 	db   *sql.DB

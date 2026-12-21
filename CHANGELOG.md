@@ -4,6 +4,45 @@ All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/);
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
 
+## 0.13.0 — 2026-12-21
+
+No setting to change: without `VIGIA_ONE_CONFIG` vigia starts exactly as 0.12.0, from the
+environment, and so does `vigia-one invites`. One table more in the platform's database
+(`confkit_last_good`), made at start.
+
+### Added
+- **Settings in one file, `vigia.yaml`** (decision 0009). `VIGIA_ONE_CONFIG` names it;
+  `config.example.yaml` has every key, commented, sign-in included (`sign_in:` with the same
+  settings as the `VIGIA_ONE_*` sign-in variables). Unknown keys are refused, and an error names
+  the key, never the value. Secrets stay in the environment; `sign_in.client_secret_env` and
+  `invites.token_env` can read one from another variable.
+- **Reload.** vigia reads the file again every 30 s. `lang` changes at once; any other change
+  waits for a restart, and the log says which keys. A file that doesn't load is refused, the log
+  says why, and the last good one stays in use. Its copy is kept in the database, so a restart
+  on a broken file starts on it.
+
+### Changed
+- With a file, a key it sets wins over its `VIGIA_ONE_*` variable, and the variables still fill
+  in what it leaves out. The start log lists them (`config: still from the environment, ...`).
+  **Reading settings from the environment goes away in the next major:** by then every setting
+  marked `[vigia.yaml: key]` in `vigia.env.example` must be in the file.
+- The `vigia-one` commands (`org`, `install`, `token`, `user`) read the same file as the
+  server, so `vigia-one user` manages the accounts of the sign-in the file describes.
+- Decision 0007 (settings only from the environment) is superseded by 0009.
+
+### Adopting the file
+- Write `vigia.yaml` from `config.example.yaml` with your current values: one key for each
+  variable marked `[vigia.yaml: ...]` in `vigia.env.example`. Leave the secrets out.
+- Put it in a directory the container user (65532) can read, mount the directory read-only
+  (e.g. `/etc/vigia-one/config:/config:ro`) and set `VIGIA_ONE_CONFIG=/config/vigia.yaml`.
+  Replace the file by writing a new one and renaming it over the old.
+- Restart and read the log: `config: <path> (<digest>), sets ...`, and no
+  `still from the environment` line once every setting is in the file.
+- Then delete those variables from the env file, keeping `VIGIA_ONE_LISTEN`,
+  `VIGIA_ONE_DATA_DIR`, `VIGIA_ONE_DB`, `VIGIA_ONE_CONFIG`, `VIGIA_ONE_SECRET`,
+  `VIGIA_ONE_CLIENT_SECRET` and `VIGIA_ONE_INVITES_TOKEN`. The invitations service's env file
+  doesn't change.
+
 ## 0.12.0 — 2026-12-21
 
 ### Added

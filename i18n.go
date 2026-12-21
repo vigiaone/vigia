@@ -449,7 +449,7 @@ var translations = map[string]map[string]string{
 }
 
 // language picks pt or en: ?lang= (remembered in a cookie), then the cookie, then
-// the browser's Accept-Language, then VIGIA_ONE_LANG.
+// the browser's Accept-Language, then VIGIA_ONE_LANG (vigia.yaml's lang, live).
 func (s *server) language(w http.ResponseWriter, r *http.Request) string {
 	if l := r.URL.Query().Get("lang"); translations[l] != nil {
 		http.SetCookie(w, &http.Cookie{Name: langCookie, Value: l, Path: "/", MaxAge: 365 * 24 * 3600,
@@ -465,7 +465,7 @@ func (s *server) language(w http.ResponseWriter, r *http.Request) string {
 			return base
 		}
 	}
-	return s.cfg.lang
+	return s.liveLang()
 }
 
 // withCentral returns the texts with "{central}" replaced by the central sign-in's name.

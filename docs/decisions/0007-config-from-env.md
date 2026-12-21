@@ -1,6 +1,6 @@
 # 0007. Settings stay in VIGIA_ONE_* variables for now
 
-- Status: Accepted
+- Status: Superseded by [0009](0009-config-yaml-first.md)
 - Date: 2026-12-21
 
 ## Context

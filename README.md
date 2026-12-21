@@ -288,29 +288,56 @@ hand. Both services use the same image, so they move together. If you left the d
 
 ### Settings
 
-- [`vigia.env.example`](vigia.env.example): the platform's settings, each one commented.
+- [`config.example.yaml`](config.example.yaml): `vigia.yaml`, every setting of the platform
+  that is not a secret, each one commented (decision 0009). Point `VIGIA_ONE_CONFIG` at it.
+- [`vigia.env.example`](vigia.env.example): the platform's variables, each one commented, with
+  the `vigia.yaml` key that replaces it.
 - [`invites.env.example`](invites.env.example): the invitations service's settings.
 - [`.env.example`](.env.example): what `docker-compose.yml` reads (passwords, image, port,
   profiles); it builds `VIGIA_ONE_DB` and both services' `VIGIA_ONE_INVITES_TOKEN` from it.
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `VIGIA_ONE_LISTEN` | `:8080` | address to listen on (`host:port` or `:port`); the healthcheck follows it |
-| `VIGIA_ONE_LANG` | `en` | language when the browser asks for neither pt nor en |
-| `VIGIA_ONE_FAMILY` | `gcn` | the accent color: `gcn` (red) or `bolha` (yellow) |
-| `VIGIA_ONE_DATA_DIR` | `data` (`/data` in the image) | API tokens (`tokens.json`), ended sessions (`sessions.json`), local accounts, and the SQLite file when `VIGIA_ONE_DB` is not set; must be writable |
-| `VIGIA_ONE_SESSIONS_FILE` | `<DATA_DIR>/sessions.json` | where ended sessions (sign out, removal or role change on the people page) are kept across restarts |
-| `VIGIA_ONE_DB` | `<DATA_DIR>/vigia-one.db` | a `postgres://` DSN, or a SQLite file |
-| `VIGIA_ONE_TRUSTED_PROXIES` | | the reverse proxy whose `X-Forwarded-For` to believe (sign-in and bad-token limits per real address) |
-| `VIGIA_ONE_BASE_URL`, `VIGIA_ONE_SECRET` | | the public URL; the cookie secret (32+ characters) |
-| `VIGIA_ONE_AUTH` | | `oidc` (also `local` or `mastodon`, goweb `auth`) |
-| `VIGIA_ONE_OIDC_ISSUER`, `VIGIA_ONE_CLIENT_ID`, `VIGIA_ONE_CLIENT_SECRET` | | Zitadel's URL and the OIDC app |
-| `VIGIA_ONE_OIDC_ORG_ROLES_CLAIM` | | `urn:zitadel:iam:org:project:<project id>:roles` |
-| `VIGIA_ONE_OIDC_SCOPES` | | `openid profile email` |
-| `VIGIA_ONE_OIDC_END_SESSION` | | `on`: sign out also ends Zitadel's session |
-| `VIGIA_ONE_OIDC_PROMPT` | | `login` (always ask) or `select_account` |
-| `VIGIA_ONE_GLOBAL_ADMINS` | | `oidc:<user id>`, comma separated: who enters every organization |
-| `VIGIA_ONE_INVITES_URL`, `VIGIA_ONE_INVITES_TOKEN` | | the invitations service and its token; unset = no people page |
+**The file and the variables.** Without `VIGIA_ONE_CONFIG` every setting is a variable, as up to
+0.12. With it, a key the file sets wins over its variable and the variables still fill in what
+the file leaves out; the start log lists those (`config: still from the environment, ...`).
+The next major reads settings only from the file. Only in the environment, always:
+`VIGIA_ONE_LISTEN`, `VIGIA_ONE_DATA_DIR`, `VIGIA_ONE_DB`, `VIGIA_ONE_CONFIG` and the secrets
+(`VIGIA_ONE_SECRET`, `VIGIA_ONE_AUTH_KEY`, `VIGIA_ONE_CLIENT_SECRET`,
+`VIGIA_ONE_INVITES_TOKEN`; the file may name another variable for the last two with
+`sign_in.client_secret_env` and `invites.token_env`). The platform reads the file again every
+30 s: `lang` changes at once, anything else waits for a restart (the log names the keys). A
+file that doesn't load is refused with the reason in the log and the last good one stays in
+use, across restarts too (its copy is in the database). The container user (65532) must be
+able to read the file; mount its directory read-only, so a file replaced by rename is seen.
+The `vigia-one` commands read the same file; `vigia-one invites` reads only its variables.
+
+| Variable | `vigia.yaml` | Default | Meaning |
+|---|---|---|---|
+| `VIGIA_ONE_CONFIG` | | | the `vigia.yaml` file; unset = settings only from the variables |
+| `VIGIA_ONE_LISTEN` | | `:8080` | address to listen on (`host:port` or `:port`); the healthcheck follows it |
+| `VIGIA_ONE_LANG` | `lang` | `en` | language when the browser asks for neither pt nor en |
+| `VIGIA_ONE_FAMILY` | `family` | `gcn` | the accent color: `gcn` (red) or `bolha` (yellow) |
+| `VIGIA_ONE_DATA_DIR` | | `data` (`/data` in the image) | API tokens (`tokens.json`), ended sessions (`sessions.json`), local accounts, and the SQLite file when `VIGIA_ONE_DB` is not set; must be writable |
+| `VIGIA_ONE_SESSIONS_FILE` | `sign_in.sessions_file` | `<DATA_DIR>/sessions.json` | where ended sessions (sign out, removal or role change on the people page) are kept across restarts |
+| `VIGIA_ONE_DB` | | `<DATA_DIR>/vigia-one.db` | a `postgres://` DSN, or a SQLite file |
+| `VIGIA_ONE_TRUSTED_PROXIES` | `trusted_proxies` | | the reverse proxy whose `X-Forwarded-For` to believe (sign-in and bad-token limits per real address) |
+| `VIGIA_ONE_BASE_URL` | `base_url` | | the public URL |
+| `VIGIA_ONE_SECRET` | | | the cookie secret (32+ characters) |
+| `VIGIA_ONE_AUTH` | `sign_in.type` | | `oidc` (also `local` or `mastodon`, goweb `auth`) |
+| `VIGIA_ONE_OIDC_ISSUER`, `VIGIA_ONE_CLIENT_ID` | `sign_in.oidc.issuer`, `sign_in.client_id` | | Zitadel's URL and the OIDC app |
+| `VIGIA_ONE_CLIENT_SECRET` | `sign_in.client_secret_env` names it | | the OIDC app's secret |
+| `VIGIA_ONE_OIDC_ORG_ROLES_CLAIM` | `sign_in.oidc.org_roles_claim` | | `urn:zitadel:iam:org:project:<project id>:roles` |
+| `VIGIA_ONE_OIDC_SCOPES` | `sign_in.oidc.scopes` (a list) | | `openid profile email` |
+| `VIGIA_ONE_OIDC_END_SESSION` | `sign_in.oidc.end_session` (`true`) | | `on`: sign out also ends Zitadel's session |
+| `VIGIA_ONE_OIDC_PROMPT` | `sign_in.oidc.prompt` | | `login` (always ask) or `select_account` |
+| `VIGIA_ONE_GLOBAL_ADMINS` | `sign_in.global_admins` (a list) | | `oidc:<user id>`, comma separated: who enters every organization |
+| `VIGIA_ONE_INVITES_URL` | `invites.url` | | the invitations service; unset = no people page |
+| `VIGIA_ONE_INVITES_TOKEN` | `invites.token_env` names it | | the invitations service's token |
+
+goweb's other sign-in variables have a key too: `VIGIA_ONE_AUTH_CONFIG` (`sign_in.providers_file`),
+`VIGIA_ONE_SESSION_TTL`, `VIGIA_ONE_ROLES`, `VIGIA_ONE_OIDC_ROLES_CLAIM`,
+`VIGIA_ONE_OIDC_ROLES_ORG`, `VIGIA_ONE_INSTANCE` (`sign_in.mastodon.instance`),
+`VIGIA_ONE_USERS_FILE` and `VIGIA_ONE_TOTP_LEVEL` (`sign_in.local.*`);
+[`config.example.yaml`](config.example.yaml) lists them all.
 
 The invitations service (`vigia-one invites`) reads `VIGIA_ONE_LISTEN` (default `:8080`) and
 `VIGIA_ONE_INVITES_*`: `TOKEN` (the same value the platform has), `CENTRAL_URL` (Zitadel's API),

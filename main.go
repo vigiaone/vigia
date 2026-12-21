@@ -36,8 +36,9 @@ var templateFS embed.FS
 //go:embed assets
 var assetFS embed.FS
 
-// config holds every setting. All of them come from VIGIA_ONE_* environment variables
-// (see vigia.env.example); nothing is read from disk.
+// config holds every setting. They come from VIGIA_ONE_* environment variables (see
+// vigia.env.example) and, with VIGIA_ONE_CONFIG, from vigia.yaml in front of them
+// (config_file.go, decision 0009).
 type config struct {
 	listen  string // address to listen on, host:port; ":8080" listens on every address
 	lang    string // language when the browser asks for neither pt nor en
@@ -67,14 +68,25 @@ func env(key, fallback string) string {
 	return fallback
 }
 
-// loadConfig reads the settings. withAuth: the web server needs sign-in; the commands don't.
-func loadConfig(withAuth bool) (config, error) {
+// loadConfig reads the settings from the environment alone (no VIGIA_ONE_CONFIG: 0.12 and
+// earlier). withAuth: the web server needs sign-in; the commands don't.
+func loadConfig(withAuth bool) (config, error) { return loadConfigFrom(os.Getenv, withAuth) }
+
+// loadConfigFrom reads and checks every setting through get: the environment, or vigia.yaml's
+// values in front of it (fileSettings.over). Nothing below reads the environment directly.
+func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
+	env := func(key, fallback string) string {
+		if v := get(key); v != "" {
+			return v
+		}
+		return fallback
+	}
 	c := config{
 		listen:  env("VIGIA_ONE_LISTEN", ":8080"),
 		lang:    env("VIGIA_ONE_LANG", "en"),
 		family:  env("VIGIA_ONE_FAMILY", "gcn"),
 		dataDir: env("VIGIA_ONE_DATA_DIR", "data"),
-		central: centralName(os.Getenv("VIGIA_ONE_OIDC_ISSUER")),
+		central: centralName(get("VIGIA_ONE_OIDC_ISSUER")),
 	}
 	c.db = env("VIGIA_ONE_DB", filepath.Join(c.dataDir, "vigia-one.db"))
 	if c.family != "bolha" && c.family != "gcn" {
@@ -86,26 +98,27 @@ func loadConfig(withAuth bool) (config, error) {
 	if _, ok := translations[c.lang]; !ok {
 		return c, fmt.Errorf("VIGIA_ONE_LANG must be pt or en, got %q", c.lang)
 	}
-	p, err := auth.ParseProxies(os.Getenv("VIGIA_ONE_TRUSTED_PROXIES"))
+	p, err := auth.ParseProxies(get("VIGIA_ONE_TRUSTED_PROXIES"))
 	if err != nil {
 		return c, fmt.Errorf("VIGIA_ONE_TRUSTED_PROXIES: %w", err)
 	}
 	c.proxies = p
-	c.invitesURL, c.invitesToken = os.Getenv("VIGIA_ONE_INVITES_URL"), os.Getenv("VIGIA_ONE_INVITES_TOKEN")
+	c.invitesURL, c.invitesToken = get("VIGIA_ONE_INVITES_URL"), get("VIGIA_ONE_INVITES_TOKEN")
 	if c.invitesURL != "" && (!strings.HasPrefix(c.invitesURL, "http://") && !strings.HasPrefix(c.invitesURL, "https://") || len(c.invitesToken) < 32) {
 		return c, fmt.Errorf("VIGIA_ONE_INVITES_URL must be the invitations service's http(s) URL, with VIGIA_ONE_INVITES_TOKEN (32+ characters)")
 	}
 	if withAuth {
 		var err error
-		if c.auth, err = authConfig(os.Getenv, c.dataDir); err != nil {
+		if c.auth, err = authConfig(get, c.dataDir); err != nil {
 			return c, err
 		}
 	}
 	return c, nil
 }
 
-// authConfig is the sign-in from VIGIA_ONE_* (and VIGIA_ONE_AUTH_CONFIG, when set): the
-// server's and the user command's, so both see the same local provider, its id and its file.
+// authConfig is the sign-in from VIGIA_ONE_* (and VIGIA_ONE_AUTH_CONFIG, when set), read
+// through getenv (the environment, or vigia.yaml in front of it): the server's and the user
+// command's, so both see the same local provider, its id and its file.
 func authConfig(getenv func(string) string, dataDir string) (auth.Config, error) {
 	ac, err := auth.FromEnv("VIGIA_ONE", getenv, dataDir)
 	if err != nil {
@@ -168,7 +181,9 @@ func healthcheck() int {
 
 const usage = `vigia-one: the central platform the family's apps report to.
 
-  vigia-one                         serve (settings: VIGIA_ONE_* variables, see vigia.env.example)
+  vigia-one                         serve (settings: VIGIA_ONE_CONFIG's vigia.yaml, see
+                                    config.example.yaml, over VIGIA_ONE_* variables, see
+                                    vigia.env.example)
   vigia-one -healthcheck            probe the local server (container healthcheck)
   vigia-one invites                 the invitations service (decision 0003; VIGIA_ONE_INVITES_*)
   vigia-one org add <slug> <name> [--central-id ID]
@@ -204,11 +219,7 @@ func main() {
 	if *health {
 		os.Exit(healthcheck())
 	}
-	cfg, err := loadConfig(true)
-	if err != nil {
-		log.Fatal(err)
-	}
-	st, err := openStore(cfg.db)
+	cfg, st, cf, err := startConfig()
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -232,6 +243,10 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if cf != nil {
+		go cf.rl.Run(ctx, configEvery, func(f fileSettings) { s.applyConfig(cf, f) },
+			func(err error) { log.Printf("config: new file refused, the last good one stays: %v", err) })
+	}
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -295,15 +310,19 @@ func runCommand(args []string, stdin io.Reader, out io.Writer) error {
 	if args[0] == "invites" { // its own settings; no database, no sign-in
 		return runInvites()
 	}
-	cfg, err := loadConfig(false)
+	cfg, get, st, err := commandConfig(args[0] == "user")
 	if err != nil {
 		return err
 	}
+	if st != nil {
+		defer st.Close()
+	}
 	if args[0] == "user" {
 		// the server's own sign-in config, so the accounts are the ones it signs in (the same
-		// provider id and file); only the address may be missing, as the CLI never uses it
+		// provider id and file, vigia.yaml included); only the address may be missing, as the
+		// CLI never uses it
 		getenv := func(k string) string {
-			if v := os.Getenv(k); v != "" || k != "VIGIA_ONE_BASE_URL" {
+			if v := get(k); v != "" || k != "VIGIA_ONE_BASE_URL" {
 				return v
 			}
 			return "https://cli.invalid"
@@ -319,11 +338,6 @@ func runCommand(args []string, stdin io.Reader, out io.Writer) error {
 		l.Tokens = cfg.apiTokens() // deleting or disabling an account revokes its web tokens
 		return l.CLI().Run(args[1:], stdin, out)
 	}
-	st, err := openStore(cfg.db)
-	if err != nil {
-		return err
-	}
-	defer st.Close()
 	ctx, now := context.Background(), time.Now()
 	if args[0] == "token" {
 		if err := checkTokenOrgs(ctx, st, args[1:]); err != nil {

@@ -27,6 +27,9 @@ type server struct {
 	tokens      *auth.Tokens   // the read API's tokens (decision 0004)
 	texts       map[string]map[string]string
 	localID     string // the local accounts provider's id; "" without local accounts
+
+	// vigia.yaml's lang once a new file changes it (liveLang)
+	lang liveString
 }
 
 func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) {

@@ -1,0 +1,59 @@
+# vigia.yaml — every setting of the platform that is not a secret, in one file (decision 0009).
+# Copy it to vigia.yaml, set your values and point VIGIA_ONE_CONFIG at it. Each key stands for
+# one VIGIA_ONE_* variable (vigia.env.example) and is checked the same way. Unknown keys are
+# refused; an error names the key, never the value.
+#
+# In 0.x a key the file sets wins over its variable, and the variables still fill in what the
+# file leaves out (the start log lists them). The next major reads settings only from the file.
+#
+# Never here: VIGIA_ONE_LISTEN, VIGIA_ONE_DATA_DIR, VIGIA_ONE_DB, VIGIA_ONE_CONFIG, the secrets
+# (VIGIA_ONE_SECRET, VIGIA_ONE_AUTH_KEY, the client secret, the invitations token) and the
+# invitations service's own settings (vigia-one invites reads only its variables). A key ending
+# in _env names the variable that holds a secret: its own (the default) or one outside
+# VIGIA_ONE_*.
+#
+# The server reads the file again every 30 s. lang changes at once; anything else waits for a
+# restart (the log says which keys). A file that doesn't load is refused and the last good one
+# stays in use, across restarts too (kept in the database).
+
+# The public address, https (the sign-in cookies are Secure).
+base_url: https://vigia.example.org
+
+# When the browser asks for neither pt nor en. Live.
+lang: en
+
+# The look: gcn (red) or bolha (yellow). VISUAL.md.
+family: gcn
+
+# The reverse proxy's addresses or ranges, so the sign-in and API limits count per real client.
+trusted_proxies: [172.18.0.0/16]
+
+# People (decision 0003, optional): the invitations service. Without url, no people page.
+invites:
+  url: http://invites:8080
+  token_env: VIGIA_ONE_INVITES_TOKEN     # the variable with the token both sides share
+
+# Sign-in (goweb auth). The same settings as the VIGIA_ONE_* sign-in variables.
+sign_in:
+  type: oidc                             # oidc | local | mastodon
+  # providers_file: /config/auth.yaml    # instead of type: goweb's file with several providers
+  session_ttl: 4h
+  sessions_file: /data/sessions.json     # ended sessions (default <data dir>/sessions.json)
+  global_admins: ["oidc:000000000000000000"]  # oidc:<user id at the central>: every organization
+  roles: []                              # Name=admin|editor|viewer; optional with org_roles_claim
+  client_id: "<the OIDC app's clientId>"
+  client_secret_env: VIGIA_ONE_CLIENT_SECRET
+  oidc:
+    issuer: https://id.example.org
+    scopes: [openid, profile, email]
+    roles_claim: groups
+    # The roles per organization (goweb 0012): the project's own claim at the central.
+    org_roles_claim: urn:zitadel:iam:org:project:<project id>:roles
+    # roles_org: "<organization id>"     # instead of org_roles_claim: one organization's roles
+    end_session: true                    # signing out also ends the central's session
+    prompt: login                        # login | select_account
+  mastodon:
+    instance: https://mastodon.example   # with type: mastodon
+  local:                                 # with type: local (VIGIA_ONE_AUTH_KEY in the environment)
+    users_file: /data/users.json
+    totp_level: admin                    # viewer | editor | admin | off

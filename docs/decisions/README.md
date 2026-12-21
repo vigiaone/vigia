@@ -12,3 +12,15 @@ don't need one.
 - Write it in the same commit as the change it explains, or before it.
 
 Small apps may never have more than [0001](0001-record-decisions.md). That is fine.
+
+## Index
+
+- [0001](0001-record-decisions.md) Record expensive decisions here
+- [0002](0002-ingest-and-organizations.md) What the apps send, and whose it is
+- [0003](0003-invitations.md) Invitations: the page here, the privileged account in a service of its own
+- [0004](0004-read-api.md) A read API with tokens bound to organizations
+- [0005](0005-tokens-on-the-api-page.md) People make their own read tokens on the API page
+- [0006](0006-panel-links.md) Each module page links the app's own panel
+- [0007](0007-config-from-env.md) Settings stay in VIGIA_ONE_* variables for now (superseded by 0009)
+- [0008](0008-prune-in-the-web-process.md) The web process prunes old batch ids itself
+- [0009](0009-config-yaml-first.md) Settings in vigia.yaml, over the environment for 0.x
