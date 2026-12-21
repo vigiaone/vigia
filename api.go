@@ -129,6 +129,7 @@ type apiInstall struct {
 	CreatedAt  *string `json:"created_at"`
 	LastSeenAt *string `json:"last_seen_at"`
 	RevokedAt  *string `json:"revoked_at"`
+	PanelURL   string  `json:"panel_url"` // the app's own panel (decision 0006), "" when none
 }
 
 func (s *server) apiOrgSummary(w http.ResponseWriter, r *http.Request, o auth.Org) {
@@ -141,7 +142,7 @@ func (s *server) apiOrgSummary(w http.ResponseWriter, r *http.Request, o auth.Or
 	for _, in := range ins {
 		items = append(items, apiInstall{ID: in.ID, Component: in.Component, Name: in.Name, Instance: in.Instance,
 			AppVersion: in.AppVersion, State: in.State, Cadence: in.Cadence, EveryHours: in.Every, Dropped: in.Dropped,
-			CreatedAt: api.Time(in.CreatedAt), LastSeenAt: api.Time(in.LastSeenAt), RevokedAt: api.Time(in.RevokedAt)})
+			CreatedAt: api.Time(in.CreatedAt), LastSeenAt: api.Time(in.LastSeenAt), RevokedAt: api.Time(in.RevokedAt), PanelURL: panelURLOf(in)})
 	}
 	api.JSON(w, http.StatusOK, map[string]any{
 		"version": version, "org": orgRef(o),
@@ -226,6 +227,14 @@ func (s *server) apiRastreia(w http.ResponseWriter, r *http.Request, o auth.Org)
 // the items clean keeps.
 func webLink(u string) bool {
 	return strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://")
+}
+
+// panelURLOf is an installation's panel as its page links it: live and a web link, else "".
+func panelURLOf(in installView) string {
+	if !in.RevokedAt.IsZero() || !webLink(in.PanelURL) {
+		return ""
+	}
+	return in.PanelURL
 }
 
 // webLinks keeps the http(s) links, as the pages' link function does.

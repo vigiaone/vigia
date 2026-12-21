@@ -92,6 +92,19 @@ and in `watch.env`, next to the other secrets: `VIGIA_CENTRAL_TOKEN=<token>`. No
 restart: monitora runs from a timer, and the next run sends (and creates the queue's table in
 its database). An error only goes to monitora's log (`vigia central: ...`).
 
+### The panel link
+
+Each module page in vigia can link the app's own panel, where alerts and notifications are
+set up (decision 0006). Set it after the installation exists:
+
+```sh
+vigia-one install url <id> https://monitora.example.org/
+vigia-one install url <id> --clear
+```
+
+The address may be on the client's internal network (`http://10.0.0.5:8080/`): the link then
+opens only from there or over the VPN.
+
 ## 3. The first send
 
 From then on each app sends what changes. To send what it already has:

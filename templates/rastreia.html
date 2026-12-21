@@ -5,6 +5,7 @@
   <h1>{{$.T.rastreia}}</h1>
   <p class="lede">{{$.T.rastreia_lede}}</p>
   {{with .Last.Round}}<p class="small">{{$.T.last_check}} {{date .At}} · {{if eq .EveryHours 24}}{{$.T.cad_daily}}{{else}}{{printf $.T.cad_every .EveryHours}}{{end}} · {{if .OK}}{{$.T.round_ok}}{{else}}{{printf $.T.round_failed .Errors}}{{end}}</p>{{end}}
+  {{template "panels" $}}
 </section>
 
 <div class="tiles">

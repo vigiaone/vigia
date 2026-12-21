@@ -120,3 +120,6 @@ form.invite input{min-width:18rem}
 @media (max-width:760px){.probs table{min-width:620px}}
 
 /* /api-docs: the API's routes */
+.panels{margin-top:14px}
+.panels p{margin:0 0 6px}
+.panels .btn{margin:0 6px 6px 0}

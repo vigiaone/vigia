@@ -34,3 +34,7 @@
 </body>
 </html>
 {{end}}
+{{define "panels"}}{{if .Panels}}<div class="panels">
+  <p>{{range .Panels}}<a class="btn secondary" href="{{link .URL}}" target="_blank" rel="noopener noreferrer">{{$.T.open_panel}}{{if gt (len $.Panels) 1}}: {{.Name}}{{end}} ↗</a> {{end}}</p>
+  <p class="small">{{.T.panel_hint}}</p>
+</div>{{end}}{{end}}

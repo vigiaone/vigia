@@ -3,6 +3,16 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.11.0 — 2026-12-21
+
+### Added
+- Each module page (registra, rastreia, atualiza, monitora) links the app's own panel, where
+  new alerts and notifications are set up, with a note that the panel has its own sign-in
+  and may need the internal network or the VPN. The organization page links it beside the
+  installation, and the API returns `panel_url` with each installation. The operator sets it
+  with `vigia-one install url <id> <address>` (http or https; `--clear` removes it), and
+  `install list` shows it (decision 0006).
+
 ## 0.10.1 — 2026-12-20
 
 ### Security

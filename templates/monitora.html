@@ -5,6 +5,7 @@
   <h1>{{$.T.monitora}}</h1>
   <p class="lede">{{$.T.monitora_lede}}</p>
   {{with .Status}}<span class="stamp"><i></i>{{$.T.m_last_run}} {{.At.UTC.Format "2006-01-02 15:04"}} UTC</span>{{end}}
+  {{template "panels" $}}
 </section>
 
 {{if not .Status}}<p class="small">{{$.T.monitora_none}}</p>{{else}}{{$v := .}}{{with .Status}}

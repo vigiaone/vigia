@@ -156,6 +156,7 @@ type page struct {
 	Rastreia *rastreiaView
 	Atualiza *atualizaView
 	Monitora *monitoraView
+	Panels   []panelLink // the module page's links to the app's own panels (decision 0006)
 	OrgStats orgStats
 	People   *peopleView
 	Invites  bool          // the people page exists (VIGIA_ONE_INVITES_URL)

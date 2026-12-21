@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -73,7 +74,17 @@ CREATE TABLE IF NOT EXISTS dropped (
   at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS people_log_org ON people_log (org, id);
-`}
+`,
+	panelLinksSchema}
+
+// panel_links: the web address of an installation's own panel, set by the operator
+// (vigia-one install url, decision 0006). A table of its own, not a column: the SQLite schema
+// runs on every start, and CREATE TABLE IF NOT EXISTS is the statement that can.
+const panelLinksSchema = `CREATE TABLE IF NOT EXISTS panel_links (
+  installation_id BIGINT PRIMARY KEY REFERENCES installations(id),
+  url TEXT NOT NULL
+);
+`
 
 var pgSchema = []pgkit.Migration{{Name: "vigia-one-1", SQL: `
 CREATE TABLE IF NOT EXISTS installations (
@@ -124,7 +135,7 @@ CREATE TABLE IF NOT EXISTS people_log (
   at TIMESTAMPTZ NOT NULL
 );
 CREATE INDEX IF NOT EXISTS people_log_org ON people_log (org, id);
-`}}
+`}, {Name: "vigia-one-3", SQL: panelLinksSchema}}
 
 type store struct {
 	db   *sql.DB
@@ -186,6 +197,7 @@ type installation struct {
 	AppVersion string
 	Instance   string
 	RevokedAt  time.Time
+	PanelURL   string // the app's own panel (panel_links), "" when none was set
 }
 
 // addInstallation creates an installation and returns its token, shown once: only its hash
@@ -231,12 +243,15 @@ func (s *store) addInstallation(ctx context.Context, orgSlug, component, name st
 	return in, token, err
 }
 
-const installationCols = `id, org, component, name, created_at, last_seen_at, app_version, instance, revoked_at`
+const installationCols = `i.id, i.org, i.component, i.name, i.created_at, i.last_seen_at, i.app_version, i.instance, i.revoked_at, COALESCE(l.url, '')`
+
+// installationsFrom joins each installation to its panel link, if it has one.
+const installationsFrom = ` FROM installations i LEFT JOIN panel_links l ON l.installation_id = i.id`
 
 func scanInstallation(sc interface{ Scan(...any) error }) (installation, error) {
 	var in installation
 	var created, seen, revoked sql.NullString
-	err := sc.Scan(&in.ID, &in.Org, &in.Component, &in.Name, &created, &seen, &in.AppVersion, &in.Instance, &revoked)
+	err := sc.Scan(&in.ID, &in.Org, &in.Component, &in.Name, &created, &seen, &in.AppVersion, &in.Instance, &revoked, &in.PanelURL)
 	in.CreatedAt, in.LastSeenAt, in.RevokedAt = dbkit.ParseTime(created), dbkit.ParseTime(seen), dbkit.ParseTime(revoked)
 	return in, err
 }
@@ -246,8 +261,8 @@ func (s *store) installationByToken(ctx context.Context, token string) (installa
 	if !strings.HasPrefix(token, tokenPrefix) || len(token) > 100 {
 		return installation{}, errNotFound
 	}
-	in, err := scanInstallation(s.db.QueryRowContext(ctx, s.q(`SELECT `+installationCols+` FROM installations
-  WHERE token_hash = ? AND revoked_at IS NULL`), hashToken(token)))
+	in, err := scanInstallation(s.db.QueryRowContext(ctx, s.q(`SELECT `+installationCols+installationsFrom+`
+  WHERE i.token_hash = ? AND i.revoked_at IS NULL`), hashToken(token)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return in, errNotFound
 	}
@@ -256,9 +271,9 @@ func (s *store) installationByToken(ctx context.Context, token string) (installa
 
 // installations lists them; org "" lists every organization's (the command line, a global admin).
 func (s *store) installations(ctx context.Context, orgSlug string) ([]installation, error) {
-	q, args := `SELECT `+installationCols+` FROM installations ORDER BY org, id`, []any{}
+	q, args := `SELECT `+installationCols+installationsFrom+` ORDER BY i.org, i.id`, []any{}
 	if orgSlug != "" {
-		q, args = `SELECT `+installationCols+` FROM installations WHERE org = ? ORDER BY id`, []any{orgSlug}
+		q, args = `SELECT `+installationCols+installationsFrom+` WHERE i.org = ? ORDER BY i.id`, []any{orgSlug}
 	}
 	rows, err := s.db.QueryContext(ctx, s.q(q), args...)
 	if err != nil {
@@ -285,6 +300,42 @@ func (s *store) revokeInstallation(ctx context.Context, id int64, now time.Time)
 		return errNotFound
 	}
 	return nil
+}
+
+// checkPanelURL: an http(s) address with a host, no credentials, one short line. The link is
+// set by the operator, but it lands on every member's pages, so it is held to what a link
+// there may be. http is allowed: a panel on an internal network often has no TLS, and the
+// person reaches it from there or over the VPN.
+func checkPanelURL(raw string) error {
+	if len(raw) > 300 || strings.ContainsAny(raw, " \r\n\t\"'<>\\") {
+		return errors.New("a panel address of at most 300 characters, with no spaces or quotes")
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.Opaque != "" {
+		return errors.New("a panel address like https://panel.example.org/ (http or https, a host, no user or password)")
+	}
+	return nil
+}
+
+// setPanelURL sets the panel address of a live installation; "" removes it.
+func (s *store) setPanelURL(ctx context.Context, id int64, raw string) error {
+	var live int
+	if err := s.db.QueryRowContext(ctx, s.q(`SELECT COUNT(*) FROM installations WHERE id = ? AND revoked_at IS NULL`), id).Scan(&live); err != nil {
+		return err
+	}
+	if live == 0 {
+		return errNotFound
+	}
+	if raw == "" {
+		_, err := s.db.ExecContext(ctx, s.q(`DELETE FROM panel_links WHERE installation_id = ?`), id)
+		return err
+	}
+	if err := checkPanelURL(raw); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, s.q(`INSERT INTO panel_links (installation_id, url) VALUES (?, ?)
+  ON CONFLICT (installation_id) DO UPDATE SET url = excluded.url`), id, raw)
+	return err
 }
 
 // ---- what the installations report

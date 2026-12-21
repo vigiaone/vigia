@@ -151,6 +151,9 @@ const usage = `vigia-one: the central platform the family's apps report to.
                                     an installation of an app at a client; prints its token once
   vigia-one install list [org]
   vigia-one install revoke <id>
+  vigia-one install url <id> <http(s)-address> | install url <id> --clear
+                                    the address of the app's own panel, linked on its page here
+                                    (where alerts and notifications are set up; decision 0006)
   vigia-one user ...                local accounts (VIGIA_ONE_AUTH=local), as the family's apps
   vigia-one token add <name> --scope read --scope org:<slug> [--scope org:<slug>]... [--days N]
                                     a read API token (decision 0004) for the organizations named;
@@ -344,7 +347,7 @@ func runCommand(args []string, stdin io.Reader, out io.Writer) error {
 			if !in.RevokedAt.IsZero() {
 				state = "revoked"
 			}
-			fmt.Fprintf(out, "%d\t%s\t%s\t%s\t%s\n", in.ID, in.Org, in.Component, in.Name, state)
+			fmt.Fprintf(out, "%d\t%s\t%s\t%s\t%s\t%s\n", in.ID, in.Org, in.Component, in.Name, state, in.PanelURL)
 		}
 		return nil
 	case "install revoke":
@@ -359,6 +362,30 @@ func runCommand(args []string, stdin io.Reader, out io.Writer) error {
 			return err
 		}
 		fmt.Fprintf(out, "installation %d revoked\n", id)
+		return nil
+	case "install url":
+		if len(args) != 4 {
+			return errors.New("usage: vigia-one install url <id> <http(s)-address> | install url <id> --clear")
+		}
+		id, err := strconv.ParseInt(args[2], 10, 64)
+		if err != nil {
+			return errors.New("usage: vigia-one install url <id> <http(s)-address> | install url <id> --clear")
+		}
+		u := args[3]
+		if u == "--clear" {
+			u = ""
+		}
+		if err := st.setPanelURL(ctx, id, u); err != nil {
+			if errors.Is(err, errNotFound) {
+				return fmt.Errorf("installation %d: none live with that id", id)
+			}
+			return err
+		}
+		if u == "" {
+			fmt.Fprintf(out, "installation %d: panel link removed\n", id)
+		} else {
+			fmt.Fprintf(out, "installation %d: panel %s\n", id, u)
+		}
 		return nil
 	}
 	return fmt.Errorf("unknown command %q\n\n%s", strings.Join(args, " "), usage)

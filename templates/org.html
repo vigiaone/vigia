@@ -19,7 +19,7 @@
   <thead><tr><th>{{.T.inst_name}}</th><th>{{.T.version}}</th><th>{{.T.last_seen}}</th><th>{{.T.state}}</th></tr></thead>
   <tbody>{{range .Installs}}
     <tr>
-      <td><a class="img" href="/{{$.Org.Slug}}/{{.Component}}">{{.Name}}</a><br><span class="pill src comp-{{.Component}}">{{.Component}}</span></td>
+      <td><a class="img" href="/{{$.Org.Slug}}/{{.Component}}">{{.Name}}</a><br><span class="pill src comp-{{.Component}}">{{.Component}}</span>{{if and .RevokedAt.IsZero (link .PanelURL)}} <a class="small" href="{{link .PanelURL}}" target="_blank" rel="noopener noreferrer">{{$.T.panel_short}} ↗</a>{{end}}</td>
       <td class="v">{{or .AppVersion "–"}}</td>
       <td class="v">{{if .Ago}}{{printf $.T.ago .Ago}}<br><span class="small">{{date .LastSeenAt}}</span>{{else}}–{{end}}</td>
       <td><span class="pill {{index $.T (print "stc_" .State)}}">{{index $.T (print "st_" .State)}}</span> <span class="pill {{if ne .Cadence "news"}}info{{end}}">{{if eq .Cadence "every"}}{{if eq .Every 24}}{{$.T.cad_daily}}{{else}}{{printf $.T.cad_every .Every}}{{end}}{{else}}{{index $.T (print "cad_" .Cadence)}}{{end}}</span>{{if .Dropped}} <span class="pill danger">{{.Dropped}} {{$.T.lost}}</span>{{end}}</td>

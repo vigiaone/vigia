@@ -26,6 +26,27 @@ type installView struct {
 	Ago     string // the last report, as "3 h"
 }
 
+// panelLink is one installation's own panel, linked from its module's page here: alerts and
+// notifications are set up there, not on the platform.
+type panelLink struct{ Name, URL string }
+
+// loadPanels is the live installations of a component that have a panel address. Today an
+// organization has at most one live installation per component, but the page takes a list.
+func (s *server) loadPanels(ctx context.Context, org, component string) []panelLink {
+	ins, err := s.st.installations(ctx, org)
+	if err != nil {
+		log.Printf("org %s panels: %v", org, err)
+		return nil
+	}
+	var out []panelLink
+	for _, in := range ins {
+		if in.Component == component && in.RevokedAt.IsZero() && webLink(in.PanelURL) {
+			out = append(out, panelLink{Name: in.Name, URL: in.PanelURL})
+		}
+	}
+	return out
+}
+
 // orgStats are the tiles of the organization's page.
 type orgStats struct{ Total, Active, Quiet, Dropped int }
 
@@ -350,6 +371,7 @@ func (s *server) handleRegistra(w http.ResponseWriter, r *http.Request) {
 	}
 	v := buildRegistra(rounds, r.URL.Query().Get("f"), r.URL.Query().Get("page"), time.Now())
 	p.Registra = &v
+	p.Panels = s.loadPanels(r.Context(), p.Org.Slug, "registra")
 	s.render(w, http.StatusOK, "registra.html", p)
 }
 
@@ -365,6 +387,7 @@ func (s *server) handleAtualiza(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.Atualiza = &v
+	p.Panels = s.loadPanels(r.Context(), p.Org.Slug, "atualiza")
 	s.render(w, http.StatusOK, "atualiza.html", p)
 }
 
@@ -380,6 +403,7 @@ func (s *server) handleMonitora(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.Monitora = &v
+	p.Panels = s.loadPanels(r.Context(), p.Org.Slug, "monitora")
 	s.render(w, http.StatusOK, "monitora.html", p)
 }
 
@@ -401,6 +425,7 @@ func (s *server) handleRastreia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.Rastreia = &v
+	p.Panels = s.loadPanels(r.Context(), p.Org.Slug, "rastreia")
 	s.render(w, http.StatusOK, "rastreia.html", p)
 }
 

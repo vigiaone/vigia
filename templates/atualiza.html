@@ -5,6 +5,7 @@
   <h1>{{$.T.atualiza}}</h1>
   <p class="lede">{{$.T.atualiza_lede}}</p>
   {{with .Round}}<span class="stamp"><i></i>{{$.T.last_round}} {{.At.UTC.Format "2006-01-02 15:04"}} UTC</span>{{end}}
+  {{template "panels" $}}
 </section>
 
 {{if not .Round}}<p class="small">{{$.T.atualiza_none}}</p>{{else}}{{with .Round}}

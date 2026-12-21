@@ -354,7 +354,7 @@ components:
         name: {type: string}
     Installation:
       type: object
-      required: [id, component, name, instance, app_version, state, cadence, dropped, created_at, last_seen_at, revoked_at]
+      required: [id, component, name, instance, app_version, state, cadence, dropped, created_at, last_seen_at, revoked_at, panel_url]
       properties:
         id: {type: integer}
         component: {type: string, enum: [monitora, atualiza, rastreia, registra]}
@@ -368,6 +368,7 @@ components:
         created_at: {$ref: "#/components/schemas/TimeOrNull"}
         last_seen_at: {$ref: "#/components/schemas/TimeOrNull"}
         revoked_at: {$ref: "#/components/schemas/TimeOrNull"}
+        panel_url: {type: string, description: "The app's own panel, where alerts and notifications are set up (set with vigia-one install url); empty when none was set or the installation is revoked. It may be on the client's internal network."}
     MonitoraStatus:
       type: object
       required: [at, hosts, checks, keys, alerting, pending]
