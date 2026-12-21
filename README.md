@@ -494,9 +494,8 @@ merge requests. The image is built and published only from `main`.
 - Blocking (the pipeline fails and no image is published):
   - `go vet`, a `gofmt` check and the test suite;
   - `govulncheck`: known vulnerabilities in Go code paths this app actually reaches;
-  - `betterleaks`: secrets committed to the repository (maintained Gitleaks successor, v1);
-    the CI reads `.gitleaks.toml` (v1 format); the local betterleaks 2 reads `.betterleaks.toml`
-    (expression format). Keep the two in step;
+  - `betterleaks`: secrets committed to the repository (maintained Gitleaks successor, v2),
+    with the repo's `.betterleaks.toml` (expression format);
   - `trivy`: critical vulnerabilities that have a fix, secrets and misconfigurations.
 - Informative (reported, not blocking): `gosec`, `semgrep`, `hadolint` (Dockerfile), `yamllint`,
   and `poutine` (security of the CI pipeline itself).
