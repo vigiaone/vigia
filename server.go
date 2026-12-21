@@ -26,6 +26,7 @@ type server struct {
 	invites     *invitesClient // nil: no invitations (decision 0003)
 	tokens      *auth.Tokens   // the read API's tokens (decision 0004)
 	texts       map[string]map[string]string
+	localID     string // the local accounts provider's id; "" without local accounts
 }
 
 func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) {
@@ -49,6 +50,7 @@ func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) 
 	if l, ok := s.auth.Local(); ok {
 		// the accounts page revokes the web tokens of an account it disables or deletes
 		l.Tokens = s.tokens
+		s.localID = localID(l)
 	}
 	return s, nil
 }
@@ -170,7 +172,7 @@ func (s *server) newPage(w http.ResponseWriter, r *http.Request) page {
 	if s.auth != nil {
 		if u, ok := s.auth.User(r); ok {
 			p.User = &u
-			p.Local = u.Provider == "local"
+			p.Local = s.localID != "" && u.Source == s.localID
 			p.CSRF = s.auth.CSRFInput(w, r)
 			if ms, err := s.auth.Memberships(r); err == nil {
 				p.Orgs = ms

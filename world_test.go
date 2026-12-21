@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -50,14 +51,24 @@ type world struct {
 
 func newWorld(t *testing.T, family string) *world {
 	t.Helper()
+	return newWorldEnv(t, family, nil)
+}
+
+// newWorldEnv is newWorld with some variables changed (dir: the data directory, set first).
+func newWorldEnv(t *testing.T, family string, more func(dir string) map[string]string) *world {
+	t.Helper()
 	dir := t.TempDir()
 	ts := httptest.NewUnstartedServer(nil)
 	ts.StartTLS()
 	t.Cleanup(ts.Close)
-	for k, v := range map[string]string{"VIGIA_ONE_LANG": "en", "VIGIA_ONE_FAMILY": family, "VIGIA_ONE_DATA_DIR": dir,
+	env := map[string]string{"VIGIA_ONE_LANG": "en", "VIGIA_ONE_FAMILY": family, "VIGIA_ONE_DATA_DIR": dir,
 		"VIGIA_ONE_DB": testDB(t, dir), "VIGIA_ONE_BASE_URL": ts.URL, "VIGIA_ONE_AUTH": "local",
 		"VIGIA_ONE_SECRET": strings.Repeat("s", 32), "VIGIA_ONE_AUTH_KEY": strings.Repeat("k", 32), "VIGIA_ONE_TOTP_LEVEL": "off",
-		"VIGIA_ONE_LISTEN": ":0"} {
+		"VIGIA_ONE_LISTEN": ":0"}
+	if more != nil {
+		maps.Copy(env, more(dir))
+	}
+	for k, v := range env {
 		t.Setenv(k, v)
 	}
 	cfg, err := loadConfig(true)

@@ -5,6 +5,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"errors"
@@ -96,13 +97,41 @@ func loadConfig(withAuth bool) (config, error) {
 	}
 	if withAuth {
 		var err error
-		if c.auth, err = auth.FromEnv("VIGIA_ONE", os.Getenv, c.dataDir); err != nil {
+		if c.auth, err = authConfig(os.Getenv, c.dataDir); err != nil {
 			return c, err
 		}
-		c.auth.App = "vigia-one" // cookie and token names: the prefix lowercased has an underscore
 	}
 	return c, nil
 }
+
+// authConfig is the sign-in from VIGIA_ONE_* (and VIGIA_ONE_AUTH_CONFIG, when set): the
+// server's and the user command's, so both see the same local provider, its id and its file.
+func authConfig(getenv func(string) string, dataDir string) (auth.Config, error) {
+	ac, err := auth.FromEnv("VIGIA_ONE", getenv, dataDir)
+	if err != nil {
+		return ac, err
+	}
+	ac.App = "vigia-one" // cookie and token names: the prefix lowercased has an underscore
+	return ac, nil
+}
+
+// localProvider is ac's local accounts provider, if it has one.
+func localProvider(ac auth.Config) (*auth.Local, bool) {
+	ps := ac.Providers
+	if len(ps) == 0 && ac.Provider != nil {
+		ps = []auth.Provider{ac.Provider}
+	}
+	for _, p := range ps {
+		if l, ok := p.(*auth.Local); ok {
+			return l, true
+		}
+	}
+	return nil, false
+}
+
+// localID is the id the local provider signs its accounts in with (User.Source and the
+// owner of their tokens): the one it is given, or goweb's default, its kind.
+func localID(l *auth.Local) string { return cmp.Or(l.ID, "local") }
 
 // healthURL is where the container healthcheck finds the server. It follows
 // VIGIA_ONE_LISTEN: a wildcard or empty host means "this machine".
@@ -271,9 +300,21 @@ func runCommand(args []string, stdin io.Reader, out io.Writer) error {
 		return err
 	}
 	if args[0] == "user" {
-		l, err := auth.LocalFromEnv("VIGIA_ONE", os.Getenv, cfg.dataDir)
+		// the server's own sign-in config, so the accounts are the ones it signs in (the same
+		// provider id and file); only the address may be missing, as the CLI never uses it
+		getenv := func(k string) string {
+			if v := os.Getenv(k); v != "" || k != "VIGIA_ONE_BASE_URL" {
+				return v
+			}
+			return "https://cli.invalid"
+		}
+		ac, err := authConfig(getenv, cfg.dataDir)
 		if err != nil {
 			return err
+		}
+		l, ok := localProvider(ac)
+		if !ok {
+			return errors.New("no local accounts in this sign-in (VIGIA_ONE_AUTH=local, or a local provider in VIGIA_ONE_AUTH_CONFIG): accounts are managed at the provider")
 		}
 		l.Tokens = cfg.apiTokens() // deleting or disabling an account revokes its web tokens
 		return l.CLI().Run(args[1:], stdin, out)
