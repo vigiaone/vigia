@@ -554,4 +554,4 @@ tagged `X.Y.Z` and `latest`); pin the `X.Y.Z-BUILD` tag in production. What chan
 
 ## License
 
-AGPL-3.0-or-later. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
