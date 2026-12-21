@@ -58,6 +58,8 @@ func newWorld(t *testing.T, family string) *world {
 func newWorldEnv(t *testing.T, family string, more func(dir string) map[string]string) *world {
 	t.Helper()
 	dir := t.TempDir()
+	// registered after TempDir, so it runs before the directory is removed
+	t.Cleanup(func() { waitTokenWrites(dir) })
 	ts := httptest.NewUnstartedServer(nil)
 	ts.StartTLS()
 	t.Cleanup(ts.Close)
@@ -90,6 +92,36 @@ func newWorldEnv(t *testing.T, family string, more func(dir string) map[string]s
 	}
 	ts.Config.Handler = s.routes()
 	return &world{ts: ts, s: s, st: st, dir: dir}
+}
+
+// waitTokenWrites waits until goweb's background writes to tokens.json are over. A request with
+// a token records its last use in a goroutine (auth.Tokens.check → touch) that writes a
+// .tokens-* temporary file and tokens.json.lock in the data directory; a test that ends right
+// after such a request would race TempDir's RemoveAll ("directory not empty"). The goroutine
+// starts before the response is sent, so 50 ms without either file means it is done. No
+// tokens.json: no token was ever made, so nothing to wait for.
+func waitTokenWrites(dir string) {
+	if _, err := os.Stat(filepath.Join(dir, "tokens.json")); err != nil {
+		return
+	}
+	busy := func() bool {
+		if _, err := os.Stat(filepath.Join(dir, "tokens.json.lock")); err == nil {
+			return true
+		}
+		m, _ := filepath.Glob(filepath.Join(dir, ".tokens-*"))
+		return len(m) > 0
+	}
+	quiet, deadline := time.Time{}, time.Now().Add(5*time.Second)
+	for time.Now().Before(deadline) {
+		if busy() {
+			quiet = time.Time{}
+		} else if quiet.IsZero() {
+			quiet = time.Now()
+		} else if time.Since(quiet) >= 50*time.Millisecond {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 // signIn creates a local account at level and returns a client signed in as it.
