@@ -3,6 +3,13 @@
 All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
+## 0.11.1 — 2026-12-21
+
+### Changed
+- The product and module names are written with a capital letter in every visible text, as on
+  vigia.one: Vigia, Monitora, Rastreia, Atualiza and Registra (title, header, footer, page
+  introductions, legends and the API page). URLs, commands and the API stay lowercase.
+
 ## 0.11.0 — 2026-12-21
 
 ### Added

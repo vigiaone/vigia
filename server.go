@@ -202,7 +202,7 @@ func (s *server) handleNotes(w http.ResponseWriter, r *http.Request) {
 // everyone, and a signed-in person's own read tokens, one organization or more each.
 func (s *server) handleAPIDocs(w http.ResponseWriter, r *http.Request) {
 	p := s.newPage(w, r)
-	o := apidocs.Options{App: "vigia", Kicker: "vigia.one", BaseURL: s.cfg.auth.BaseURL, Lang: p.Lang,
+	o := apidocs.Options{App: "Vigia", Kicker: "vigia.one", BaseURL: s.cfg.auth.BaseURL, Lang: p.Lang,
 		Lede: p.T["api_lede"], Rule: p.T["api_rule"], Warn: p.T["api_warn"],
 		Scopes:   []apidocs.Def{{Name: "read", What: p.T["api_scope_read"]}, {Name: "org:<slug>", What: p.T["api_scope_org"]}},
 		Examples: []apidocs.Example{{Title: p.T["api_ex_orgs"], Code: "TOKEN=vigia-one_…   # " + p.T["api_from_vault"] + "\nAPI=" + s.cfg.auth.BaseURL + "/api/v1\ncurl -s -H \"Authorization: Bearer $TOKEN\" $API/orgs"}, {Title: p.T["api_ex_monitora"], Code: "curl -s -H \"Authorization: Bearer $TOKEN\" $API/orgs/<slug>/monitora"}}}
