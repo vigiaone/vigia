@@ -1,4 +1,4 @@
-/* vigia-one's own rules, beside the shared style.css (open/gcn/ui, never edited here). */
+/* vigia-one's own rules, beside the shared style.css (open/base/ui, never edited here). */
 form.inline{display:inline}
 button.toggle{cursor:pointer;font-weight:400}
 /* the organization this page is about, and the person's role in it */
@@ -12,7 +12,7 @@ button.toggle{cursor:pointer;font-weight:400}
 /* the registra page, in the registra's own look (open/vigia/registra assets/registra.css):
    rounds by day, each item with its family as a stripe (bolha yellow, gcn red, both split).
    The two family colours are tokens here because the page shows both whatever vigia-one's
-   own family is (the values open/gcn/ui uses for each family). */
+   own family is (the values open/base/ui uses for each family). */
 :root{--fam-bolha:#F5B301;--fam-gcn:#D7263D}
 @media (prefers-color-scheme:dark){:root{--fam-bolha:#FFC72C;--fam-gcn:#FF4D5E}}
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0 8px}
