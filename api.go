@@ -98,8 +98,14 @@ func (s *server) apiHealth(w http.ResponseWriter, r *http.Request) {
 	api.WriteHealth(w, h)
 }
 
-// apiOrgs lists the organizations this token may read (only those that exist).
+// apiOrgs lists the organizations this token may read (only those that exist), paged like
+// every list of the standard (limit, offset, total).
 func (s *server) apiOrgs(w http.ResponseWriter, r *http.Request) {
+	p, err := api.ParsePage(r)
+	if err != nil {
+		api.Error(w, http.StatusBadRequest, api.CodeBadParameter, err.Error())
+		return
+	}
 	tok, _ := auth.TokenFrom(r)
 	all, err := s.st.orgs.List(r.Context())
 	if err != nil {
@@ -113,7 +119,12 @@ func (s *server) apiOrgs(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	slices.SortFunc(items, func(a, b apiOrgRef) int { return strings.Compare(a.Slug, b.Slug) })
-	api.JSON(w, http.StatusOK, map[string]any{"version": version, "items": items, "total": len(items)})
+	page, l := api.Window(items, p)
+	api.JSON(w, http.StatusOK, struct {
+		Version string `json:"version"`
+		api.List
+		Items []apiOrgRef `json:"items"`
+	}{version, l, page})
 }
 
 type apiInstall struct {

@@ -60,6 +60,33 @@ func TestAPIContract(t *testing.T) {
 	}
 }
 
+// GET /orgs pages like every list of the standard: total, limit and offset, by slug, and a
+// limit out of range is bad_parameter.
+func TestAPIOrgsPaged(t *testing.T) {
+	w := newWorld(t, "gcn")
+	for _, o := range []string{"alfa", "beta", "gama"} {
+		w.install(t, o, "monitora")
+	}
+	tok := w.apiToken(t, "read", "org:alfa", "org:beta", "org:gama", "org:zeta")
+	var l struct {
+		Items                []apiOrgRef `json:"items"`
+		Total, Limit, Offset int
+	}
+	res, body := get(t, w.ts.URL+"/api/v1/orgs?limit=1&offset=1", "Authorization", "Bearer "+tok)
+	if err := json.Unmarshal([]byte(body), &l); err != nil || res.StatusCode != 200 {
+		t.Fatalf("orgs page: %d %v %s", res.StatusCode, err, body)
+	}
+	if l.Total != 3 || l.Limit != 1 || l.Offset != 1 || len(l.Items) != 1 || l.Items[0].Slug != "beta" {
+		t.Fatalf("orgs page: %+v", l)
+	}
+	if res, body := get(t, w.ts.URL+"/api/v1/orgs", "Authorization", "Bearer "+tok); res.StatusCode != 200 || !strings.Contains(body, `"limit": 50`) || !strings.Contains(body, `"offset": 0`) {
+		t.Fatalf("orgs default page: %d %s", res.StatusCode, body)
+	}
+	if res, body := get(t, w.ts.URL+"/api/v1/orgs?limit=500", "Authorization", "Bearer "+tok); res.StatusCode != 400 || !strings.Contains(body, "bad_parameter") {
+		t.Fatalf("orgs limit=500: %d %s", res.StatusCode, body)
+	}
+}
+
 func TestAPIReads(t *testing.T) {
 	w := newWorld(t, "gcn")
 	now := time.Now().UTC().Truncate(time.Second)

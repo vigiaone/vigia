@@ -33,21 +33,27 @@ paths:
       tags: [organizations]
       operationId: listOrgs
       summary: The organizations this token may read
-      description: Only the organizations named in the token's scopes that exist (not paged).
+      description: Only the organizations named in the token's scopes that exist, by slug, one page at a time.
+      parameters:
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/offset"
       responses:
         "200":
-          description: The organizations, by slug.
+          description: One page of the organizations, by slug.
           content:
             application/json:
               schema:
                 type: object
-                required: [version, items, total]
+                required: [version, items, total, limit, offset]
                 properties:
                   version: {type: string}
                   items:
                     type: array
                     items: {$ref: "#/components/schemas/OrgRef"}
                   total: {type: integer}
+                  limit: {type: integer}
+                  offset: {type: integer}
+        "400": {$ref: "#/components/responses/BadParameter"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "500": {$ref: "#/components/responses/Internal"}
