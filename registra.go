@@ -10,7 +10,7 @@ import (
 	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
 )
 
-// The registra page in the registra's own look (open/bolha/registra): rounds grouped by day,
+// The registra page in the registra's own look (open/vigia/registra): rounds grouped by day,
 // each item with its family stripe, the counters on top, filters and the legend. Everything
 // is computed here from the rounds the platform keeps; the data came from the app (public,
 // not trusted), so families, levels and hosts pass a fixed check before they reach a class

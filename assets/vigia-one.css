@@ -9,7 +9,7 @@ button.toggle{cursor:pointer;font-weight:400}
 .card>h2{margin:0;padding:20px 16px 14px;font-size:1.25rem}
 .card>p.small{margin:0;padding:0 16px 18px}
 .card td{vertical-align:middle}
-/* the registra page, in the registra's own look (open/bolha/registra assets/registra.css):
+/* the registra page, in the registra's own look (open/vigia/registra assets/registra.css):
    rounds by day, each item with its family as a stripe (bolha yellow, gcn red, both split).
    The two family colours are tokens here because the page shows both whatever vigia-one's
    own family is (the values open/gcn/ui uses for each family). */

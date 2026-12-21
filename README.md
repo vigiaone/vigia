@@ -36,7 +36,7 @@ Guides: [Try it on your machine](examples/stack/) · [Sign-in with Zitadel](docs
 4. Scripts read the same data through the [API](#api), with a token bound to organizations.
 
 The fleet monitor that was called vigia until December 2026 is now
-[monitora](https://gitlab.gutocarvalho.net/open/gcn/monitora). The four apps stay independent
+[monitora](https://gitlab.gutocarvalho.net/open/vigia/monitora). The four apps stay independent
 open-source projects; `panel: false` in their YAML makes them report only here.
 
 ## Organizations and roles

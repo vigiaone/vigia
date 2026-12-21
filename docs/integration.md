@@ -6,10 +6,10 @@ credential of the systems it watches.
 
 | App | What it sends | When |
 |---|---|---|
-| [registra](https://gitlab.gutocarvalho.net/open/bolha/registra) | published rounds (no authors) | when a round is published |
-| [rastreia](https://gitlab.gutocarvalho.net/open/gcn/rastreia) | critical findings | when it stores a new one |
-| [atualiza](https://gitlab.gutocarvalho.net/open/bolha/atualiza) | the last round: what is behind, where it runs | every round |
-| [monitora](https://gitlab.gutocarvalho.net/open/gcn/monitora) | the state after each run: counts and what is not OK (never command output) | every run (every 20 minutes, the quiet window too) |
+| [registra](https://gitlab.gutocarvalho.net/open/vigia/registra) | published rounds (no authors) | when a round is published |
+| [rastreia](https://gitlab.gutocarvalho.net/open/vigia/rastreia) | critical findings | when it stores a new one |
+| [atualiza](https://gitlab.gutocarvalho.net/open/vigia/atualiza) | the last round: what is behind, where it runs | every round |
+| [monitora](https://gitlab.gutocarvalho.net/open/vigia/monitora) | the state after each run: counts and what is not OK (never command output) | every run (every 20 minutes, the quiet window too) |
 
 `vigia.example.org` below stands for your platform.
 
