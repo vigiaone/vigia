@@ -34,26 +34,65 @@ func get(t *testing.T, url string, header ...string) (*http.Response, string) {
 	return res, string(body)
 }
 
-// Every response carries the security headers, errors and assets included.
+// Every response carries the security headers: pages, errors, assets, the sign-in, an
+// organization's pages, the read API (with and without a token) and the ingest, refused.
 func TestSecurityHeadersEverywhere(t *testing.T) {
-	ts := testServer(t)
-	for _, path := range []string{"/", "/release-notes", "/release-notes.json", "/api-docs", "/healthz", "/assets/style.css", "/nope"} {
-		res, _ := get(t, ts.URL+path)
+	w := newWorld(t, "bolha")
+	w.install(t, "gcn", "registra")
+	tok := w.apiToken(t, "read", "org:gcn")
+	member := w.signIn(t, "ana", "admin")
+	check := func(what string, res *http.Response) {
+		t.Helper()
 		h := res.Header
 		if h.Get("X-Content-Type-Options") != "nosniff" {
-			t.Errorf("%s: no nosniff", path)
+			t.Errorf("%s: no nosniff", what)
 		}
 		csp := h.Get("Content-Security-Policy")
 		if !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "frame-ancestors 'none'") || strings.Contains(csp, "unsafe-inline") {
-			t.Errorf("%s: weak CSP %q", path, csp)
+			t.Errorf("%s: weak CSP %q", what, csp)
 		}
 		if h.Get("Referrer-Policy") != "no-referrer" {
-			t.Errorf("%s: no Referrer-Policy", path)
+			t.Errorf("%s: no Referrer-Policy", what)
+		}
+		if h.Get("X-Frame-Options") != "DENY" {
+			t.Errorf("%s: no X-Frame-Options", what)
 		}
 	}
+	for _, path := range []string{"/", "/release-notes", "/release-notes.json", "/api-docs", "/healthz", "/assets/style.css", "/nope",
+		"/login", "/gcn/", "/api/v1/health", "/api/v1/orgs"} {
+		res, _ := get(t, w.ts.URL+path)
+		check("GET "+path, res)
+	}
+	for _, path := range []string{"/api/v1/health", "/api/v1/orgs", "/api/v1/orgs/gcn", "/api/v1/orgs/nope"} {
+		res, _ := get(t, w.ts.URL+path, "Authorization", "Bearer "+tok)
+		check("GET "+path+" with a token", res)
+		if path == "/api/v1/orgs/gcn" && res.StatusCode != 200 {
+			t.Errorf("%s with a token: %d", path, res.StatusCode)
+		}
+	}
+	for _, path := range []string{"/gcn/", "/gcn/registra", "/other/"} {
+		res, err := member.Get(w.ts.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		readAll(res)
+		check("GET "+path+" signed in", res)
+		if path == "/gcn/" && res.StatusCode != 200 {
+			t.Errorf("%s signed in: %d", path, res.StatusCode)
+		}
+	}
+	res, err := insecureClient.Post(w.ts.URL+"/api/ingest/v1/registra", "application/json", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	readAll(res)
+	if res.StatusCode < 400 {
+		t.Errorf("an ingest without a token: %d", res.StatusCode)
+	}
+	check("POST /api/ingest/v1/registra", res)
 }
 
-// The Ubuntu fonts synced from open/gcn/ui are served by the app and allowed by the CSP.
+// The Ubuntu fonts synced from open/base/ui are served by the app and allowed by the CSP.
 func TestFontsServed(t *testing.T) {
 	ts := testServer(t)
 	res, body := get(t, ts.URL+"/assets/fonts/ubuntu-latin-400-normal.woff2")

@@ -337,7 +337,7 @@ shows the service with `docker run`.
 ## API
 
 A read API in the family's standard: everything the organization pages show, under `/api/v1` on
-vigia's own address, in goweb's API standard (open/gcn/goweb `docs/api-standard.md`, decisions
+vigia's own address, in goweb's API standard (open/base/goweb `docs/api-standard.md`, decisions
 [0004](docs/decisions/0004-read-api.md) and [0005](docs/decisions/0005-personal-tokens.md)).
 Tokens only, never the browser session, and **a token reads only the organizations it names**,
 one `org:<slug>` scope each.
