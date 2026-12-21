@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 )
 
 // The platform's side of the invitations (decision 0003): the page /<org>/people for owners,

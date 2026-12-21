@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
+	"gitlab.gutocarvalho.net/open/base/goweb/report"
 )
 
 // The registra page in the registra's own look (open/vigia/registra): rounds grouped by day,

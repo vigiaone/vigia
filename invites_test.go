@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/api"
+	"gitlab.gutocarvalho.net/open/base/goweb/api"
 )
 
 // fakeCentral is the part of Zitadel's API the invitations service uses, in memory.

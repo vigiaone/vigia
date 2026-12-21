@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/pgkit/pgtest"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
+	"gitlab.gutocarvalho.net/open/base/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/pgkit/pgtest"
+	"gitlab.gutocarvalho.net/open/base/goweb/report"
 )
 
 // insecureClient talks to the tests' TLS servers (their certificate is self-signed).

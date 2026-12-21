@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 )
 
 // Without VIGIA_ONE_INVITES_URL there is no people page and no link to it.

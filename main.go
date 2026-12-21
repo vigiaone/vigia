@@ -10,7 +10,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/apidocs"
+	"gitlab.gutocarvalho.net/open/base/goweb/apidocs"
 	"html/template"
 	"io"
 	"log"
@@ -26,7 +26,7 @@ import (
 	"syscall"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 )
 
 //go:embed templates/*.html

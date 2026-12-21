@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
+	"gitlab.gutocarvalho.net/open/base/goweb/report"
 )
 
 // atualiza: the last round an installation of atualiza sends (its decision 0005), one item

@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
+	"gitlab.gutocarvalho.net/open/base/goweb/report"
 )
 
 // monitora: the fleet monitor's state after each run (goweb report.KindMonitoraStatus), one item

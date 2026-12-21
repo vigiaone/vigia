@@ -13,7 +13,7 @@ info:
     only when they are web links, the same filters). The reported objects keep the shape of
     goweb's `report` package (the batch contract the apps send).
 
-    Shape shared by every app of the family (open/gcn/goweb, docs/api-standard.md): JSON
+    Shape shared by every app of the family (open/base/goweb, docs/api-standard.md): JSON
     objects that carry `version`; lists under their own name with `total`, `limit` and
     `offset`; times in RFC 3339 UTC or `null`; errors as `{"error", "message"}`.
   license:

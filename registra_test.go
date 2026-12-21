@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
+	"gitlab.gutocarvalho.net/open/base/goweb/report"
 )
 
 func rv(id string, at time.Time, items ...report.RegistraItem) roundView {

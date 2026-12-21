@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
+	"gitlab.gutocarvalho.net/open/base/goweb/report"
 )
 
 func finding(product string, score float64, kev bool, seen time.Time) json.RawMessage {

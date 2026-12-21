@@ -14,11 +14,11 @@ import (
 	"strings"
 	"time"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/auth"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/dbkit"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/pgkit"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
-	"gitlab.gutocarvalho.net/open/gcn/goweb/sqlitekit"
+	"gitlab.gutocarvalho.net/open/base/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/dbkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/pgkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/report"
+	"gitlab.gutocarvalho.net/open/base/goweb/sqlitekit"
 )
 
 // The platform's data, in PostgreSQL or one SQLite file. Every method that touches an

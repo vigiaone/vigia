@@ -13,7 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/report"
+	"gitlab.gutocarvalho.net/open/base/goweb/report"
 )
 
 // rastreia: the critical findings an installation of rastreia sends (its decision 0012), one

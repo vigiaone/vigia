@@ -22,7 +22,7 @@ import (
 	"time"
 	"unicode"
 
-	"gitlab.gutocarvalho.net/open/gcn/goweb/api"
+	"gitlab.gutocarvalho.net/open/base/goweb/api"
 )
 
 // The invitations service (decision 0003): `vigia-one invites`. No page, no sign-in: one
