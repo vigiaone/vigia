@@ -310,7 +310,7 @@ func runCommand(args []string, stdin io.Reader, out io.Writer) error {
 	if args[0] == "invites" { // its own settings; no database, no sign-in
 		return runInvites()
 	}
-	cfg, get, st, err := commandConfig(args[0] == "user")
+	cfg, get, words, st, err := commandConfig(args[0] == "user")
 	if err != nil {
 		return err
 	}
@@ -329,7 +329,7 @@ func runCommand(args []string, stdin io.Reader, out io.Writer) error {
 		}
 		ac, err := authConfig(getenv, cfg.dataDir)
 		if err != nil {
-			return err
+			return words(err)
 		}
 		l, ok := localProvider(ac)
 		if !ok {

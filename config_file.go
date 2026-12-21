@@ -206,8 +206,8 @@ func parseConfigFile(data []byte) (fileSettings, error) {
 			return
 		}
 		for _, e := range v {
-			if strings.TrimSpace(e) == "" || strings.Contains(e, ",") || strings.ContainsAny(e, " \t\r\n") {
-				fail(env, "one entry per item, none empty, without commas or spaces")
+			if strings.TrimSpace(e) == "" || strings.Contains(e, ",") || sep == " " && strings.ContainsAny(e, " \t\r\n") {
+				fail(env, "one entry per item, none empty, without the separator ("+map[string]string{",": "comma", " ": "space"}[sep]+")")
 				return
 			}
 		}
@@ -488,28 +488,30 @@ func startConfig() (config, *store, *configFile, error) {
 
 // commandConfig is startConfig for the commands: the same file over the same environment, so
 // they act on the server's data with the server's settings; get is that view of the
-// environment (the user command builds the sign-in from it). The database is open (st) except
-// for "user" without a file, which needs none, as in 0.12.
-func commandConfig(user bool) (cfg config, get func(string) string, st *store, err error) {
+// environment (the user command builds the sign-in from it), and words says an error from it in
+// the file's words, without a value (fileError). The database is open (st) except for "user"
+// without a file, which needs none, as in 0.12.
+func commandConfig(user bool) (cfg config, get func(string) string, words func(error) error, st *store, err error) {
 	path := strings.TrimSpace(os.Getenv("VIGIA_ONE_CONFIG"))
+	same := func(err error) error { return err }
 	if path == "" {
 		if cfg, err = loadConfig(false); err != nil {
-			return cfg, nil, nil, err
+			return cfg, nil, nil, nil, err
 		}
 		if !user {
 			if st, err = openStore(cfg.db); err != nil {
-				return cfg, nil, nil, err
+				return cfg, nil, nil, nil, err
 			}
 		}
-		return cfg, os.Getenv, st, nil
+		return cfg, os.Getenv, same, st, nil
 	}
 	if st, err = openStore(envDB()); err != nil {
-		return cfg, nil, nil, err
+		return cfg, nil, nil, nil, err
 	}
 	cf, err := openConfigFile(path, st, false)
 	if err != nil {
 		st.Close()
-		return cfg, nil, nil, err
+		return cfg, nil, nil, nil, err
 	}
 	if _, status := cf.rl.Current(); status.FromLastGood {
 		fmt.Fprintf(os.Stderr, "config: %s refused (%v): using the last good copy\n", path, status.Err)
@@ -517,7 +519,7 @@ func commandConfig(user bool) (cfg config, get func(string) string, st *store, e
 	f := cf.settings()
 	if cfg, err = f.check(os.Getenv, false); err != nil {
 		st.Close()
-		return cfg, nil, nil, fmt.Errorf("VIGIA_ONE_CONFIG %s: %v", path, err)
+		return cfg, nil, nil, nil, fmt.Errorf("VIGIA_ONE_CONFIG %s: %v", path, err)
 	}
-	return cfg, f.over(os.Getenv), st, nil
+	return cfg, f.over(os.Getenv), func(err error) error { return fileError(err, f) }, st, nil
 }

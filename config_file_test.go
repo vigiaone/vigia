@@ -211,10 +211,26 @@ func TestFileOverEnv(t *testing.T) {
 		}
 	}
 
+	// a role name with a space is a role (goweb's ROLES), in the file as in the variable
+	rolesEnv := maps.Clone(fullEnv)
+	rolesEnv["VIGIA_ONE_ROLES"] = "Site Admins=admin,Staff"
+	fromEnv, err := loadConfigFrom(mapEnv(rolesEnv), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := parseConfigFile([]byte(sameFileYAML + "  roles: [Site Admins=admin, Staff]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fromFile, err := f.check(mapEnv(secretsOnly(rolesEnv)), true)
+	if err != nil || !reflect.DeepEqual(fromEnv.auth.Roles, fromFile.auth.Roles) || len(fromFile.auth.Roles) != 2 {
+		t.Errorf("roles: %v %v %v", err, fromEnv.auth.Roles, fromFile.auth.Roles)
+	}
+
 	// precedence: the file's keys win, the environment fills the rest
 	env := maps.Clone(fullEnv)
 	env["VIGIA_ONE_LISTEN"], env["CENTRAL_CLIENT_SECRET"] = ":9000", "other-secret"
-	f, err := parseConfigFile([]byte("family: bolha\nsign_in:\n  client_secret_env: CENTRAL_CLIENT_SECRET\n  oidc: {end_session: false, prompt: select_account}\n"))
+	f, err = parseConfigFile([]byte("family: bolha\nsign_in:\n  client_secret_env: CENTRAL_CLIENT_SECRET\n  oidc: {end_session: false, prompt: select_account}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -413,11 +429,18 @@ func TestStartConfig(t *testing.T) {
 	}
 	// a broken file: the commands run on the last good copy (the server's)
 	writeAtomic(t, path, "family: blue\n")
-	cfg, get, st, err := commandConfig(true)
+	cfg, get, _, st, err := commandConfig(true)
 	if err != nil || cfg.family != "bolha" || !strings.HasSuffix(get("VIGIA_ONE_USERS_FILE"), "team.json") {
 		t.Fatalf("command on a broken file: %v %+v", err, comparable(cfg))
 	}
 	st.Close()
+
+	// a sign-in the file gets wrong: the user command says so in the file's words, no value
+	writeAtomic(t, path, "family: bolha\nsign_in:\n  local: {totp_level: hunter2-SECRET}\n")
+	err = runCommand([]string{"user", "list"}, nil, out)
+	if err == nil || !strings.Contains(err.Error(), "sign_in.local.totp_level") || strings.Contains(err.Error(), "hunter2") {
+		t.Errorf("user with a bad sign-in in the file: %v", err)
+	}
 
 	// the invitations service reads its variables only, whatever VIGIA_ONE_CONFIG says
 	t.Setenv("VIGIA_ONE_CONFIG", "/nonexistent/vigia.yaml")
