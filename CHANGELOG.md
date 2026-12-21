@@ -4,6 +4,24 @@ All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/);
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
 
+## 0.12.0 — 2026-12-21
+
+### Added
+- The API's list of organizations (`GET /api/v1/orgs`) is paged like the other lists: it
+  takes `limit` (1–200, default 50) and `offset`, and answers them beside `items` and `total`.
+  A client that reads `items` and `total` works as before.
+
+### Fixed
+- `vigia-one user` manages the accounts the server signs in. It read only
+  `VIGIA_ONE_AUTH_KEY`, so with the sign-in in a file (`VIGIA_ONE_AUTH_CONFIG`) whose local
+  provider has its own id, deleting or disabling an account left the tokens it made on the API
+  page in place. It now reads the same sign-in settings as the server (so it needs
+  `VIGIA_ONE_SECRET` like the server does) and says so when there are no local accounts to
+  manage, as with sign-in only through the central.
+
+### Changed
+- Built on goweb 0.28.0, at its new address `open/base/goweb`. No change in behaviour.
+
 ## 0.11.2 — 2026-12-21
 
 ### Changed
