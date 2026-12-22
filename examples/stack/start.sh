@@ -36,7 +36,7 @@ for _ in $(seq 1 60); do curl -sf -o /dev/null http://localhost:18180/healthz 2>
 
 v() { docker compose --profile app exec -T vigia /centraliza "$@"; }
 while IFS='=' read -r slug cid; do
-  v org list 2>/dev/null | grep -q "^$slug\b" || v org add "$slug" "$slug" --central-id "$cid"
+  grep -q "^$slug\b" <<<"$(v org list 2>/dev/null)" || v org add "$slug" "$slug" --central-id "$cid"
 done < state/orgs
 
 # a demo installation of atualiza in the first organization, with one round, so the pages
