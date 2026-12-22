@@ -452,6 +452,12 @@ func TestInvitesConfig(t *testing.T) {
 	if c, err := loadInvitesConfig([]byte(doc), mapEnv(alias)); err != nil || c.token != alias["SHARED_INVITES_TOKEN"] {
 		t.Fatalf("token_env: %v", err)
 	}
+	// ids pasted as bare digits from 0.14's invites.env read as the same strings
+	bare := "invites_service:\n  central_url: http://c:8080\n  project: 100000000000000001\n  people_org: 100000000000000002\n" +
+		"  admin_org: 100000000000000003\n  login_url: https://central.example\n  global_admins: [404518134130343938]\n"
+	if c, err := loadInvitesConfig([]byte(bare), mapEnv(secrets)); err != nil || c.project != "100000000000000001" || fmt.Sprint(c.globals) != "[404518134130343938]" {
+		t.Fatalf("bare ids: %v %+v", err, c)
+	}
 	// nothing set: every missing piece named
 	_, err = loadInvitesConfig([]byte("invites_service: {}\n"), mapEnv(nil))
 	for _, want := range []string{"CENTRALIZA_INVITES_TOKEN", "CENTRALIZA_INVITES_CENTRAL_TOKEN", "invites_service.central_url", "invites_service.project",

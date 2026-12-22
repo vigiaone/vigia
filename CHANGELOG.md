@@ -76,7 +76,8 @@ From 0.14 (settings already in the file). Take a copy first, then on the host:
    drop the key for the default).
 3. The invitations service: move each `VIGIA_ONE_INVITES_<KEY>` setting of `invites.env` to
    `invites_service.<key>` in `centraliza.yaml` (lower case; `GLOBAL_ADMINS=a,b` becomes
-   `global_admins: ["a", "b"]`), then keep only these in `invites.env`:
+   `global_admins: ["a", "b"]`; quotes around the ids are optional), then keep only these in
+   `invites.env`:
 
    ```sh
    CENTRALIZA_LISTEN=:8080
@@ -99,7 +100,9 @@ From 0.14 (settings already in the file). Take a copy first, then on the host:
    ```
 
 Rolling back: the old files and the 0.14 image together (1.0 changes nothing in the database).
-With compose: take the new `docker-compose.yml`, `mv vigia.env panel.env`, rename its variables
+With compose: `docker compose down` first, on the old `docker-compose.yml` (its service was
+`vigia`; left running, it keeps the port and the new `centraliza` service cannot start; or
+`docker compose up -d --remove-orphans` after). Then take the new `docker-compose.yml`, `mv vigia.env panel.env`, rename its variables
 as in step 1, rename `config/vigia.yaml` and move `invites.env`'s settings as in step 3;
 `VIGIA_ONE_IMAGE`/`VIGIA_ONE_PORT` in `.env` become `CENTRALIZA_IMAGE`/`CENTRALIZA_PORT`.
 
