@@ -42,7 +42,7 @@ services:
 
   # gives the data volume to the user the image runs as (distroless nonroot, 65532)
   centraliza-data:
-    image: busybox:1.37
+    image: busybox:1.38
     command: ["chown", "65532:65532", "/data"]
     volumes:
       - data:/data
