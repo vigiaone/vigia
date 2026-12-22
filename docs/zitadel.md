@@ -267,18 +267,18 @@ api POST /management/v1/projects/$pid/grants "{\"grantedOrgId\":\"$oid\",\"roleK
 Then bind it in vigia once, with the id the central gave it (the binding never moves):
 
 ```sh
-vigia-one org add acme "Acme" --central-id <oid>
+centraliza org add acme "Acme" --central-id <oid>
 ```
 
 ### Who is a global admin
 
 The administrators' organization (where the first admin lives) holds no client data. To let
-someone in every organization, put their central user id in vigia.yaml's
+someone in every organization, put their central user id in centraliza.yaml's
 `sign_in.global_admins` (`oidc:<user id>`). Use exact accounts, never a group.
 
 ## 4. The platform's settings
 
-In `vigia.yaml` (`VIGIA_ONE_CONFIG`; every key in `config.example.yaml`):
+In `centraliza.yaml` (`CENTRALIZA_CONFIG`; every key in `config.example.yaml`):
 
 ```yaml
 base_url: https://vigia.example.org
@@ -297,8 +297,8 @@ sign_in:
 And the secrets in the environment:
 
 ```sh
-VIGIA_ONE_SECRET=...                       # 32+ random characters
-VIGIA_ONE_CLIENT_SECRET=<clientSecret>
+CENTRALIZA_SECRET=...                       # 32+ random characters
+CENTRALIZA_CLIENT_SECRET=<clientSecret>
 ```
 
 - **`org_roles_claim`** must be the project's own claim, with its id. The generic
@@ -312,7 +312,7 @@ VIGIA_ONE_CLIENT_SECRET=<clientSecret>
 ## 5. The invitations service (optional)
 
 With it, owners and admins get `/<org>/people`: invite by e-mail, change roles, remove access
-(decision [0003](decisions/0003-invitations.md)). It is `vigia-one invites`, the same image
+(decision [0003](decisions/0003-invitations.md)). It is `centraliza invites`, the same image
 with another command, on a private network: **it is the only holder of a token that can change
 the central**. The public platform never calls the central's API.
 
@@ -343,44 +343,54 @@ the central**. The public platform never calls the central's API.
 ### The container
 
 The repository's [`docker-compose.yml`](../docker-compose.yml) already runs it (service `invites`,
-settings in `invites.env`, README > Install). By hand:
+settings in `config/centraliza.yaml`, secrets in `invites.env`, README > Install). By hand:
 
 ```sh
-docker network create --internal vigia-invites    # platform <-> service only
-docker run -d --name vigia-one-invites --restart unless-stopped \
+docker network create --internal centraliza-invites    # platform <-> service only
+docker run -d --name centraliza-invites --restart unless-stopped \
   --read-only --cap-drop ALL --security-opt no-new-privileges \
-  --network vigia-invites --env-file /etc/vigia-one/invites.env \
-  registry.gutocarvalho.net/images/vigia-one:<X.Y.Z-BUILD> invites
-docker network connect <the central's network> vigia-one-invites   # reaches central-api:8080
-docker network connect vigia-invites vigia-one                     # the platform reaches the service
+  --network centraliza-invites --env-file /etc/centraliza/invites.env \
+  -v /etc/centraliza/config:/config:ro \
+  registry.gutocarvalho.net/images/centraliza:<X.Y.Z-BUILD> invites
+docker network connect <the central's network> centraliza-invites   # reaches central-api:8080
+docker network connect centraliza-invites centraliza                # the platform reaches the service
 ```
 
-No published port. `/etc/vigia-one/invites.env`:
+No published port. `/etc/centraliza/invites.env` holds only where it runs and its two secrets:
 
 ```sh
-VIGIA_ONE_INVITES_TOKEN=...                       # 32+ random characters, the same in the platform
-VIGIA_ONE_INVITES_CENTRAL_URL=http://central-api:8080
-VIGIA_ONE_INVITES_CENTRAL_HOST=id.example.org     # the Host header, when the URL is internal
-VIGIA_ONE_INVITES_CENTRAL_TOKEN=<vigia-invites' token>
-VIGIA_ONE_INVITES_PROJECT=<project id>
-VIGIA_ONE_INVITES_PEOPLE_ORG=<people org id>
-VIGIA_ONE_INVITES_ADMIN_ORG=<administrators' org id>   # never touched by invitations
-VIGIA_ONE_INVITES_LOGIN_URL=https://id.example.org     # the invitation link goes to its login v2
-VIGIA_ONE_INVITES_GLOBAL_ADMINS=<user id>[,<user id>]
-#VIGIA_ONE_INVITES_APP_NAME=vigia                 # the name in the e-mail
-#VIGIA_ONE_INVITES_PER_ORG_HOUR=20
-#VIGIA_ONE_INVITES_TOTAL_HOUR=100
+CENTRALIZA_LISTEN=:8080
+CENTRALIZA_CONFIG=/config/centraliza.yaml
+CENTRALIZA_INVITES_TOKEN=...                       # 32+ random characters, the same in the platform
+CENTRALIZA_INVITES_CENTRAL_TOKEN=<vigia-invites' token>
 ```
 
-And on the platform's side, in `vigia.yaml` and its env:
+and its settings are a section of the platform's own `centraliza.yaml` (read at start: restart
+the service after a change):
+
+```yaml
+invites_service:
+  central_url: http://central-api:8080
+  central_host: id.example.org                     # the Host header, when the URL is internal
+  project: "<project id>"
+  people_org: "<people org id>"
+  admin_org: "<administrators' org id>"            # never touched by invitations
+  login_url: https://id.example.org                # the invitation link goes to its login v2
+  global_admins: ["<user id>"]
+  # app_name: vigia                                # the name in the e-mail
+  # per_org_hour: 20
+  # total_hour: 100
+```
+
+And on the platform's side, in `centraliza.yaml` and its env:
 
 ```yaml
 invites:
-  url: http://vigia-one-invites:8080
+  url: http://centraliza-invites:8080
 ```
 
 ```sh
-VIGIA_ONE_INVITES_TOKEN=<the same value>
+CENTRALIZA_INVITES_TOKEN=<the same value>
 ```
 
 The invitation e-mail links to
@@ -428,4 +438,4 @@ curl -s -o /dev/null -w '%{http_code}\n' https://vigia.example.org/healthz      
 | Invitations accepted but no e-mail arrives | no active SMTP config, or a config updated in place (section 2) |
 | The login page or the console fails behind the WAF | section 6 |
 | Inviting an address fails with "Domain is already reserved" | the address's domain is a verified domain of another Zitadel organization (e.g. the administrators'): Zitadel refuses that user name elsewhere |
-| The people page is missing | the platform has no `invites.url` in vigia.yaml or no `VIGIA_ONE_INVITES_TOKEN`, or the service is down (`docker logs vigia-one-invites`) |
+| The people page is missing | the platform has no `invites.url` in centraliza.yaml or no `CENTRALIZA_INVITES_TOKEN`, or the service is down (`docker logs centraliza-invites`) |

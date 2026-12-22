@@ -3,9 +3,11 @@
 The central dashboard of the vigia stack, live at [app.vigia.one](https://app.vigia.one). The
 apps an organization runs in its own network (registra, rastreia, atualiza and monitora) send it
 a summary of what they collect, outbound only, and each organization sees its own data in one
-place, signed in through Zitadel. **Formerly vigia-one, then open/gcn/vigia:** the repository is now `open/vigia/centraliza`;
-the command (`vigia-one`), the image (`images/vigia-one`) and the `VIGIA_ONE_*` settings keep
-their names, so installs don't change.
+place, signed in through Zitadel. **Formerly vigia-one, then open/gcn/vigia:** since 1.0 the
+repository, the command, the image and the variables are all `centraliza`
+(`registry.gutocarvalho.net/images/centraliza`, `CENTRALIZA_*`, `centraliza.yaml`; decision
+0011). Accounts, sessions, tokens and data keep working as they are; upgrading from 0.14:
+[CHANGELOG](CHANGELOG.md) > 1.0.0 > Upgrading.
 
 ## Contents
 
@@ -27,7 +29,7 @@ Guides: [Try it on your machine](examples/stack/) · [Sign-in with Zitadel](docs
 ## How it works
 
 1. You make an organization in vigia and an **installation** for each app that will report
-   (`vigia-one install add`), which prints the app's token.
+   (`centraliza install add`), which prints the app's token.
 2. Each app keeps working on its own, with its own panel. With a `vigia_central` key in its
    settings it also queues what changes and sends it to vigia, outbound only. vigia never calls
    the apps and holds no credential of the systems they watch.
@@ -47,14 +49,14 @@ open-source projects; `panel: false` in their YAML makes them report only here.
   roles. Any role reads the organization's pages; owners and admins also manage
   [People](#people).
 - An organization where someone has no role answers like one that doesn't exist. Global
-  administrators (`sign_in.global_admins` in vigia.yaml) see every organization.
+  administrators (`sign_in.global_admins` in centraliza.yaml) see every organization.
 - An installation's token says which organization and app a batch belongs to; nothing in the
   batch can say otherwise.
 
 ## Install
 
 vigia runs on any host with Docker. [`docker-compose.yml`](docker-compose.yml) brings vigia, the
-invitations service (`vigia-one invites`) and PostgreSQL. The sign-in, Zitadel, runs apart: one
+invitations service (`centraliza invites`) and PostgreSQL. The sign-in, Zitadel, runs apart: one
 you already have, or one you install with [docs/zitadel.md](docs/zitadel.md). Set aside an hour
 if Zitadel is already running. To try everything first on one machine, Zitadel included, use
 [examples/stack](examples/stack/) (`./start.sh`).
@@ -77,16 +79,16 @@ Names used below, replace them with yours: `vigia.example.org` (vigia), `id.exam
 ```sh
 git clone https://gitlab.gutocarvalho.net/open/vigia/centraliza.git && cd centraliza
 cp .env.example .env                 # passwords, image, port: read by docker compose
-mkdir -p config && cp config.example.yaml config/vigia.yaml   # the platform's settings: step 2
-cp vigia.env.example vigia.env       # the platform's secrets: filled in step 2
-cp invites.env.example invites.env   # the invitations service's settings: filled in step 2
+mkdir -p config && cp config.example.yaml config/centraliza.yaml   # the platform's settings: step 2
+cp panel.env.example panel.env       # the platform's secrets: filled in step 2
+cp invites.env.example invites.env   # the invitations service's secrets: filled in step 2
 ```
 
 Fill `.env`: each password and `INVITES_TOKEN` with `openssl rand -hex 24`. The compose file
-pulls `registry.gutocarvalho.net/images/vigia-one:latest`; in production set `VIGIA_ONE_IMAGE`
+pulls `registry.gutocarvalho.net/images/centraliza:latest`; in production set `CENTRALIZA_IMAGE`
 there to the immutable `X.Y.Z-BUILD` tag of a release (see [Versions](#versions)). Without the people
 page, remove `invites` from `COMPOSE_PROFILES` there and the `invites:` block from
-`config/vigia.yaml`. The container user (65532) must be able to read `config/vigia.yaml`
+`config/centraliza.yaml` (and `invites_service:` too). The container user (65532) must be able to read `config/centraliza.yaml`
 (`chmod 0644`; it holds no secret).
 
 ### 2. Zitadel (sign-in and invitations)
@@ -119,9 +121,9 @@ api POST /management/v1/projects/$pid/roles/_bulk '{"roles":[
 echo "project id: $pid"
 ```
 
-In `config/vigia.yaml`: `sign_in.oidc.org_roles_claim: "urn:zitadel:iam:org:project:<project id>:roles"`
-(the project's own claim; the generic one mixes every project). In `invites.env`:
-`VIGIA_ONE_INVITES_PROJECT=<project id>`.
+In `config/centraliza.yaml`: `sign_in.oidc.org_roles_claim: "urn:zitadel:iam:org:project:<project id>:roles"`
+(the project's own claim; the generic one mixes every project), and
+`invites_service.project: "<project id>"`.
 
 **b. The OIDC app.** A web app, code flow, client secret by basic auth, roles in the ID token.
 The redirect URI is vigia's `/auth/callback`; the post-logout URI, vigia's root, lets "sign out"
@@ -142,15 +144,15 @@ api POST /management/v1/projects/$pid/apps/oidc '{
   "devMode": false}' | jq '{clientId, clientSecret}'
 ```
 
-The secret shows only once: put `clientId` in `config/vigia.yaml` (`sign_in.client_id`) and
-`clientSecret` in `vigia.env` (`VIGIA_ONE_CLIENT_SECRET`) right away. A new secret:
+The secret shows only once: put `clientId` in `config/centraliza.yaml` (`sign_in.client_id`) and
+`clientSecret` in `panel.env` (`CENTRALIZA_CLIENT_SECRET`) right away. A new secret:
 `POST /management/v1/projects/$pid/apps/<appId>/oidc_config/_generate_client_secret` (the old
 one stops working).
 
 **c. The administrators' organization and the global admins.** The setup token's organization
 holds the instance's administrators and no client data. Its id goes in
-`VIGIA_ONE_INVITES_ADMIN_ORG` (invitations never touch it). A person's user id goes in
-`sign_in.global_admins: ["oidc:<user id>"]` (and `VIGIA_ONE_INVITES_GLOBAL_ADMINS=<user id>`) to
+`invites_service.admin_org` (invitations never touch it). A person's user id goes in
+`sign_in.global_admins: ["oidc:<user id>"]` (and `invites_service.global_admins: ["<user id>"]`) to
 let them into every organization; list exact accounts, never a group:
 
 ```sh
@@ -180,9 +182,9 @@ api POST /management/v1/users/$uid/pats '{"expirationDate":"2027-12-31T00:00:00Z
 echo "people org id: $people"
 ```
 
-The token printed goes in `VIGIA_ONE_INVITES_CENTRAL_TOKEN`, and the people organization's id in
-`VIGIA_ONE_INVITES_PEOPLE_ORG`. Set `VIGIA_ONE_INVITES_CENTRAL_URL` and `LOGIN_URL` to
-`https://id.example.org`.
+The token printed goes in `invites.env` as `CENTRALIZA_INVITES_CENTRAL_TOKEN`, and the people
+organization's id in `invites_service.people_org`. Set `invites_service.central_url` and
+`login_url` to `https://id.example.org`.
 
 **e. A client organization and its grant**, once per vigia organization. The project grant of
 the four roles is what lets the organization's people hold vigia roles:
@@ -202,8 +204,8 @@ the console: the organization, *Authorizations*, the `vigia` project and a role.
 | Credential | Account | For | Goes in | Required |
 |---|---|---|---|---|
 | setup token | Zitadel's instance owner (`setup` machine user) | the steps above only; keep it off the host afterwards | your secret store | for setup |
-| OIDC client id and secret | the `vigia` OIDC app | signing people in | `sign_in.client_id` (`config/vigia.yaml`), `VIGIA_ONE_CLIENT_SECRET` (`vigia.env`) | yes |
-| central token | the `vigia-invites` machine user | the invitations service changes accounts and roles at Zitadel | `VIGIA_ONE_INVITES_CENTRAL_TOKEN` (`invites.env` only, never the platform's) | for the people page |
+| OIDC client id and secret | the `vigia` OIDC app | signing people in | `sign_in.client_id` (`config/centraliza.yaml`), `CENTRALIZA_CLIENT_SECRET` (`panel.env`) | yes |
+| central token | the `vigia-invites` machine user | the invitations service changes accounts and roles at Zitadel | `CENTRALIZA_INVITES_CENTRAL_TOKEN` (`invites.env` only, never the platform's) | for the people page |
 | invitations token | none: a shared secret | vigia talks to the invitations service | `INVITES_TOKEN` (`.env`) | for the people page |
 | installation token (`vo1_...`) | a vigia installation (step 3) | an app sends its reports | the app's `VIGIA_CENTRAL_TOKEN` | one per app |
 | API token (`vigia-one_...`) | a person or a consumer (step 4) | reading the [API](#api) | your script's secret store | optional |
@@ -234,8 +236,8 @@ After the start (step 4), on the vigia host. Bind each organization once to its 
 (the binding never moves), then make an installation per app:
 
 ```sh
-docker compose exec vigia /vigia-one org add acme "Acme" --central-id <Acme's id at the central>
-docker compose exec vigia /vigia-one install add acme atualiza "atualiza (office)"
+docker compose exec centraliza /centraliza org add acme "Acme" --central-id <Acme's id at the central>
+docker compose exec centraliza /centraliza install add acme atualiza "atualiza (office)"
 # installation 1: atualiza at acme (atualiza (office))
 # token (shown once; put it in the app's VIGIA_CENTRAL_TOKEN):
 # vo1_...
@@ -257,21 +259,21 @@ token at once. The first send, the tags on the organization's page and common pr
 
 ### 4. Start
 
-Fill in the rest of `config/vigia.yaml` (`base_url`, and `trusted_proxies` below), `vigia.env`
-(`VIGIA_ONE_SECRET` with `openssl rand -hex 32`) and `invites.env`, then:
+Fill in the rest of `config/centraliza.yaml` (`base_url`, and `trusted_proxies` below), `panel.env`
+(`CENTRALIZA_SECRET` with `openssl rand -hex 32`) and `invites.env`, then:
 
 ```sh
 docker compose pull                 # a `latest` cached from before would otherwise be used as is
 docker compose up -d
-docker compose logs vigia invites   # "config: /config/vigia.yaml (...), sets ...", "vigia-one X listening on :8080", "vigia-one invites X listening on :8080"
+docker compose logs centraliza invites   # "config: /config/centraliza.yaml (...), sets ...", "centraliza X listening on :8080", "centraliza invites X listening on :8080"
 curl -s http://127.0.0.1:8080/healthz                                       # ok
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/api-docs     # 200
 ```
 
 PostgreSQL creates vigia's database and role on first boot (`contrib/initdb`), and vigia
 creates its tables at start. Point your HTTPS reverse proxy at `127.0.0.1:8080`
-(`VIGIA_ONE_PORT` in `.env` changes the port) for `vigia.example.org`, set
-`trusted_proxies` in `config/vigia.yaml` to the proxy's address, and allow `POST /api/ingest/v1/*` with JSON
+(`CENTRALIZA_PORT` in `.env` changes the port) for `vigia.example.org`, set
+`trusted_proxies` in `config/centraliza.yaml` to the proxy's address, and allow `POST /api/ingest/v1/*` with JSON
 bodies up to 1 MiB through any WAF. Then:
 
 1. Make the organizations and installations (step 3).
@@ -282,50 +284,55 @@ The invitations service has no published port; only vigia reaches it, at `http:/
 
 ### Upgrading
 
-Read the [CHANGELOG](CHANGELOG.md), set `VIGIA_ONE_IMAGE` in `.env` to the new release
-(`registry.gutocarvalho.net/images/vigia-one:X.Y.Z-BUILD`, see [Versions](#versions)) and run
+Read the [CHANGELOG](CHANGELOG.md), set `CENTRALIZA_IMAGE` in `.env` to the new release
+(`registry.gutocarvalho.net/images/centraliza:X.Y.Z-BUILD`, see [Versions](#versions)) and run
 `docker compose up -d`. vigia migrates its own tables at start; there is nothing to apply by
 hand, unless the release's **Upgrading** section says otherwise (0.14.0 does: settings only
-from `vigia.yaml`). Both services use the same image, so they move together. If you left the default
+from `centraliza.yaml`). Both services use the same image, so they move together. If you left the default
 `latest`, `docker compose pull && docker compose up -d` upgrades, but you no longer choose when.
 
 ### Settings
 
-- [`config.example.yaml`](config.example.yaml): `vigia.yaml`, every setting of the platform
-  that is not a secret, each one commented (decision 0010). `VIGIA_ONE_CONFIG` points at it.
-- [`vigia.env.example`](vigia.env.example): the platform's environment, where it runs and its
+- [`config.example.yaml`](config.example.yaml): `centraliza.yaml`, every setting of the platform
+  that is not a secret, each one commented (decision 0010). `CENTRALIZA_CONFIG` points at it.
+- [`panel.env.example`](panel.env.example): the platform's environment, where it runs and its
   secrets, each one commented.
-- [`invites.env.example`](invites.env.example): the invitations service's settings.
+- [`invites.env.example`](invites.env.example): the invitations service's environment: where
+  it listens and its two secrets. Its settings are `invites_service:` in the same `centraliza.yaml`.
 - [`.env.example`](.env.example): what `docker-compose.yml` reads (passwords, image, port,
-  profiles); it builds `VIGIA_ONE_DB` and both services' `VIGIA_ONE_INVITES_TOKEN` from it.
+  profiles); it builds `CENTRALIZA_DB` and both services' `CENTRALIZA_INVITES_TOKEN` from it.
 
 **The file and the environment.** Every setting that is not a secret comes only from
-`vigia.yaml`, and `VIGIA_ONE_CONFIG` is required by the server and by the `vigia-one` commands
-(`org`, `install`, `token`, `user`). A key the file leaves out takes its default, never a
-variable. A former setting variable (`VIGIA_ONE_LANG`, `VIGIA_ONE_AUTH`, ... up to 0.13) still in
-the environment refuses the start, and the error names each one with the key it moved to (never
-its value). The environment holds only `VIGIA_ONE_LISTEN`, `VIGIA_ONE_DATA_DIR`,
-`VIGIA_ONE_DB`, `VIGIA_ONE_CONFIG` and the secrets (`VIGIA_ONE_SECRET`, `VIGIA_ONE_AUTH_KEY`,
-`VIGIA_ONE_CLIENT_SECRET`, `VIGIA_ONE_INVITES_TOKEN`; the file may name another variable for
+`centraliza.yaml`, and `CENTRALIZA_CONFIG` is required by the server, by the `centraliza` commands
+(`org`, `install`, `token`, `user`) and by `centraliza invites`. A key the file leaves out takes its default, never a
+variable. A former setting variable (`CENTRALIZA_LANG`, `VIGIA_ONE_AUTH`, `VIGIA_ONE_INVITES_PROJECT`, ...)
+still in the environment refuses the start, and the error names each one with the key it moved
+to (never its value); a place or a secret under its 0.14 name (`VIGIA_ONE_SECRET`, ...) refuses
+it with its new name (decision 0011). The environment holds only `CENTRALIZA_LISTEN`, `CENTRALIZA_DATA_DIR`,
+`CENTRALIZA_DB`, `CENTRALIZA_CONFIG` and the secrets (`CENTRALIZA_SECRET`, `CENTRALIZA_AUTH_KEY`,
+`CENTRALIZA_CLIENT_SECRET`, `CENTRALIZA_INVITES_TOKEN`; the file may name another variable for
 the last two with `sign_in.client_secret_env` and `invites.token_env`). The platform reads the
 file again every 30 s: `lang` changes at once, anything else waits for a restart (the log names
 the keys). A file that doesn't load is refused with the reason in the log and the last good one
 stays in use, across restarts too (its copy is in the database). The container user (65532)
 must be able to read the file; mount its directory read-only, so a file replaced by rename is
-seen. `vigia-one invites` reads only its variables.
+seen. `centraliza invites` reads its `invites_service:` section of the same file at start only
+(restart it after a change; a file that doesn't load stops it), and from the environment only
+`CENTRALIZA_LISTEN`, `CENTRALIZA_CONFIG`, the platform's token and
+`CENTRALIZA_INVITES_CENTRAL_TOKEN`.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `VIGIA_ONE_CONFIG` | | the `vigia.yaml` file (required) |
-| `VIGIA_ONE_LISTEN` | `:8080` | address to listen on (`host:port` or `:port`); the healthcheck follows it |
-| `VIGIA_ONE_DATA_DIR` | `data` (`/data` in the image) | API tokens (`tokens.json`), ended sessions (`sessions.json`), local accounts, and the SQLite file when `VIGIA_ONE_DB` is not set; must be writable |
-| `VIGIA_ONE_DB` | `<DATA_DIR>/vigia-one.db` | a `postgres://` DSN, or a SQLite file; `vigia.yaml`'s last good copy is kept there |
-| `VIGIA_ONE_SECRET` | | the cookie secret (32+ characters) |
-| `VIGIA_ONE_CLIENT_SECRET` | | the OIDC app's secret (or the variable `sign_in.client_secret_env` names) |
-| `VIGIA_ONE_INVITES_TOKEN` | | the invitations service's token (or the variable `invites.token_env` names) |
-| `VIGIA_ONE_AUTH_KEY` | | local accounts only: seals their TOTP secrets (32+ characters) |
+| `CENTRALIZA_CONFIG` | | the `centraliza.yaml` file (required) |
+| `CENTRALIZA_LISTEN` | `:8080` | address to listen on (`host:port` or `:port`); the healthcheck follows it |
+| `CENTRALIZA_DATA_DIR` | `data` (`/data` in the image) | API tokens (`tokens.json`), ended sessions (`sessions.json`), local accounts, and the SQLite file when `CENTRALIZA_DB` is not set; must be writable |
+| `CENTRALIZA_DB` | `<DATA_DIR>/vigia-one.db` | a `postgres://` DSN, or a SQLite file; `centraliza.yaml`'s last good copy is kept there |
+| `CENTRALIZA_SECRET` | | the cookie secret (32+ characters) |
+| `CENTRALIZA_CLIENT_SECRET` | | the OIDC app's secret (or the variable `sign_in.client_secret_env` names) |
+| `CENTRALIZA_INVITES_TOKEN` | | the invitations service's token (or the variable `invites.token_env` names) |
+| `CENTRALIZA_AUTH_KEY` | | local accounts only: seals their TOTP secrets (32+ characters) |
 
-| `vigia.yaml` key | Up to 0.13 | Default | Meaning |
+| `centraliza.yaml` key | Up to 0.13 | Default | Meaning |
 |---|---|---|---|
 | `base_url` | `VIGIA_ONE_BASE_URL` | | the public URL |
 | `lang` | `VIGIA_ONE_LANG` | `en` | language when the browser asks for neither pt nor en (live) |
@@ -347,12 +354,16 @@ goweb's other sign-in settings have a key too: `sign_in.providers_file` (was
 `sign_in.local.users_file` and `sign_in.local.totp_level`;
 [`config.example.yaml`](config.example.yaml) lists them all.
 
-The invitations service (`vigia-one invites`) reads `VIGIA_ONE_LISTEN` (default `:8080`) and
-`VIGIA_ONE_INVITES_*`: `TOKEN` (the same value the platform has), `CENTRAL_URL` (Zitadel's API),
-`CENTRAL_HOST` (its public host name when the URL is internal), `CENTRAL_TOKEN`, `PROJECT`,
-`PEOPLE_ORG` and `ADMIN_ORG` (ids at Zitadel), `LOGIN_URL` (Zitadel's public URL, for the
-invitation link), `GLOBAL_ADMINS` (user ids), `APP_NAME` (`vigia`), `PER_ORG_HOUR` (20) and
-`TOTAL_HOUR` (100). Its contract is [`invites-openapi.yaml`](invites-openapi.yaml).
+The invitations service (`centraliza invites`) reads `invites_service:` in the same
+`centraliza.yaml` (decision 0011; up to 0.14 the `VIGIA_ONE_INVITES_<KEY>` variables):
+`central_url` (Zitadel's API), `central_host` (its public host name when the URL is internal),
+`project`, `people_org` and `admin_org` (ids at Zitadel), `login_url` (Zitadel's public URL, for
+the invitation link), `global_admins` (user ids), `source` (`oidc`), `app_name` (`vigia`),
+`per_org_hour` (20) and `total_hour` (100). From the environment it reads only
+`CENTRALIZA_LISTEN` (default `:8080`), `CENTRALIZA_CONFIG`, the platform's token (the variable
+`invites.token_env` names, `CENTRALIZA_INVITES_TOKEN` by default: the same value on both sides)
+and `CENTRALIZA_INVITES_CENTRAL_TOKEN`. Its contract is
+[`invites-openapi.yaml`](invites-openapi.yaml).
 
 ### Other ways to run
 
@@ -362,13 +373,13 @@ Zitadel objects of step 2 and a demo organization. For trying and developing, no
 
 **Containers by hand or Kubernetes.** The image runs as the platform with no command and as the
 invitations service with `invites`. Give the platform a writable volume at `/data` owned by
-65532, a PostgreSQL database it owns, `vigia.yaml` in a read-only directory and the
-variables above; give the service no published
+65532, a PostgreSQL database it owns, `centraliza.yaml` in a read-only directory and the
+variables above; give the service the same directory, its three variables, no published
 port and only the platform as client. [docs/zitadel.md](docs/zitadel.md#5-the-invitations-service-optional)
 shows the service with `docker run`.
 
-**From source.** `go build -o vigia-one .`, then run it with `VIGIA_ONE_CONFIG` pointing at a
-`vigia.yaml` and the variables above (without `VIGIA_ONE_DB` it uses a SQLite file in the data
+**From source.** `go build -o centraliza .`, then run it with `CENTRALIZA_CONFIG` pointing at a
+`centraliza.yaml` and the variables above (without `CENTRALIZA_DB` it uses a SQLite file in the data
 directory).
 
 ## API
@@ -393,9 +404,9 @@ There are two kinds of token:
 - **Service**: made on the server, one per consumer (a backup, a dashboard, an agent):
 
 ```sh
-docker compose exec vigia /vigia-one token add reports --scope read --scope org:acme [--days 90]
-docker compose exec vigia /vigia-one token list
-docker compose exec vigia /vigia-one token revoke <id>
+docker compose exec centraliza /centraliza token add reports --scope read --scope org:acme [--days 90]
+docker compose exec centraliza /centraliza token list
+docker compose exec centraliza /centraliza token revoke <id>
 ```
 
 | Scope | Lets the token |
@@ -403,7 +414,7 @@ docker compose exec vigia /vigia-one token revoke <id>
 | `read` (every token) | call the API's routes |
 | `org:<slug>` | read that organization; one per organization (a token with none is refused when made) |
 
-The tokens are in `<VIGIA_ONE_DATA_DIR>/tokens.json` (hashes only).
+The tokens are in `<CENTRALIZA_DATA_DIR>/tokens.json` (hashes only).
 
 ### Endpoints
 
@@ -434,7 +445,7 @@ Errors come as `{"error": "code", "message": "..."}` (goweb's standard body; pro
 | 403 | `forbidden` | The token lacks the `read` scope |
 | 404 | `not_found` | No such route, or no such organization, or one the token may not read: **every refusal of another organization is the same 404** |
 | 405 | `method_not_allowed` | The route exists with another method |
-| 429 | `too_many_attempts` | Too many bad tokens from one address (counted per real address behind `VIGIA_ONE_TRUSTED_PROXIES`) |
+| 429 | `too_many_attempts` | Too many bad tokens from one address (counted per real address behind `CENTRALIZA_TRUSTED_PROXIES`) |
 | 500 | `internal` | Logged on the server; the answer carries no detail |
 
 ### Examples
@@ -501,19 +512,19 @@ who run them alone; a separate platform keeps them simple.
    it); a kind this version doesn't know yet answers 422 and the app keeps it queued.
 4. The pages read only the organization in their path, and only for someone with a role there
    (goweb `auth.RequireOrg`). Roles come from the central sign-in (Zitadel): the OIDC app asserts
-   the project's roles on the ID token, and vigia-one reads the project's own roles claim; they
+   the project's roles on the ID token, and centraliza reads the project's own roles claim; they
    are matched on the organization's id at the central, bound once to a slug.
 5. Invitations (optional) go through a second process from the same image,
-   `vigia-one invites`, on a private network beside the platform. It is the only holder of the
+   `centraliza invites`, on a private network beside the platform. It is the only holder of the
    central's machine token, and asks the central who the person acting is before each change:
    a flaw in the public platform reaches the service's rules, not the central.
 
 **Components.**
 
 ```
-apps in the client's network ──HTTPS, outbound──▶ reverse proxy ──▶ vigia-one ──▶ PostgreSQL
-browser ──HTTPS──────────────────────────────────▶ reverse proxy ──▶ vigia-one
-vigia-one ──private network──▶ vigia-one invites ──▶ the central's API (Zitadel)
+apps in the client's network ──HTTPS, outbound──▶ reverse proxy ──▶ centraliza ──▶ PostgreSQL
+browser ──HTTPS──────────────────────────────────▶ reverse proxy ──▶ centraliza
+centraliza ──private network──▶ centraliza invites ──▶ the central's API (Zitadel)
 ```
 
 **Where data lives.** In PostgreSQL (or one SQLite file): the organizations, the installations
@@ -545,7 +556,7 @@ merge requests. The image is built and published only from `main`.
   has its changelog entry;
 - language choice (query, cookie, browser, default) and every text present in both languages;
 - a panic costs one request a 500 without showing its text;
-- the container healthcheck finds the server whatever form `VIGIA_ONE_LISTEN` takes; bad settings
+- the container healthcheck finds the server whatever form `CENTRALIZA_LISTEN` takes; bad settings
   are refused at start;
 - the read API held against `openapi.yaml`, and a token never reading an organization it doesn't
   name;
@@ -584,7 +595,7 @@ locally, with only Docker and git. [CONTRIBUTING.md](CONTRIBUTING.md) has the re
 ## Versions
 
 `X.Y.Z-BUILD`: `X.Y.Z` in `VERSION`, `BUILD` the pipeline number. The image is
-`registry.gutocarvalho.net/images/vigia-one:X.Y.Z-BUILD` (public: pulling needs no account; also
+`registry.gutocarvalho.net/images/centraliza:X.Y.Z-BUILD` (public: pulling needs no account; also
 tagged `X.Y.Z` and `latest`); pin the `X.Y.Z-BUILD` tag in production. What changed in each one:
 [CHANGELOG](CHANGELOG.md), also at `/release-notes`.
 

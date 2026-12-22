@@ -15,11 +15,11 @@ credential of the systems it watches.
 
 ## 1. Make the organization and an installation
 
-On the platform's host (the `vigia-one` binary in the container):
+On the platform's host (the `centraliza` binary in the container):
 
 ```sh
-docker compose exec vigia /vigia-one org add acme "Acme" --central-id <the org id at the central>
-docker compose exec vigia /vigia-one install add acme atualiza "atualiza (office)"
+docker compose exec centraliza /centraliza org add acme "Acme" --central-id <the org id at the central>
+docker compose exec centraliza /centraliza install add acme atualiza "atualiza (office)"
 ```
 
 `install add` prints the installation's token **once**: copy it into your secret store. Only its
@@ -27,8 +27,8 @@ hash is kept. One installation per app per place; the name tells two of the same
 the organization's page.
 
 ```sh
-vigia-one install list [org]        # id, app, name, version, last report
-vigia-one install revoke <id>       # refused at once; make a new one to replace it
+centraliza install list [org]        # id, app, name, version, last report
+centraliza install revoke <id>       # refused at once; make a new one to replace it
 ```
 
 The organization's id at the central comes from [Sign-in with Zitadel](zitadel.md#client-organizations).
@@ -78,7 +78,7 @@ Restart the worker. Its log says `reporting to https://vigia.example.org`.
 
 ### monitora
 
-monitora 2.7.0 or later. In `vigia.yaml`:
+monitora 2.7.0 or later. In `centraliza.yaml`:
 
 ```yaml
 settings:
@@ -98,8 +98,8 @@ Each module page in vigia can link the app's own panel, where alerts and notific
 set up (decision 0006). Set it after the installation exists:
 
 ```sh
-vigia-one install url <id> https://monitora.example.org/
-vigia-one install url <id> --clear
+centraliza install url <id> https://monitora.example.org/
+centraliza install url <id> --clear
 ```
 
 The address may be on the client's internal network (`http://10.0.0.5:8080/`): the link then

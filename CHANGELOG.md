@@ -1,7 +1,107 @@
 # Changelog
 
-All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/); images are
-published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
+All notable changes to centraliza (vigia-one up to 0.14). Versions follow
+[SemVer](https://semver.org/); images are published as
+`registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
+
+
+## 1.0.0 — 2026-12-22
+
+**Breaking.** Everything is named centraliza now: the variables (`CENTRALIZA_*`), the settings
+file (`centraliza.yaml`), the command and the image (`registry.gutocarvalho.net/images/centraliza`).
+The invitations service takes its settings from the same file. Anything still under a 0.14 name
+stops the start and says exactly what to rename. Accounts, sessions, API tokens, the apps'
+installation tokens and the data are untouched.
+
+### Breaking
+- **The variables are `CENTRALIZA_*`** (decision 0011): `CENTRALIZA_LISTEN`, `CENTRALIZA_DATA_DIR`,
+  `CENTRALIZA_DB`, `CENTRALIZA_CONFIG`, `CENTRALIZA_SECRET`, `CENTRALIZA_AUTH_KEY`,
+  `CENTRALIZA_CLIENT_SECRET`, `CENTRALIZA_INVITES_TOKEN` and, for the invitations service,
+  `CENTRALIZA_INVITES_CENTRAL_TOKEN`. Each `VIGIA_ONE_<X>` still set stops the server, the
+  commands and `centraliza invites` (not the container healthcheck) with
+  `VIGIA_ONE_<X> is no longer read: rename it to CENTRALIZA_<X>`; a former setting under either
+  name points to its key. All are listed at once, never with their values.
+- **The settings file is `centraliza.yaml`** (was `vigia.yaml`). Only the name changes, and only
+  in the examples and docs: the server reads whatever file `CENTRALIZA_CONFIG` names. A `*_env`
+  key that names a `VIGIA_ONE_*` variable (for example
+  `invites.token_env: VIGIA_ONE_INVITES_TOKEN`) is refused when the file loads.
+- **The invitations service's settings move to `invites_service:`** in that same file:
+  `central_url`, `central_host`, `project`, `people_org`, `admin_org`, `login_url`,
+  `global_admins` (a list of user ids), `source`, `app_name`, `per_org_hour`, `total_hour`. The
+  service now needs `CENTRALIZA_CONFIG` and the config directory mounted. It reads the file at
+  start (restart it after a change) and refuses to start on a file that doesn't load. Its
+  environment keeps only `CENTRALIZA_LISTEN`, `CENTRALIZA_CONFIG`, `CENTRALIZA_INVITES_TOKEN` (or
+  the variable `invites.token_env` names, the same on both sides) and
+  `CENTRALIZA_INVITES_CENTRAL_TOKEN`. `VIGIA_ONE_INVITES_PROJECT` and the other former settings,
+  under either prefix, stop it and name their key.
+- **The binary and the image are `centraliza`**: `/centraliza` in the image, so
+  `docker exec <container> /centraliza org list`, and
+  `registry.gutocarvalho.net/images/centraliza:1.0.0-<build>`. The container command for the
+  invitations service is still `invites`.
+
+### Changed
+- The examples follow the standard's names: `panel.env.example` (was `vigia.env.example`),
+  `invites.env.example` (secrets only), `config.example.yaml` with `invites_service:`,
+  compose services `centraliza` and `invites` both mounting `./config:/config:ro`,
+  `CENTRALIZA_IMAGE` and `CENTRALIZA_PORT` in `.env`. The example stack's `bootstrap.py` writes
+  `state/config/centraliza.yaml`, `state/panel.env` and `state/invites.env`.
+- `/release-notes.json` names the app `centraliza`.
+
+### Kept
+- The sign-in cookies `__Host-vigia-one*` (and the label they are signed with), `vigia-one-lang`,
+  the session secret, `sessions.json`, `users.json` and the TOTP sealing key: nobody is signed
+  out and second factors keep working.
+- API tokens `vigia-one_...` (`tokens.json`) and the apps' installation tokens `vo1_...`: the
+  apps keep sending to `POST /api/ingest/v1/{component}` with their `VIGIA_CENTRAL_TOKEN`,
+  unchanged.
+- The default SQLite file `vigia-one.db`, the tables and the PostgreSQL migrations
+  (`vigia-one-1..3`); the database role and name are yours and don't change.
+- The OIDC callback (`<base_url>/auth/callback`), the invitations service's routes and token.
+  `identity_test.go` pins all of this; it was written on 0.14 and passes unchanged.
+
+### Upgrading
+
+From 0.14 (settings already in the file). Take a copy first, then on the host:
+
+1. Rename the variables in place, never making a new secret (a new `CENTRALIZA_SECRET` signs
+   everyone out; a new `CENTRALIZA_AUTH_KEY` makes second factors unreadable):
+
+   ```sh
+   sed -i 's/^VIGIA_ONE_/CENTRALIZA_/' panel.env      # was vigia.env (mv vigia.env panel.env)
+   ```
+
+   and point `CENTRALIZA_CONFIG` at the renamed file (`/config/centraliza.yaml`).
+2. Rename the file: `mv config/vigia.yaml config/centraliza.yaml`. If `invites.token_env` or
+   `sign_in.client_secret_env` names a `VIGIA_ONE_*` variable, name the `CENTRALIZA_*` one (or
+   drop the key for the default).
+3. The invitations service: move each `VIGIA_ONE_INVITES_<KEY>` setting of `invites.env` to
+   `invites_service.<key>` in `centraliza.yaml` (lower case; `GLOBAL_ADMINS=a,b` becomes
+   `global_admins: ["a", "b"]`), then keep only these in `invites.env`:
+
+   ```sh
+   CENTRALIZA_LISTEN=:8080
+   CENTRALIZA_CONFIG=/config/centraliza.yaml
+   CENTRALIZA_INVITES_TOKEN=...            # was VIGIA_ONE_INVITES_TOKEN, same value
+   CENTRALIZA_INVITES_CENTRAL_TOKEN=...    # was VIGIA_ONE_INVITES_CENTRAL_TOKEN, same value
+   ```
+
+   and mount the config directory in its container too (`-v <config dir>:/config:ro`).
+4. If you renamed the invitations container, update `invites.url` to its new name.
+5. Pull `images/centraliza:1.0.0-<build>`, recreate both containers, and check: nothing
+   from the environment is refused, and the log says
+   `config: /config/centraliza.yaml (<digest>), sets ...`, not "running on the last good copy"
+   (that copy is the old file). `centraliza invites` logs `listening on :8080`.
+6. Check first, names only (prints nothing when ready):
+
+   ```sh
+   cut -d= -f1 panel.env invites.env | grep '^VIGIA_ONE_'
+   grep -nE '_env: *"?VIGIA_ONE_' config/centraliza.yaml
+   ```
+
+Rolling back: the old files and the 0.14 image together (1.0 changes nothing in the database).
+With compose: take the new `docker-compose.yml`, `mv vigia.env panel.env`, rename its variables
+as in step 1, rename `config/vigia.yaml` and move `invites.env`'s settings as in step 3;
+`VIGIA_ONE_IMAGE`/`VIGIA_ONE_PORT` in `.env` become `CENTRALIZA_IMAGE`/`CENTRALIZA_PORT`.
 
 
 ## 0.14.0 — 2026-12-21

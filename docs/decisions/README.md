@@ -25,3 +25,4 @@ Small apps may never have more than [0001](0001-record-decisions.md). That is fi
 - [0008](0008-prune-in-the-web-process.md) The web process prunes old batch ids itself
 - [0009](0009-config-yaml-first.md) Settings in vigia.yaml, over the environment for 0.x (fallback superseded by 0010)
 - [0010](0010-config-yaml-only.md) Settings only in vigia.yaml; the environment holds secrets
+- [0011](0011-centraliza-names.md) One name, centraliza: prefix, file, image and containers; the invitations service reads the file
