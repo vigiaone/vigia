@@ -272,14 +272,15 @@ func TestFileOnly(t *testing.T) {
 	if o.ClientSecret != "other-secret" || c.listen != ":9000" {
 		t.Errorf("secret or listen: secret from the file's variable %v, listen %q", o.ClientSecret == "other-secret", c.listen)
 	}
-	// over reads the environment only for the secrets and envVars
+	// over reads vigia's environment only for the secrets and envVars; a name outside
+	// VIGIA_ONE_* (a providers file's client_secret_env) is the environment's
 	leaky := func(string) string { return "from-the-environment" }
-	for _, k := range []string{"VIGIA_ONE_LANG", "VIGIA_ONE_SOMETHING_NEW", "OTHER"} {
+	for _, k := range []string{"VIGIA_ONE_LANG", "VIGIA_ONE_SOMETHING_NEW"} {
 		if v := f.over(leaky)(k); v != "" {
 			t.Errorf("over(%s) = %q", k, v)
 		}
 	}
-	for _, k := range append(slices.Clone(envVars), "VIGIA_ONE_INVITES_TOKEN") {
+	for _, k := range append(slices.Clone(envVars), "VIGIA_ONE_INVITES_TOKEN", "APP_ID_CLIENT_SECRET") {
 		if v := f.over(leaky)(k); v != "from-the-environment" {
 			t.Errorf("over(%s) = %q", k, v)
 		}
@@ -522,6 +523,31 @@ func TestStartConfig(t *testing.T) {
 	}
 	if _, err := loadInvitesConfig(os.Getenv); err != nil {
 		t.Errorf("invites with VIGIA_ONE_CONFIG set: %v", err)
+	}
+}
+
+// TestProvidersFileSecrets: goweb's providers file (sign_in.providers_file) names its client id
+// and secret with its own *_env keys, outside VIGIA_ONE_*: the server reads them from the
+// environment, as before 0.14.
+func TestProvidersFileSecrets(t *testing.T) {
+	w := newWorldEnv(t, "gcn", func(dir string) map[string]string {
+		path := filepath.Join(dir, "auth.yaml")
+		doc := "auth:\n  providers:\n    - {id: central, type: oidc, issuer: \"https://id.example.org\", org_roles_claim: roles,\n" +
+			"       client_id_env: APP_CENTRAL_CLIENT_ID, client_secret_env: APP_CENTRAL_CLIENT_SECRET}\n"
+		if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return map[string]string{"VIGIA_ONE_AUTH": "", "VIGIA_ONE_TOTP_LEVEL": "", "VIGIA_ONE_AUTH_CONFIG": path,
+			"APP_CENTRAL_CLIENT_ID": "central-id", "APP_CENTRAL_CLIENT_SECRET": "central-secret"}
+	})
+	var o *auth.OIDC
+	for _, p := range append([]auth.Provider{w.s.cfg.auth.Provider}, w.s.cfg.auth.Providers...) {
+		if x, ok := p.(*auth.OIDC); ok {
+			o = x
+		}
+	}
+	if o == nil || o.ClientID != "central-id" || o.ClientSecret != "central-secret" {
+		t.Fatalf("providers file's secrets: %+v", o)
 	}
 }
 

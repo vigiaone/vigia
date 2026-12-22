@@ -79,7 +79,8 @@ decision that says why. Rules 20–22 are vigia's own.
    (`VIGIA_ONE_CONFIG`, required by the server and the commands), decoded strictly, each key
    read under its old `VIGIA_ONE_*` name by the same `loadConfigFrom` and goweb `auth.FromEnv`
    through `fileSettings.over`, which never reads a setting from the environment (only the
-   secrets and `envVars`; anything else is ""). The environment holds only listen, data dir, DB,
+   secrets and `envVars`; any other `VIGIA_ONE_*` name is "", names outside it pass through for
+   goweb's providers file's own `*_env` secrets: `TestProvidersFileSecrets`). The environment holds only listen, data dir, DB,
    config path, `VIGIA_ONE_SECRET`, `VIGIA_ONE_AUTH_KEY`, and the other two secrets by their own
    variable or one a `*_env` key names (its own default or a fresh variable outside
    `VIGIA_ONE_*`, one key each: `TestEnvAliasRefused`). A former setting variable in the
@@ -181,7 +182,8 @@ decision that says why. Rules 20–22 are vigia's own.
 
 - `VERSION` holds `X.Y.Z`; CI adds the build number (`X.Y.Z-BUILD`, shown in the footer and in
   `/release-notes.json`). A fix is a patch, a new feature or option a minor, a breaking change a
-  major; docs, tests or CI alone need no bump.
+  major (in 0.x a minor, marked **Breaking** in the CHANGELOG with its upgrading steps); docs,
+  tests or CI alone need no bump.
 - Every version needs its `CHANGELOG.md` entry (`TestChangelogHasVersion`). It is also the public
   `/release-notes` page, so write it for the people who use the app. Unreleased work can sit
   under `## Unreleased`.

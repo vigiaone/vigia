@@ -142,8 +142,10 @@ var envVars = []string{"VIGIA_ONE_LISTEN", "VIGIA_ONE_DATA_DIR", "VIGIA_ONE_DB",
 
 // over is the getenv loadConfigFrom and goweb's sign-in read through: the file's values for the
 // settings (unset when the file leaves them out, whatever the environment holds), each secret
-// from the variable the file names or its own, envVars from the environment, and nothing else,
-// so a variable goweb may read some day is never taken from the environment by accident.
+// from the variable the file names or its own, envVars from the environment, "" for any other
+// VIGIA_ONE_* name (a variable goweb may read some day is never taken from the environment by
+// accident), and the environment for names outside VIGIA_ONE_*: the secrets goweb's providers
+// file (sign_in.providers_file) names with its own client_id_env and client_secret_env.
 func (f fileSettings) over(getenv func(string) string) func(string) string {
 	return func(k string) string {
 		if fk, ok := keyOf(k); ok {
@@ -155,7 +157,7 @@ func (f fileSettings) over(getenv func(string) string) func(string) string {
 			}
 			return getenv(k)
 		}
-		if slices.Contains(envVars, k) {
+		if slices.Contains(envVars, k) || !strings.HasPrefix(k, "VIGIA_ONE_") {
 			return getenv(k)
 		}
 		return ""

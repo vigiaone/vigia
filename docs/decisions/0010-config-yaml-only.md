@@ -24,10 +24,13 @@ worse.
   `loadConfigFrom` and goweb's `auth.FromEnv`, so the checks and the sign-in are unchanged, but
   the getter they read through (`fileSettings.over`) returns the file's value or nothing for a
   setting, a secret from its variable (or the one a `*_env` key names), the few
-  environment-only names (`envVars`) from the environment, and "" for anything else.
+  environment-only names (`envVars`) from the environment, "" for any other `VIGIA_ONE_*` name,
+  and the environment for names outside `VIGIA_ONE_*` (the secrets goweb's providers file names
+  with its own `client_id_env` / `client_secret_env`).
 - **The environment** holds `VIGIA_ONE_LISTEN`, `VIGIA_ONE_DATA_DIR`, `VIGIA_ONE_DB`,
   `VIGIA_ONE_CONFIG`, the secrets `VIGIA_ONE_SECRET`, `VIGIA_ONE_AUTH_KEY`,
-  `VIGIA_ONE_CLIENT_SECRET`, `VIGIA_ONE_INVITES_TOKEN`, and any variable a `*_env` key names.
+  `VIGIA_ONE_CLIENT_SECRET`, `VIGIA_ONE_INVITES_TOKEN`, and any variable a `*_env` key names
+  (in `vigia.yaml` or in the providers file).
 - **A former setting variable refuses the start**, and the commands: every one still set is
   named with the key it moved to, never with its value. Checked before the database or the file
   opens, so a refusal never falls back to the last good copy and starts anyway.
