@@ -5,6 +5,16 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.2.0 — 2026-12-22
+
+### Added
+- fareja reports here: the component `fareja` (installations with `centraliza install add <org>
+  fareja ...`), its kind `forge` (goweb 0.31.0, one item per forge, each round replacing the one
+  before, checked strictly: counts that add up, known states, at most 16 kinds) and the
+  `/<org>/fareja` page with the last round of each forge, its open findings by kind and the
+  link to fareja's own panel. Counts only: the details stay behind fareja's sign-in. Also
+  `GET /api/v1/orgs/{org}/fareja`. A fareja that has not sent for two days shows as quiet.
+
 ## 1.1.0 — 2026-12-22
 
 ### Added

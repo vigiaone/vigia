@@ -1,7 +1,7 @@
 # vigia
 
 The central dashboard of the vigia stack, live at [app.vigia.one](https://app.vigia.one). The
-apps an organization runs in its own network (registra, rastreia, atualiza and monitora) send it
+apps an organization runs in its own network (registra, rastreia, atualiza, monitora and fareja) send it
 a summary of what they collect, outbound only, and each organization sees its own data in one
 place, signed in through Zitadel. **Formerly vigia-one, then open/gcn/vigia:** since 1.0 the
 repository, the command, the image and the variables are all `centraliza`
@@ -426,6 +426,7 @@ The tokens are in `<CENTRALIZA_DATA_DIR>/tokens.json` (hashes only).
 | `GET /api/v1/orgs/{org}` | Installations, their state (active, quiet, never, revoked) and the tiles |
 | `GET /api/v1/orgs/{org}/monitora` | monitora's last status |
 | `GET /api/v1/orgs/{org}/atualiza` | atualiza's last round |
+| `GET /api/v1/orgs/{org}/fareja` | fareja's last round of each forge (counts only) |
 | `GET /api/v1/orgs/{org}/rastreia?q=&kev=1&open=1&limit=&offset=` | Findings, and rastreia's last check |
 | `GET /api/v1/orgs/{org}/registra?filter=bolha\|gcn\|sec&limit=&offset=` | Published rounds |
 
@@ -477,6 +478,9 @@ switches between them:
   and filters) and its last check;
 - `/<org>/atualiza`, what atualiza's last round says to update (counts, the lines, where each
   runs);
+- `/<org>/fareja`, what fareja's last round of each forge saw: the round's state, repositories
+  read, open findings by kind (serious and new apart), accounts waiting for approval; counts
+  only, the details stay in fareja's own panel;
 - `/<org>/monitora`, what monitora's last run found out of the ordinary (counts, alerting and
   waiting keys, acks), and what it watches: each built-in check with what it measures and when
   it alerts at the limits in use, and how many checks of each declared type (monitora 4.1+).

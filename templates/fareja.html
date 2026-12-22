@@ -1,0 +1,37 @@
+{{template "head" .}}
+{{with .Fareja}}
+<section class="hero">
+  <p class="kicker"><a href="/{{$.Org.Slug}}/">{{$.Org.Name}}</a></p>
+  <h1>{{$.T.fareja}}</h1>
+  <p class="lede">{{$.T.fareja_lede}}</p>
+  {{template "panels" $}}
+</section>
+
+{{if not .Forges}}<p class="small">{{$.T.fareja_none}}</p>{{else}}
+<div class="card ups">
+<table>
+  <thead><tr><th>{{$.T.f_forge}}</th><th>{{$.T.f_round}}</th><th>{{$.T.f_repos}}</th><th>{{$.T.f_open}}</th><th>{{$.T.f_kinds}}</th><th>{{$.T.f_accounts}}</th></tr></thead>
+  <tbody>
+  {{range .Forges}}
+    <tr>
+      <td class="img">{{.Name}}<br><span class="small">{{.Kind}}</span></td>
+      <td><span class="pill {{farejaStateClass .State}}">{{index $.T (print "fst_" .State)}}</span>{{if .FirstRound}} <span class="pill info">{{$.T.f_first}}</span>{{end}}<br><span class="small">{{.At.UTC.Format "2006-01-02 15:04"}} UTC</span></td>
+      <td class="v">{{.Repos}}<br><span class="small">{{.Read}} {{$.T.f_read}}{{if .Failed}}, {{.Failed}} {{$.T.f_failed}}{{end}}</span></td>
+      <td class="v">{{.Open}}<br>{{if .Serious}}<span class="pill danger">{{.Serious}} {{$.T.f_serious}}</span> {{end}}{{if .New}}<span class="pill accent">{{.New}} {{$.T.f_new}}</span>{{end}}</td>
+      <td class="where">{{range $i, $k := .Kinds}}{{if $i}} {{end}}<span class="pill">{{$k.Kind}} {{$k.N}}</span>{{end}}</td>
+      <td class="v">{{if .PendingAccounts}}<span class="pill warn">{{.PendingAccounts}} {{$.T.f_pending}}</span>{{else}}0 {{$.T.f_pending}}{{end}}<br><span class="small">{{.NewRepos7d}} {{$.T.f_new_repos}}</span></td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+
+<div class="cat"><h2>{{$.T.legend}}</h2><div class="rule"></div></div>
+<dl class="legend">
+  <div><dt><span class="pill accent">{{$.T.f_new}}</span></dt><dd>{{$.T.lg_f_new}}</dd></div>
+  <div><dt><span class="pill danger">{{$.T.f_serious}}</span></dt><dd>{{$.T.lg_f_serious}}</dd></div>
+  <div><dt><span class="pill warn">{{$.T.fst_interrupted}}</span> <span class="pill danger">{{$.T.fst_failed}}</span></dt><dd>{{$.T.lg_f_round}}</dd></div>
+</dl>
+{{end}}
+{{end}}
+{{template "foot" .}}

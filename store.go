@@ -183,7 +183,7 @@ var errNotFound = errors.New("not found")
 // ---- installations: one app installed at a client, with the token it reports with
 
 // components the platform receives. A new one also needs its kinds in ingest.go.
-var components = map[string]bool{"registra": true, "rastreia": true, "atualiza": true, "monitora": true}
+var components = map[string]bool{"registra": true, "rastreia": true, "atualiza": true, "monitora": true, "fareja": true}
 
 const tokenPrefix = "vo1_"
 

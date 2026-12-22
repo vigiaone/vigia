@@ -41,6 +41,7 @@ func (s *server) apiRoutes(mux *http.ServeMux) *api.Router {
 	r.Handle("GET /orgs/{org}", guard(s.apiOrg(s.apiOrgSummary)))
 	r.Handle("GET /orgs/{org}/monitora", guard(s.apiOrg(s.apiMonitora)))
 	r.Handle("GET /orgs/{org}/atualiza", guard(s.apiOrg(s.apiAtualiza)))
+	r.Handle("GET /orgs/{org}/fareja", guard(s.apiOrg(s.apiFareja)))
 	r.Handle("GET /orgs/{org}/rastreia", guard(s.apiOrg(s.apiRastreia)))
 	r.Handle("GET /orgs/{org}/registra", guard(s.apiOrg(s.apiRegistra)))
 	return r
@@ -183,6 +184,25 @@ func (s *server) apiAtualiza(w http.ResponseWriter, r *http.Request, o auth.Org)
 	api.JSON(w, http.StatusOK, map[string]any{
 		"version": version, "org": orgRef(o), "received_at": api.Time(v.Received), "round": v.Round,
 	})
+}
+
+type apiFarejaForge struct {
+	Name       string  `json:"name"`
+	ReceivedAt *string `json:"received_at"`
+	report.FarejaForge
+}
+
+func (s *server) apiFareja(w http.ResponseWriter, r *http.Request, o auth.Org) {
+	v, err := s.loadFareja(r.Context(), o.Slug)
+	if err != nil {
+		apiInternal(w, "fareja", err)
+		return
+	}
+	out := []apiFarejaForge{}
+	for _, f := range v.Forges {
+		out = append(out, apiFarejaForge{Name: f.Name, ReceivedAt: api.Time(f.Received), FarejaForge: f.FarejaForge})
+	}
+	api.JSON(w, http.StatusOK, map[string]any{"version": version, "org": orgRef(o), "forges": out})
 }
 
 type apiFinding struct {

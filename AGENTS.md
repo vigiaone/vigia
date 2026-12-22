@@ -40,11 +40,12 @@ whose settings are `invites_service:` in the same file). The whole stack with a 
 | `store.go` | PostgreSQL or SQLite (goweb pgkit/sqlitekit): organizations (goweb `auth.OrgStore`), installations (token hash), the latest item per key |
 | `ingest.go` | `POST /api/ingest/v1/{component}`: the receiving side of goweb `report`; `kinds` checks each kind's data strictly |
 | `limit.go` | batches per installation per minute |
-| `pages.go` | an organization's pages: `/<org>/`, `/<org>/registra`, `/<org>/rastreia`, `/<org>/atualiza`, `/<org>/monitora`; the loaders the API shares |
+| `pages.go` | an organization's pages: `/<org>/`, `/<org>/registra`, `/<org>/rastreia`, `/<org>/atualiza`, `/<org>/monitora`, `/<org>/fareja`; the loaders the API shares |
 | `api.go`, `openapi.yaml`, `api_test.go` | the read API (decision 0004): `/api/v1`, tokens bound to organizations (`org:<slug>`), the contract (`TestAPIContract`); `/api-docs` is goweb's `apidocs` page with people's own tokens (decision 0005: `webTokens` in `server.go`, `endAccess` and `revokeTokens` in `people.go`) |
 | `registra.go`, `registra_test.go` | the registra page in the registra's own look: rounds by day, counters, filters, pages; app data passes `clean` before it reaches a class or a link |
 | `rastreia.go`, `rastreia_test.go` | the rastreia kind (`finding`, strict and bounded) and the `/<org>/rastreia` page: rastreia's panel table, counters, filters (search, KEV, no fix), pages |
 | `monitora.go`, `monitora_test.go` | the monitora kind (`status`, one key `last`, strict and bounded) and the `/<org>/monitora` page: monitora's panel (tiles, what is not OK, legend) |
+| `fareja.go`, `fareja_test.go` | the fareja kind (`forge`, one key per forge, counts only, strict and bounded: by_kind adds up to open) and the `/<org>/fareja` page; cadence every 24 h |
 | `atualiza.go`, `atualiza_test.go` | the atualiza kind (`round`, one key `last`, strict and bounded) and the `/<org>/atualiza` page: atualiza's panel (tiles, the lines to update, legend) |
 | `people.go` | `/<org>/people` (decision 0003): the page and its client of the invitations service; `people_log` in `store.go` |
 | `invites.go`, `central.go`, `invites-openapi.yaml` | `centraliza invites`: the internal invitations service, its rules, its Zitadel client and its contract |

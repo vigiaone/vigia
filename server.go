@@ -92,6 +92,7 @@ func (s *server) routes() http.Handler {
 	orgs.Handle("GET /{org}/rastreia", s.auth.RequireOrg(auth.Viewer, http.HandlerFunc(s.handleRastreia)))
 	orgs.Handle("GET /{org}/atualiza", s.auth.RequireOrg(auth.Viewer, http.HandlerFunc(s.handleAtualiza)))
 	orgs.Handle("GET /{org}/monitora", s.auth.RequireOrg(auth.Viewer, http.HandlerFunc(s.handleMonitora)))
+	orgs.Handle("GET /{org}/fareja", s.auth.RequireOrg(auth.Viewer, http.HandlerFunc(s.handleFareja)))
 	if s.invites != nil { // owners, admins and global administrators; the service decides the rest
 		admin := func(h http.HandlerFunc) http.Handler { return s.auth.RequireOrg(auth.Admin, h) }
 		orgs.Handle("GET /{org}/people", admin(s.handlePeople))
@@ -161,6 +162,7 @@ type page struct {
 	Rastreia *rastreiaView
 	Atualiza *atualizaView
 	Monitora *monitoraView
+	Fareja   *farejaView
 	Panels   []panelLink // the module page's links to the app's own panels (decision 0006)
 	OrgStats orgStats
 	People   *peopleView
