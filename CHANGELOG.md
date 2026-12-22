@@ -5,6 +5,15 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.4.0 — 2026-12-22
+
+### Added
+- `/livez` and `/readyz`, for Kubernetes: the first says the process answers, the second that it
+  can take requests (its database answers and it is not stopping). `/healthz` stays as it was.
+
+### Fixed
+- Stopping or updating the app no longer cuts the requests it was still answering.
+
 ## 1.3.0 — 2026-12-22
 
 ### Added

@@ -258,14 +258,6 @@ func main() {
 		go cf.rl.Run(ctx, configEvery, func(f fileSettings) { s.applyConfig(cf, f) },
 			func(err error) { log.Printf("config: new file refused, the last good one stays: %v", err) })
 	}
-	go func() {
-		<-ctx.Done()
-		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := srv.Shutdown(shutdown); err != nil {
-			log.Printf("shutdown: %v", err)
-		}
-	}()
 	go func() { // batch ids are kept a week: long enough for any resend
 		for {
 			if err := st.pruneBatches(ctx, time.Now().Add(-7*24*time.Hour)); err != nil && ctx.Err() == nil {
@@ -282,7 +274,7 @@ func main() {
 		logkit.Fatal(err)
 	}
 	log.Printf("centraliza %s listening on %s", version, cfg.listen)
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if err := s.probes.Serve(ctx, srv); err != nil {
 		logkit.Fatal(err)
 	}
 }

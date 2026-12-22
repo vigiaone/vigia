@@ -268,6 +268,7 @@ docker compose pull                 # a `latest` cached from before would otherw
 docker compose up -d
 docker compose logs centraliza invites   # "config: /config/centraliza.yaml (...), sets ...", "centraliza X listening on :8080", "centraliza invites X listening on :8080"
 curl -s http://127.0.0.1:8080/healthz                                       # ok
+curl -s http://127.0.0.1:8080/readyz     # "not ready" while the database is down
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/api-docs     # 200
 ```
 

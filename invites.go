@@ -6,7 +6,6 @@ import (
 	"crypto/subtle"
 	_ "embed"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -22,6 +21,7 @@ import (
 	"unicode"
 
 	"gitlab.gutocarvalho.net/open/base/goweb/api"
+	"gitlab.gutocarvalho.net/open/base/goweb/probe"
 )
 
 // The invitations service (decision 0003): `centraliza invites`. No page, no sign-in: one
@@ -55,6 +55,7 @@ type invitesConfig struct {
 }
 
 type invites struct {
+	probes    *probe.Probes // /livez, /readyz and the stop
 	cfg       invitesConfig
 	central   *central
 	tokenHash [32]byte
@@ -68,7 +69,7 @@ type invites struct {
 }
 
 func newInvites(cfg invitesConfig) *invites {
-	return &invites{cfg: cfg, central: newCentral(cfg.centralURL, cfg.centralHost, cfg.centralToken, cfg.project),
+	return &invites{probes: probe.New(), cfg: cfg, central: newCentral(cfg.centralURL, cfg.centralHost, cfg.centralToken, cfg.project),
 		tokenHash: sha256.Sum256([]byte(cfg.token)), limit: newHourLimit(), changes: newHourLimit(), now: time.Now}
 }
 
@@ -81,10 +82,8 @@ func (v *invites) lock(org string) func() {
 
 func (v *invites) routes() (http.Handler, *api.Router) {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		fmt.Fprintln(w, "ok")
-	})
+	v.probes.Register(mux)                      // /livez and /readyz
+	mux.Handle("GET /healthz", v.probes.Live()) // docker's healthcheck and Uptime Kuma
 	r := api.NewRouter(mux, v.guard)
 	if err := r.ServeSpec(invitesOpenAPI); err != nil {
 		panic(err)
@@ -597,19 +596,14 @@ func runInvites() error {
 	if err != nil {
 		return fmt.Errorf("CENTRALIZA_CONFIG %s: %v", path, err)
 	}
-	h, _ := newInvites(cfg).routes()
+	v := newInvites(cfg)
+	h, _ := v.routes()
 	srv := &http.Server{Addr: cfg.listen, Handler: h, ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	go func() {
-		<-ctx.Done()
-		sd, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		_ = srv.Shutdown(sd)
-	}()
 	log.Printf("centraliza invites %s listening on %s", version, cfg.listen)
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if err := v.probes.Serve(ctx, srv); err != nil {
 		return err
 	}
 	return nil

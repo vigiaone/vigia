@@ -14,10 +14,12 @@ import (
 	"time"
 
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/probe"
 	"gitlab.gutocarvalho.net/open/vigia/centraliza/internal/relnotes"
 )
 
 type server struct {
+	probes      *probe.Probes // /livez, /readyz and the stop
 	cfg         config
 	tmpl        *template.Template
 	st          *store
@@ -37,6 +39,8 @@ func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) 
 	s := &server{cfg: cfg, tmpl: tmpl, st: st, now: time.Now, ingestLimit: newRateLimit(120),
 		invites: newInvitesClient(cfg.invitesURL, cfg.invitesToken), texts: withCentral(cmp.Or(cfg.central, "central")),
 		tokens: cfg.apiTokens()}
+	s.probes = probe.New()
+	s.probes.Check("database", st.db.PingContext)
 	ac := cfg.auth
 	ac.Orgs = st.orgs
 	ac.Title, ac.Family, ac.Version = "vigia", cfg.family, version
@@ -61,10 +65,8 @@ func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) 
 
 func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		fmt.Fprintln(w, "ok")
-	})
+	s.probes.Register(mux)                      // /livez and /readyz
+	mux.Handle("GET /healthz", s.probes.Live()) // docker's healthcheck and Uptime Kuma
 	mux.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprint(w, "User-agent: *\nDisallow: /\n")
