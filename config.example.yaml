@@ -79,3 +79,8 @@ invites_service:
   app_name: vigia                        # the name in the e-mail
   per_org_hour: 20                       # invitations per organization per hour
   total_hour: 100                        # invitations in all per hour
+
+# /metrics for Prometheus, on a port of its own (off when left out), the panel's alone. It asks for
+# no token: publish it on 127.0.0.1 only, never through the reverse proxy. Changes on restart.
+metrics:
+  listen: ":9090"

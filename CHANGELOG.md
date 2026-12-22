@@ -5,6 +5,20 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.3.0 — 2026-12-22
+
+### Added
+- **`/metrics` for Prometheus**, on a port of its own: `metrics.listen` in `centraliza.yaml` (e.g. `":9090"`), off
+  when left out. It has the requests by route and the checks of `/api/v1/health`
+  (`app_health_status`: 0 ok, 1 degraded, 2 down). It asks for no token, so publish it on
+  127.0.0.1 only; the app's own port never has it.
+
+### Changed
+- The server logs one JSON object per line (`time`, `level`, `msg`, `app`, `version`) when the
+  output is not a terminal; a panic and a failed start are level ERROR. The commands keep plain text.
+- The invitations service (`centraliza invites`) logs JSON too; it has no `/metrics`.
+- goweb 0.32.1 (its decision 0018), Go 1.27.
+
 ## 1.2.0 — 2026-12-22
 
 ### Added

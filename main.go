@@ -12,6 +12,8 @@ import (
 	"flag"
 	"fmt"
 	"gitlab.gutocarvalho.net/open/base/goweb/apidocs"
+	"gitlab.gutocarvalho.net/open/base/goweb/logkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/metrics"
 	"html/template"
 	"io"
 	"log"
@@ -40,11 +42,12 @@ var assetFS embed.FS
 // the process runs and its secrets from the environment (panel.env.example; config_file.go,
 // decision 0010).
 type config struct {
-	listen  string // address to listen on, host:port; ":8080" listens on every address
-	lang    string // language when the browser asks for neither pt nor en
-	family  string // bolha (yellow) or gcn (red): the look, see VISUAL.md
-	dataDir string // local accounts (CENTRALIZA_AUTH=local), and the SQLite file when db is not set
-	db      string // a postgres:// DSN, or a SQLite file path (default <dataDir>/vigia-one.db)
+	metrics metrics.Config // metrics.listen: the /metrics listener; off when empty
+	listen  string         // address to listen on, host:port; ":8080" listens on every address
+	lang    string         // language when the browser asks for neither pt nor en
+	family  string         // bolha (yellow) or gcn (red): the look, see VISUAL.md
+	dataDir string         // local accounts (CENTRALIZA_AUTH=local), and the SQLite file when db is not set
+	db      string         // a postgres:// DSN, or a SQLite file path (default <dataDir>/vigia-one.db)
 	auth    auth.Config
 	// the invitations service (decision 0003); both empty = no people page
 	invitesURL, invitesToken string
@@ -85,6 +88,10 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 		family:  env("CENTRALIZA_FAMILY", "gcn"),
 		dataDir: env("CENTRALIZA_DATA_DIR", "data"),
 		central: centralName(get("CENTRALIZA_OIDC_ISSUER")),
+		metrics: metrics.Config{Listen: get("CENTRALIZA_METRICS_LISTEN")},
+	}
+	if err := c.metrics.Check(); err != nil {
+		return c, err
 	}
 	c.db = env("CENTRALIZA_DB", filepath.Join(c.dataDir, "vigia-one.db"))
 	if c.family != "bolha" && c.family != "gcn" {
@@ -206,8 +213,11 @@ const usage = `centraliza: the central platform the family's apps report to.
 
 func main() {
 	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {
+		if os.Args[1] == "invites" { // a server too: its log is JSON lines, a failed start included
+			logkit.Init("centraliza-invites", version)
+		}
 		if err := runCommand(os.Args[1:], os.Stdin, os.Stdout); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(log.Writer(), err)
 			os.Exit(1)
 		}
 		return
@@ -218,22 +228,24 @@ func main() {
 	if *health {
 		os.Exit(healthcheck())
 	}
+	logkit.Init("centraliza", version) // one JSON object per line from here on (goweb 0018)
 	cfg, st, cf, err := startConfig()
 	if err != nil {
-		log.Fatal(err)
+		logkit.Fatal(err)
 	}
 	defer st.Close()
 	tmpl, err := parseTemplates()
 	if err != nil {
-		log.Fatal(err)
+		logkit.Fatal(err)
 	}
 	s, err := newServer(cfg, st, tmpl)
 	if err != nil {
-		log.Fatal(err)
+		logkit.Fatal(err)
 	}
+	m := s.newMetrics()
 	srv := &http.Server{
 		Addr:              cfg.listen,
-		Handler:           s.routes(),
+		Handler:           m.HTTP(s.routes()),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second, // a batch of up to 16 MiB from a slow link
 		WriteTimeout:      30 * time.Second, // keep every handler's own budget below this
@@ -266,9 +278,12 @@ func main() {
 			}
 		}
 	}()
+	if err := m.Start(ctx, cfg.metrics.Listen); err != nil {
+		logkit.Fatal(err)
+	}
 	log.Printf("centraliza %s listening on %s", version, cfg.listen)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		log.Fatal(err)
+		logkit.Fatal(err)
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 
 	"gitlab.gutocarvalho.net/open/base/goweb/api"
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/metrics"
 	"gitlab.gutocarvalho.net/open/base/goweb/report"
 )
 
@@ -87,8 +88,20 @@ type apiOrgRef struct {
 func orgRef(o auth.Org) apiOrgRef { return apiOrgRef{Slug: o.Slug, Name: o.Name} }
 
 func (s *server) apiHealth(w http.ResponseWriter, r *http.Request) {
+	api.WriteHealth(w, s.health(r.Context()))
+}
+
+// newMetrics is what /metrics shows (goweb metrics): the requests and the health's checks.
+func (s *server) newMetrics() *metrics.Registry {
+	m := metrics.New("centraliza", version)
+	m.Health(s.health)
+	return m
+}
+
+// health is the answer of /api/v1/health, read by /metrics too.
+func (s *server) health(ctx context.Context) api.Health {
 	h := api.Health{App: "vigia", Version: version, Checks: map[string]api.Check{}}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	if err := s.st.db.PingContext(ctx); err != nil {
 		log.Printf("api health: database: %v", err)
@@ -96,7 +109,7 @@ func (s *server) apiHealth(w http.ResponseWriter, r *http.Request) {
 	} else {
 		h.Checks["database"] = api.Check{Status: api.StatusOK, At: api.Time(time.Now())}
 	}
-	api.WriteHealth(w, h)
+	return h
 }
 
 // apiOrgs lists the organizations this token may read (only those that exist), paged like

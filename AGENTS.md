@@ -43,6 +43,7 @@ whose settings are `invites_service:` in the same file). The whole stack with a 
 | `limit.go` | batches per installation per minute |
 | `pages.go` | an organization's pages: `/<org>/`, `/<org>/registra`, `/<org>/rastreia`, `/<org>/atualiza`, `/<org>/monitora`, `/<org>/fareja`; the loaders the API shares |
 | `api.go`, `openapi.yaml`, `api_test.go` | the read API (decision 0004): `/api/v1`, tokens bound to organizations (`org:<slug>`), the contract (`TestAPIContract`); `/api-docs` is goweb's `apidocs` page with people's own tokens (decision 0005: `webTokens` in `server.go`, `endAccess` and `revokeTokens` in `people.go`) |
+| `metrics_test.go` | `/metrics` (goweb `metrics`, its decision 0018): only on the `metrics.listen` listener, never on the app's port; labels are route patterns and check names, never a path. `newMetrics` and `health` are beside the health route; `logkit.Init` in the server modes makes the log JSON |
 | `registra.go`, `registra_test.go` | the registra page in the registra's own look: rounds by day, counters, filters, pages; app data passes `clean` before it reaches a class or a link |
 | `rastreia.go`, `rastreia_test.go` | the rastreia kind (`finding`, strict and bounded) and the `/<org>/rastreia` page: rastreia's panel table, counters, filters (search, KEV, no fix), pages |
 | `monitora.go`, `monitora_test.go` | the monitora kind (`status`, one key `last`, strict and bounded) and the `/<org>/monitora` page: monitora's panel (tiles, what is not OK, legend) |

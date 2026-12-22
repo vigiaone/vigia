@@ -15,6 +15,7 @@ import (
 
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/metrics"
 )
 
 // centraliza.yaml (decisions 0009, 0010 and 0011): every setting that is not a secret, in one file the
@@ -45,6 +46,8 @@ type fileConfig struct {
 	TrustedProxies []string     `yaml:"trusted_proxies"`
 	Invites        *fileInvites `yaml:"invites"`
 	SignIn         *fileSignIn  `yaml:"sign_in"`
+	// the panel's /metrics listener (goweb metrics, its decision 0018)
+	Metrics metrics.Config `yaml:"metrics"`
 	// the invitations service's settings (decision 0011): read by centraliza invites only
 	InvitesService *fileInvitesService `yaml:"invites_service"`
 }
@@ -115,6 +118,7 @@ var fileKeys = []fileKey{
 	{key: "sign_in.mastodon.instance", env: "CENTRALIZA_INSTANCE"},
 	{key: "sign_in.local.users_file", env: "CENTRALIZA_USERS_FILE"},
 	{key: "sign_in.local.totp_level", env: "CENTRALIZA_TOTP_LEVEL"},
+	{key: "metrics.listen", env: "CENTRALIZA_METRICS_LISTEN"},
 }
 
 func keyOf(env string) (fileKey, bool) {
@@ -341,6 +345,9 @@ func parseConfigFile(data []byte) (fileSettings, error) {
 			fail("CENTRALIZA_TRUSTED_PROXIES", fmt.Sprintf("entry %d: an address or a CIDR range", i+1))
 			break
 		}
+	}
+	if fc.Metrics.Listen != "" {
+		f.vals["CENTRALIZA_METRICS_LISTEN"] = fc.Metrics.Listen
 	}
 	if v := fc.Invites; v != nil {
 		str("CENTRALIZA_INVITES_URL", v.URL)
