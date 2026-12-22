@@ -83,4 +83,4 @@ invites_service:
 # /metrics for Prometheus, on a port of its own (off when left out), the panel's alone. It asks for
 # no token: publish it on 127.0.0.1 only, never through the reverse proxy. Changes on restart.
 metrics:
-  listen: ":9090"
+  listen: 127.0.0.1:9090   # in a container ":9090", with the port published on 127.0.0.1

@@ -607,7 +607,7 @@ tagged `X.Y.Z` and `latest`); pin the `X.Y.Z-BUILD` tag in production. What chan
 
 ## Metrics and logs
 
-With `metrics.listen` set in `centraliza.yaml` (`":9090"`), the server answers `GET /metrics` on that port, in the Prometheus text
+With `metrics.listen` set in `centraliza.yaml` (`127.0.0.1:9090`; in a container `":9090"`), the server answers `GET /metrics` on that port, in the Prometheus text
 format: `http_requests_total` and `http_request_duration_seconds` by route pattern,
 `app_health_status` (each check of `/api/v1/health`: 0 ok, 1 degraded, 2 down),
 `app_health_last_ok_timestamp_seconds`, `app_info`. It asks for no token: publish the port on
