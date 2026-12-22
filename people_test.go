@@ -33,9 +33,9 @@ func TestPeopleOff(t *testing.T) {
 
 func TestPeoplePage(t *testing.T) {
 	_, svc, _ := newInvitesWorld(t)
-	t.Setenv("VIGIA_ONE_INVITES_URL", svc.URL)
-	t.Setenv("VIGIA_ONE_INVITES_TOKEN", svcToken)
-	w := newWorld(t, "gcn")
+	w := newWorldEnv(t, "gcn", func(string) map[string]string {
+		return map[string]string{"VIGIA_ONE_INVITES_URL": svc.URL, "VIGIA_ONE_INVITES_TOKEN": svcToken}
+	})
 	ctx := context.Background()
 	if err := w.st.orgs.Ensure(ctx, auth.Org{Slug: "alfa", Name: "Alfa", ProviderID: fcAlfa}, time.Now()); err != nil {
 		t.Fatal(err)

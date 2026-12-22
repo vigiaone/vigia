@@ -164,7 +164,7 @@ type page struct {
 	Panels   []panelLink // the module page's links to the app's own panels (decision 0006)
 	OrgStats orgStats
 	People   *peopleView
-	Invites  bool          // the people page exists (VIGIA_ONE_INVITES_URL)
+	Invites  bool          // the people page exists (vigia.yaml's invites.url)
 	APIPage  *apidocs.Page // /api-docs: goweb's page
 	APIDocsP bool          // the menu marks API as the current page
 }

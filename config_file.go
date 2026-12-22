@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,16 +17,17 @@ import (
 	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
 )
 
-// vigia.yaml (decision 0009): every setting that is not a secret, in one file the pipeline
-// writes, named by VIGIA_ONE_CONFIG. Each key stands for one VIGIA_ONE_* variable and goes
-// through the same checks (loadConfigFrom, with the sign-in from goweb's auth.FromEnv); a key
-// the file sets wins over the variable, and the environment still fills what the file leaves
-// out (until the next major, which reads settings only from the file). Unknown keys are
-// refused, so a secret pasted in the file is refused too; errors name the key, never the value.
+// vigia.yaml (decisions 0009 and 0010): every setting that is not a secret, in one file the
+// pipeline writes, named by VIGIA_ONE_CONFIG, which the server and the commands require. Each key
+// stands for one VIGIA_ONE_* variable and goes through the same checks (loadConfigFrom, with the
+// sign-in from goweb's auth.FromEnv), but the variable itself is never read: a setting comes only
+// from the file, and a former setting variable still in the environment refuses the start
+// (strayEnv). Unknown keys are refused, so a secret pasted in the file is refused too; errors
+// name the key, never the value.
 //
-// Only in the environment: where the process runs and its data (VIGIA_ONE_LISTEN, which the
-// healthcheck reads; VIGIA_ONE_DATA_DIR; VIGIA_ONE_DB, where the file's last good copy lives;
-// VIGIA_ONE_CONFIG), the fixed secrets VIGIA_ONE_SECRET and VIGIA_ONE_AUTH_KEY, and the
+// Only in the environment (envVars): where the process runs and its data (VIGIA_ONE_LISTEN,
+// which the healthcheck reads; VIGIA_ONE_DATA_DIR; VIGIA_ONE_DB, where the file's last good copy
+// lives; VIGIA_ONE_CONFIG), the fixed secrets VIGIA_ONE_SECRET and VIGIA_ONE_AUTH_KEY, and the
 // invitations service's own settings (vigia-one invites reads no file). The other two secrets
 // (the sign-in app's client secret, the invitations service's token) keep their variable, and
 // the file may name another with a *_env key.
@@ -134,17 +136,29 @@ func (f fileSettings) has(env string) bool {
 	return v || a
 }
 
-// over is getenv with the file in front: its values, and its secrets read from the variables it
-// names; the environment for everything else.
+// envVars are the variables, other than the secrets (fileKeys' secret ones), the settings are
+// built with straight from the environment: none of them is a key of the file.
+var envVars = []string{"VIGIA_ONE_LISTEN", "VIGIA_ONE_DATA_DIR", "VIGIA_ONE_DB", "VIGIA_ONE_SECRET", "VIGIA_ONE_AUTH_KEY"}
+
+// over is the getenv loadConfigFrom and goweb's sign-in read through: the file's values for the
+// settings (unset when the file leaves them out, whatever the environment holds), each secret
+// from the variable the file names or its own, envVars from the environment, and nothing else,
+// so a variable goweb may read some day is never taken from the environment by accident.
 func (f fileSettings) over(getenv func(string) string) func(string) string {
 	return func(k string) string {
-		if v, ok := f.vals[k]; ok {
-			return v
+		if fk, ok := keyOf(k); ok {
+			if !fk.secret {
+				return f.vals[k]
+			}
+			if n, ok := f.alias[k]; ok {
+				return getenv(n)
+			}
+			return getenv(k)
 		}
-		if n, ok := f.alias[k]; ok {
-			return getenv(n)
+		if slices.Contains(envVars, k) {
+			return getenv(k)
 		}
-		return getenv(k)
+		return ""
 	}
 }
 
@@ -159,17 +173,32 @@ func (f fileSettings) keys() []string {
 	return out
 }
 
-// envOnly are the variables set in the environment for settings the file could hold but does
-// not: they still count in 0.x, and go away in the next major.
-func (f fileSettings) envOnly(getenv func(string) string) []string {
-	var out []string
+// strayEnv refuses an environment that still sets a former setting variable (0.13 read them
+// under the file): one that is ignored would leave the operator believing it counts. The error
+// names each variable and its key, never a value. Checked before anything opens, so a refusal
+// never falls back to the last good copy.
+func strayEnv(getenv func(string) string) error {
+	var left []string
 	for _, k := range fileKeys {
-		if k.secret || f.has(k.env) || strings.TrimSpace(getenv(k.env)) == "" {
-			continue
+		if !k.secret && strings.TrimSpace(getenv(k.env)) != "" {
+			left = append(left, k.env+" (key "+k.key+")")
 		}
-		out = append(out, k.env)
 	}
-	return out
+	if len(left) == 0 {
+		return nil
+	}
+	return fmt.Errorf("settings come only from vigia.yaml since 0.14.0 (decision 0010): move %s to the file and remove them from the environment",
+		strings.Join(left, ", "))
+}
+
+// configPath is VIGIA_ONE_CONFIG, which the server and the commands require, after strayEnv.
+func configPath() (string, error) {
+	path := strings.TrimSpace(os.Getenv("VIGIA_ONE_CONFIG"))
+	if path == "" {
+		return "", errors.New("VIGIA_ONE_CONFIG is not set: since 0.14.0 every setting that is not a secret is in vigia.yaml (see config.example.yaml); " +
+			"the environment holds only VIGIA_ONE_LISTEN, VIGIA_ONE_DATA_DIR, VIGIA_ONE_DB, VIGIA_ONE_CONFIG and the secrets")
+	}
+	return path, strayEnv(os.Getenv)
 }
 
 // parseConfigFile decodes vigia.yaml (strict) and checks its shape: empty values, list entries,
@@ -279,7 +308,7 @@ func parseConfigFile(data []byte) (fileSettings, error) {
 			str("VIGIA_ONE_OIDC_ORG_ROLES_CLAIM", o.OrgRolesClaim)
 			str("VIGIA_ONE_OIDC_ROLES_ORG", o.RolesOrg)
 			if o.EndSession != nil {
-				// goweb reads "on"; "off" (not "") so that false wins over the variable too
+				// goweb reads "on"; "off" says false was written, not left out
 				f.vals["VIGIA_ONE_OIDC_END_SESSION"] = map[bool]string{true: "on", false: "off"}[*o.EndSession]
 			}
 			str("VIGIA_ONE_OIDC_PROMPT", o.Prompt)
@@ -322,11 +351,12 @@ var (
 	quotedValue = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
 )
 
-// fileError says loadConfigFrom's error in the file's words for the keys the file sets
-// ("VIGIA_ONE_LANG must be pt or en" → "lang must be pt or en"), without the value.
+// fileError says loadConfigFrom's error in the file's words ("VIGIA_ONE_LANG must be pt or en" →
+// "lang must be pt or en"), without the value: every setting by its key, since its variable is
+// not read; a secret by its key when the file names its variable, else by its own variable.
 func fileError(err error, f fileSettings) error {
 	msg := varName.ReplaceAllStringFunc(err.Error(), func(v string) string {
-		if k, ok := keyOf(v); ok && f.has(v) {
+		if k, ok := keyOf(v); ok && (!k.secret || f.has(v)) {
 			return k.key
 		}
 		return v
@@ -440,24 +470,18 @@ func (s *server) applyConfig(cf *configFile, f fileSettings) {
 }
 
 // envDB is the database the environment names (VIGIA_ONE_DB, or the SQLite file in
-// VIGIA_ONE_DATA_DIR): with a file it opens first, as the file's last good copy lives there.
+// VIGIA_ONE_DATA_DIR): it opens before the file, as the file's last good copy lives there.
 // loadConfigFrom computes the same, since neither variable is a key of the file.
 func envDB() string {
 	return env("VIGIA_ONE_DB", filepath.Join(env("VIGIA_ONE_DATA_DIR", "data"), "vigia-one.db"))
 }
 
-// startConfig reads the server's settings and opens its database. Without VIGIA_ONE_CONFIG it
-// is 0.12's start: the environment alone, then the database. With it, the database first, then
-// the file over the environment (decision 0009).
+// startConfig reads the server's settings and opens its database: VIGIA_ONE_CONFIG and a clean
+// environment first, then the database, then the file (decision 0010).
 func startConfig() (config, *store, *configFile, error) {
-	path := strings.TrimSpace(os.Getenv("VIGIA_ONE_CONFIG"))
-	if path == "" {
-		cfg, err := loadConfig(true)
-		if err != nil {
-			return cfg, nil, nil, err
-		}
-		st, err := openStore(cfg.db)
-		return cfg, st, nil, err
+	path, err := configPath()
+	if err != nil {
+		return config{}, nil, nil, err
 	}
 	st, err := openStore(envDB())
 	if err != nil {
@@ -479,31 +503,17 @@ func startConfig() (config, *store, *configFile, error) {
 	} else {
 		log.Printf("config: %s (%s), sets %s", path, status.Digest, strings.Join(f.keys(), ", "))
 	}
-	if left := f.envOnly(os.Getenv); len(left) > 0 {
-		log.Printf("config: still from the environment, not in the file: %s (move them to %s: the next major reads settings only from the file)",
-			strings.Join(left, ", "), path)
-	}
 	return cfg, st, cf, nil
 }
 
-// commandConfig is startConfig for the commands: the same file over the same environment, so
-// they act on the server's data with the server's settings; get is that view of the
-// environment (the user command builds the sign-in from it), and words says an error from it in
-// the file's words, without a value (fileError). The database is open (st) except for "user"
-// without a file, which needs none, as in 0.12.
-func commandConfig(user bool) (cfg config, get func(string) string, words func(error) error, st *store, err error) {
-	path := strings.TrimSpace(os.Getenv("VIGIA_ONE_CONFIG"))
-	same := func(err error) error { return err }
-	if path == "" {
-		if cfg, err = loadConfig(false); err != nil {
-			return cfg, nil, nil, nil, err
-		}
-		if !user {
-			if st, err = openStore(cfg.db); err != nil {
-				return cfg, nil, nil, nil, err
-			}
-		}
-		return cfg, os.Getenv, same, st, nil
+// commandConfig is startConfig for the commands: the same file, the same environment rules, so
+// they act on the server's data with the server's settings; get is the server's view of the
+// settings (the user command builds the sign-in from it, as the server does: authConfig), and
+// words says an error from it in the file's words, without a value (fileError).
+func commandConfig() (cfg config, get func(string) string, words func(error) error, st *store, err error) {
+	path, err := configPath()
+	if err != nil {
+		return cfg, nil, nil, nil, err
 	}
 	if st, err = openStore(envDB()); err != nil {
 		return cfg, nil, nil, nil, err

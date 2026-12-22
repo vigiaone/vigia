@@ -418,7 +418,7 @@ func TestUserDeleteRevokesTokens(t *testing.T) {
 }
 
 // "vigia-one user" manages the accounts the server signs in: built from the same sign-in
-// config, here a VIGIA_ONE_AUTH_CONFIG whose local provider is "team", not "local". The account
+// config, here a sign_in.providers_file whose local provider is "team", not "local". The account
 // signs in, its name links to /account, its tokens are owned by "team:<name>" and go with it;
 // a sign-in with no local provider has no accounts to manage.
 func TestUserCLI(t *testing.T) {
@@ -461,12 +461,10 @@ func TestUserCLI(t *testing.T) {
 	if toks, _ := w.s.tokens.List(); len(toks) != 0 {
 		t.Fatalf("the deleted account's token stayed: %+v", toks)
 	}
-	t.Setenv("VIGIA_ONE_AUTH_CONFIG", "")
-	t.Setenv("VIGIA_ONE_AUTH", "oidc")
-	t.Setenv("VIGIA_ONE_OIDC_ISSUER", "https://id.example.org")
-	t.Setenv("VIGIA_ONE_CLIENT_ID", "x")
+	// the commands read vigia.yaml again: now a sign-in only through the central
+	writeAtomic(t, w.config, w.with(map[string]string{"VIGIA_ONE_AUTH_CONFIG": "", "VIGIA_ONE_AUTH": "oidc",
+		"VIGIA_ONE_OIDC_ISSUER": "https://id.example.org", "VIGIA_ONE_CLIENT_ID": "x", "VIGIA_ONE_OIDC_ORG_ROLES_CLAIM": "roles"}))
 	t.Setenv("VIGIA_ONE_CLIENT_SECRET", "y")
-	t.Setenv("VIGIA_ONE_OIDC_ORG_ROLES_CLAIM", "roles")
 	if err := run("user", "list"); err == nil || !strings.Contains(err.Error(), "no local accounts") {
 		t.Fatalf("user list without local accounts: %v", err)
 	}

@@ -222,19 +222,14 @@ func TestHealthURL(t *testing.T) {
 }
 
 func TestConfig(t *testing.T) {
-	t.Setenv("VIGIA_ONE_LISTEN", "")
-	t.Setenv("VIGIA_ONE_LANG", "")
-	if c, err := loadConfig(false); err != nil || c.listen != ":8080" || c.lang != "en" {
+	if c, err := loadConfigFrom(mapEnv(nil), false); err != nil || c.listen != ":8080" || c.lang != "en" {
 		t.Fatalf("defaults: %+v %v", c, err)
 	}
-	t.Setenv("VIGIA_ONE_LISTEN", "8080")
-	if _, err := loadConfig(false); err == nil {
+	if _, err := loadConfigFrom(mapEnv(map[string]string{"VIGIA_ONE_LISTEN": "8080"}), false); err == nil {
 		t.Fatal("bad VIGIA_ONE_LISTEN accepted")
 	}
-	t.Setenv("VIGIA_ONE_LISTEN", ":8080")
-	t.Setenv("VIGIA_ONE_LANG", "fr")
-	if _, err := loadConfig(false); err == nil {
-		t.Fatal("bad VIGIA_ONE_LANG accepted")
+	if _, err := loadConfigFrom(mapEnv(map[string]string{"VIGIA_ONE_LANG": "fr"}), false); err == nil {
+		t.Fatal("bad lang accepted")
 	}
 }
 
@@ -250,13 +245,11 @@ func TestFamily(t *testing.T) {
 		}
 	}
 	for _, v := range []string{"bolha", "gcn"} {
-		t.Setenv("VIGIA_ONE_FAMILY", v)
-		if _, err := loadConfig(false); err != nil {
-			t.Errorf("VIGIA_ONE_FAMILY=%s: %v", v, err)
+		if _, err := loadConfigFrom(mapEnv(map[string]string{"VIGIA_ONE_FAMILY": v}), false); err != nil {
+			t.Errorf("family %s: %v", v, err)
 		}
 	}
-	t.Setenv("VIGIA_ONE_FAMILY", "blue")
-	if _, err := loadConfig(false); err == nil {
-		t.Error("VIGIA_ONE_FAMILY=blue should fail")
+	if _, err := loadConfigFrom(mapEnv(map[string]string{"VIGIA_ONE_FAMILY": "blue"}), false); err == nil {
+		t.Error("family blue should fail")
 	}
 }

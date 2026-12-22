@@ -1,16 +1,16 @@
-# vigia.yaml — every setting of the platform that is not a secret, in one file (decision 0009).
-# Copy it to vigia.yaml, set your values and point VIGIA_ONE_CONFIG at it. Each key stands for
-# one VIGIA_ONE_* variable (vigia.env.example) and is checked the same way. Unknown keys are
-# refused; an error names the key, never the value.
+# vigia.yaml — every setting of the platform that is not a secret, in one file (decision 0010).
+# Copy it to vigia.yaml, set your values and point VIGIA_ONE_CONFIG at it: the server and the
+# vigia-one commands need it. Unknown keys are refused; an error names the key, never the value.
 #
-# In 0.x a key the file sets wins over its variable, and the variables still fill in what the
-# file leaves out (the start log lists them). The next major reads settings only from the file.
+# Settings come only from this file: a key left out takes its default, never a variable. A
+# former setting variable (VIGIA_ONE_LANG, VIGIA_ONE_AUTH, ...) still in the environment refuses
+# the start, naming the variable and the key it moved to.
 #
-# Never here: VIGIA_ONE_LISTEN, VIGIA_ONE_DATA_DIR, VIGIA_ONE_DB, VIGIA_ONE_CONFIG, the secrets
-# (VIGIA_ONE_SECRET, VIGIA_ONE_AUTH_KEY, the client secret, the invitations token) and the
-# invitations service's own settings (vigia-one invites reads only its variables). A key ending
-# in _env names the variable that holds a secret: its own (the default) or one outside
-# VIGIA_ONE_*.
+# Never here (the environment, vigia.env.example): VIGIA_ONE_LISTEN, VIGIA_ONE_DATA_DIR,
+# VIGIA_ONE_DB, VIGIA_ONE_CONFIG, the secrets (VIGIA_ONE_SECRET, VIGIA_ONE_AUTH_KEY, the client
+# secret, the invitations token) and the invitations service's own settings (vigia-one invites
+# reads only its variables). A key ending in _env names the variable that holds a secret: its
+# own (the default) or one outside VIGIA_ONE_*.
 #
 # The server reads the file again every 30 s. lang changes at once; anything else waits for a
 # restart (the log says which keys). A file that doesn't load is refused and the last good one
@@ -33,7 +33,7 @@ invites:
   url: http://invites:8080
   token_env: VIGIA_ONE_INVITES_TOKEN     # the variable with the token both sides share
 
-# Sign-in (goweb auth). The same settings as the VIGIA_ONE_* sign-in variables.
+# Sign-in (goweb auth): what the VIGIA_ONE_* sign-in variables held up to 0.13.
 sign_in:
   type: oidc                             # oidc | local | mastodon
   # providers_file: /config/auth.yaml    # instead of type: goweb's file with several providers

@@ -19,7 +19,7 @@ import (
 // admins and global administrators. Every change goes to the invitations service, which
 // decides; this side only shows, asks and keeps its own record.
 
-// invitesClient calls the invitations service. nil when VIGIA_ONE_INVITES_URL is not set.
+// invitesClient calls the invitations service. nil when vigia.yaml has no invites.url.
 type invitesClient struct {
 	base   string
 	token  string
@@ -51,7 +51,7 @@ func (c *invitesClient) do(ctx context.Context, method, path, actor string, in, 
 		}
 		body = bytes.NewReader(b)
 	}
-	// #nosec G704 -- base is VIGIA_ONE_INVITES_URL; path is built here from ids checked by the caller
+	// #nosec G704 -- base is vigia.yaml's invites.url; path is built here from ids checked by the caller
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
 	if err != nil {
 		return invitesAnswer{}, err

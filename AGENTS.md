@@ -26,17 +26,17 @@ scripts/pre-pr.sh           # every CI gate, locally (Docker only); --quick whil
 docker build --build-arg BUILD=local -t vigia-one:local .
 ```
 
-Run it: `go run .` and open http://127.0.0.1:8080. Settings are `vigia.yaml`
-(`VIGIA_ONE_CONFIG`, `config.example.yaml`) over the VIGIA_ONE_* variables
-(`vigia.env.example`; `invites.env.example` for `vigia-one invites`, which reads no file).
-The whole stack with a local Zitadel: `examples/stack/start.sh`.
+Run it: `VIGIA_ONE_CONFIG=<your vigia.yaml> go run .` and open http://127.0.0.1:8080. Settings
+are only `vigia.yaml` (`VIGIA_ONE_CONFIG`, required; `config.example.yaml`); the environment holds
+where it runs and the secrets (`vigia.env.example`; `invites.env.example` for `vigia-one invites`,
+which reads no file). The whole stack with a local Zitadel: `examples/stack/start.sh`.
 
 ## Map
 
 | File | What it holds |
 |---|---|
-| `main.go` | config from the variables (`loadConfigFrom`, VIGIA_ONE_*), the sign-in built once for the server and `user` (`authConfig`, `localProvider`), the commands (`org`, `install`, `token`, `user`), `-healthcheck`, the HTTP server with its timeouts, graceful shutdown, pruning old batch ids (decision 0008) |
-| `config_file.go`, `config.example.yaml`, `config_file_test.go` | `vigia.yaml` (decision 0009): its keys and the variables they stand for, the strict parse, `*_env` names, reload and the last good copy, `startConfig` and `commandConfig` |
+| `main.go` | the settings' checks (`loadConfigFrom`, by VIGIA_ONE_* name, fed by `vigia.yaml`), the sign-in built once for the server and `user` (`authConfig`, `localProvider`), the commands (`org`, `install`, `token`, `user`), `-healthcheck`, the HTTP server with its timeouts, graceful shutdown, pruning old batch ids (decision 0008) |
+| `config_file.go`, `config.example.yaml`, `config_file_test.go` | `vigia.yaml` (decisions 0009, 0010): its keys and the variable names they are read by, the strict parse, `*_env` names, the refusal of former setting variables (`strayEnv`), reload and the last good copy, `startConfig` and `commandConfig` |
 | `store.go` | PostgreSQL or SQLite (goweb pgkit/sqlitekit): organizations (goweb `auth.OrgStore`), installations (token hash), the latest item per key |
 | `ingest.go` | `POST /api/ingest/v1/{component}`: the receiving side of goweb `report`; `kinds` checks each kind's data strictly |
 | `limit.go` | batches per installation per minute |
@@ -49,9 +49,9 @@ The whole stack with a local Zitadel: `examples/stack/start.sh`.
 | `people.go` | `/<org>/people` (decision 0003): the page and its client of the invitations service; `people_log` in `store.go` |
 | `invites.go`, `central.go`, `invites-openapi.yaml` | `vigia-one invites`: the internal invitations service, its rules, its Zitadel client and its contract |
 | `invites_test.go`, `people_test.go` | the service against an in-memory central (`fakeCentral`), the page |
-| `world_test.go`, `ingest_test.go` | the real server on TLS with its own database (SQLite, or PostgreSQL with `GOWEB_TEST_BACKEND=postgres`); `newWorldEnv` changes its variables |
+| `world_test.go`, `ingest_test.go` | the real server on TLS with its own database (SQLite, or PostgreSQL with `GOWEB_TEST_BACKEND=postgres`); `newWorldEnv` changes its settings (written as its `vigia.yaml`, `settingsYAML`) and variables |
 | `server.go` | routes, security headers, panic recovery, page rendering, error pages, `/api-docs` |
-| `i18n.go` | every text in pt and en; language from `?lang=`, cookie, Accept-Language, VIGIA_ONE_LANG |
+| `i18n.go` | every text in pt and en; language from `?lang=`, cookie, Accept-Language, vigia.yaml's `lang` |
 | `version.go` | version `X.Y.Z-BUILD` from `VERSION` + CI build number; releases from `CHANGELOG.md` |
 | `internal/relnotes/` | copy of open/gcn/relnotes (update with its `sync.sh`, never by hand) |
 | `templates/` | `base.html` (head/foot), one file per page, `error.html`; the API page is goweb's |
@@ -60,7 +60,7 @@ The whole stack with a local Zitadel: `examples/stack/start.sh`.
 | `server_test.go` | headers, pages, release notes, languages, panics, healthcheck, family |
 | `.gitlab-ci.yml` | shared security stage + tests on both databases + image build on `main` |
 | `Dockerfile`, `docker-compose.yml`, `contrib/initdb/` | how it runs: vigia, `invites` and PostgreSQL (database and role made on first boot); the install steps are the README's |
-| `.env.example`, `vigia.env.example`, `invites.env.example` | the compose's values (passwords, image, port, profiles), the platform's variables (each with its `vigia.yaml` key), the invitations service's settings |
+| `.env.example`, `vigia.env.example`, `invites.env.example` | the compose's values (passwords, image, port, profiles), the platform's environment (where it runs and its secrets), the invitations service's settings |
 | `docs/zitadel.md`, `docs/integration.md` | guides: installing the sign-in, connecting the apps (example names only) |
 | `examples/stack/` | the whole stack on localhost (`./start.sh`): compose, `bootstrap.py` (what vigia needs at Zitadel), demo data. Run it after changing sign-in, invitations or the env |
 | `docs/decisions/` | one short file per decision that is expensive to change (data model, sign-in, grants, storage); read them before undoing something that looks odd |
@@ -74,23 +74,26 @@ decision that says why. Rules 20–22 are vigia's own.
    API shape, tokens, the report types, database helpers: `go get
    gitlab.gutocarvalho.net/open/base/goweb@vX`. A fix goes to goweb first, then `go get` here.
    The look is the exception: copied from open/base/ui (rule 17).
-2. **Config is YAML first, over the environment for 0.x** (goweb 0011; here 0009, which
-   superseded 0007). Every setting that is not a secret is a key of `vigia.yaml`
-   (`VIGIA_ONE_CONFIG`), decoded strictly, each key standing for one `VIGIA_ONE_*` variable and
-   checked by the same `loadConfigFrom` and goweb `auth.FromEnv` (the file in front of
-   `getenv`: `fileSettings.over`). Without the file, 0.12's start from the environment; with it,
-   the file wins and the environment fills the rest (`TestFileOverEnv`: precedence, and full env
-   = the same file); env-only settings go at the next major. The environment alone holds
-   listen, data dir, DB, config path, `VIGIA_ONE_SECRET`, `VIGIA_ONE_AUTH_KEY`; the other secrets
-   by a `*_env` key that names its own default or a fresh variable outside `VIGIA_ONE_*`, one
-   key each (`TestEnvAliasRefused`); errors name the key, never a value (`TestConfigFile`). A
-   changed file is reloaded (`lang` live, the rest restart-only, logged); a broken one is
-   refused and the last good one stays, across restarts (confkit's copy in the database,
-   `TestReload`). The server and `vigia-one user` build the sign-in the same way (`authConfig`,
-   through the file), and the commands never write the last good copy. `vigia-one invites`
-   reads only `VIGIA_ONE_INVITES_*`. New keys: in `fileKeys`/`fileConfig`, in
-   `config.example.yaml`, in `vigia.env.example`; live only if nothing is built from them at
-   start.
+2. **Config is YAML only; the environment holds secrets** (goweb 0011; here 0010, which
+   superseded 0009's fallback). Every setting that is not a secret is a key of `vigia.yaml`
+   (`VIGIA_ONE_CONFIG`, required by the server and the commands), decoded strictly, each key
+   read under its old `VIGIA_ONE_*` name by the same `loadConfigFrom` and goweb `auth.FromEnv`
+   through `fileSettings.over`, which never reads a setting from the environment (only the
+   secrets and `envVars`; anything else is ""). The environment holds only listen, data dir, DB,
+   config path, `VIGIA_ONE_SECRET`, `VIGIA_ONE_AUTH_KEY`, and the other two secrets by their own
+   variable or one a `*_env` key names (its own default or a fresh variable outside
+   `VIGIA_ONE_*`, one key each: `TestEnvAliasRefused`). A former setting variable in the
+   environment refuses the start and the commands, before anything opens, naming the variable
+   and its key, never a value (`strayEnv`, `TestFileOnly`, `TestStartConfig`); errors name the
+   key, never a value (`TestConfigFile`). app.vigia.one's environment must keep starting
+   (`TestProductionShape`). A changed file is reloaded (`lang` live, the rest restart-only,
+   logged); a broken one is refused and the last good one stays, across restarts (confkit's
+   copy in the database, `TestReload`). The server and `vigia-one user` build the sign-in the
+   same way (`authConfig`, through the file), and the commands never write the last good copy.
+   `vigia-one invites` reads only `VIGIA_ONE_INVITES_*` (moving it to a file is open: 0010).
+   New keys: in `fileKeys`/`fileConfig`, in `config.example.yaml`; live only if nothing is
+   built from them at start. A new environment variable only if it is a secret or where the
+   process runs (`envVars`), in `vigia.env.example`.
 3. **Both databases** (goweb 0010). `VIGIA_ONE_DB` is a postgres:// DSN or a SQLite file. SQL
    once with `?` (`s.q`), times as UTC text. Migrations only append: a released step is never
    edited or reordered. The world tests run on both (`GOWEB_TEST_BACKEND=postgres`); CI runs

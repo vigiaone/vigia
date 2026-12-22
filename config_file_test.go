@@ -15,8 +15,9 @@ import (
 	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
 )
 
-// fullEnv is a complete 0.12 environment, every setting a variable: what app.vigia.one runs on
-// (OIDC at the central, roles per organization, the invitations service).
+// fullEnv is a complete 0.12 environment, every setting a variable: what app.vigia.one ran on
+// (OIDC at the central, roles per organization, the invitations service). 0.14 refuses it
+// (strayEnv); its settings are the file's (settingsOf), its secrets the environment's.
 var fullEnv = map[string]string{
 	"VIGIA_ONE_LISTEN": ":8080", "VIGIA_ONE_DATA_DIR": "/data", "VIGIA_ONE_DB": "postgres://vigia_one:pw@pg:5432/vigia_one",
 	"VIGIA_ONE_SECRET": strings.Repeat("s", 64), "VIGIA_ONE_CLIENT_SECRET": "client-secret-value",
@@ -70,6 +71,17 @@ sign_in:
 `
 
 func mapEnv(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+
+// settingsOf is env's settings only: what goes in the file.
+func settingsOf(env map[string]string) map[string]string {
+	out := map[string]string{}
+	for k, v := range env {
+		if fk, ok := keyOf(k); ok && !fk.secret {
+			out[k] = v
+		}
+	}
+	return out
+}
 
 // secretsOnly is env without the settings the file can hold.
 func secretsOnly(env map[string]string) map[string]string {
@@ -149,40 +161,48 @@ func TestConfigFile(t *testing.T) {
 			t.Errorf("%q: the error shows the value: %v", doc, err)
 		}
 	}
-	// the variables' checks (vigia's and goweb's sign-in), in the file's words, without the value
-	for _, tc := range []struct{ doc, want string }{
-		{"lang: " + secretish + "\n", "lang must be"},
-		{"family: " + secretish + "\n", "family must be"},
-		{"invites:\n  url: " + secretish + "\n", "invites.url must be"},
-		{"sign_in:\n  type: " + secretish + "\n  roles: [Admins=admin]\n", "sign_in.type: a value"},
-		{"sign_in:\n  session_ttl: " + secretish + "\n", "sign_in.session_ttl"},
-		{"sign_in:\n  oidc: {roles_org: " + secretish + "}\n", "sign_in.oidc.roles_org"},
-		{"sign_in:\n  type: local\n  local: {totp_level: " + secretish + "}\n", "sign_in.local.totp_level"},
-		{"sign_in:\n  type: mastodon\n  roles: [Admins=admin]\n", "sign_in.type=mastodon needs"},
-		{"sign_in:\n  providers_file: /nonexistent/" + secretish + "\n", "sign_in.providers_file"}, // excludes the environment's type and global admins
-		{"sign_in:\n  client_secret_env: NOT_SET_ANYWHERE\n", "NOT_SET_ANYWHERE is not set"},
+	// the variables' checks (vigia's and goweb's sign-in), in the file's words, without the value:
+	// fullEnv's settings as the file, one changed (an empty value removes it)
+	env = secretsOnly(fullEnv)
+	env["VIGIA_ONE_AUTH_KEY"] = strings.Repeat("k", 64)
+	for _, tc := range []struct {
+		over map[string]string
+		want string
+	}{
+		{map[string]string{"VIGIA_ONE_LANG": secretish}, "lang must be"},
+		{map[string]string{"VIGIA_ONE_FAMILY": secretish}, "family must be"},
+		{map[string]string{"VIGIA_ONE_INVITES_URL": secretish}, "invites.url must be"},
+		{map[string]string{"VIGIA_ONE_AUTH": secretish, "VIGIA_ONE_ROLES": "Admins=admin"}, "sign_in.type: a value"},
+		{map[string]string{"VIGIA_ONE_SESSION_TTL": secretish}, "sign_in.session_ttl"},
+		{map[string]string{"VIGIA_ONE_OIDC_ROLES_ORG": secretish}, "sign_in.oidc.roles_org"},
+		{map[string]string{"VIGIA_ONE_AUTH": "local", "VIGIA_ONE_TOTP_LEVEL": secretish}, "sign_in.local.totp_level"},
+		{map[string]string{"VIGIA_ONE_AUTH": "mastodon", "VIGIA_ONE_ROLES": "Admins=admin"}, "sign_in.type=mastodon needs"},
+		{map[string]string{"VIGIA_ONE_AUTH_CONFIG": "/nonexistent/" + secretish}, "sign_in.providers_file"},
+		{map[string]string{"sign_in.client_secret_env": "NOT_SET_ANYWHERE"}, "NOT_SET_ANYWHERE is not set"},
+		// a setting the file leaves out is named by its key too: its variable is not read
+		{map[string]string{"VIGIA_ONE_BASE_URL": ""}, "base_url"},
 	} {
-		doc, want := tc.doc, tc.want
+		m := settingsOf(fullEnv)
+		maps.Copy(m, tc.over)
+		doc := settingsYAML(m)
 		f, err := parseConfigFile([]byte(doc))
 		if err == nil {
-			env := maps.Clone(fullEnv)
-			env["VIGIA_ONE_AUTH_KEY"] = strings.Repeat("k", 64)
 			_, err = f.check(mapEnv(env), true)
 		}
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%q: %v, want %q", doc, err, want)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%v: %v, want %q", tc.over, err, tc.want)
 		}
-		if err != nil && strings.Contains(err.Error(), secretish) {
-			t.Errorf("%q: the error shows the value: %v", doc, err)
+		if err != nil && (strings.Contains(err.Error(), secretish) || strings.Contains(err.Error(), "VIGIA_ONE_BASE_URL")) {
+			t.Errorf("%v: the error shows the value or a variable that is not read: %v", tc.over, err)
 		}
 	}
 }
 
-// TestFileOverEnv: with no file the environment alone is 0.12's config; the same settings in the
-// file give the same config with only the secrets in the environment (OIDC and local accounts);
-// and when both hold a setting the file wins, the environment filling what the file leaves out
-// (decision 0009).
-func TestFileOverEnv(t *testing.T) {
+// TestFileOnly (decision 0010): the same settings in the file give 0.12's config from the
+// variables, with only the secrets in the environment (OIDC and local accounts); the
+// environment's settings are never read, even when the file leaves one out; and a former setting
+// variable in the environment is refused by name and key, never by value.
+func TestFileOnly(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		env  map[string]string
@@ -196,9 +216,6 @@ func TestFileOverEnv(t *testing.T) {
 		if err != nil {
 			t.Fatal(tc.name, err)
 		}
-		if left := f.envOnly(mapEnv(tc.env)); len(left) != 0 {
-			t.Errorf("%s: the file leaves out %v", tc.name, left)
-		}
 		fromFile, err := f.check(mapEnv(secretsOnly(tc.env)), true)
 		if err != nil {
 			t.Fatal(tc.name, err)
@@ -208,6 +225,11 @@ func TestFileOverEnv(t *testing.T) {
 		}
 		if !reflect.DeepEqual(fromEnv.auth.Provider, fromFile.auth.Provider) || fromFile.auth.Provider == nil {
 			t.Errorf("%s: sign-in differs: %+v %+v", tc.name, fromEnv.auth.Provider, fromFile.auth.Provider)
+		}
+		// and the test's writer of vigia.yaml gives the same file
+		g, err := parseConfigFile([]byte(settingsYAML(settingsOf(tc.env))))
+		if err != nil || !reflect.DeepEqual(f, g) {
+			t.Errorf("%s: settingsYAML: %v\n%+v\n%+v", tc.name, err, f, g)
 		}
 	}
 
@@ -227,10 +249,15 @@ func TestFileOverEnv(t *testing.T) {
 		t.Errorf("roles: %v %v %v", err, fromEnv.auth.Roles, fromFile.auth.Roles)
 	}
 
-	// precedence: the file's keys win, the environment fills the rest
+	// the environment's settings are not read: a file without lang, proxies or invitations runs
+	// on the defaults however the environment sets them; a secret comes from the variable the
+	// file names
 	env := maps.Clone(fullEnv)
 	env["VIGIA_ONE_LISTEN"], env["CENTRAL_CLIENT_SECRET"] = ":9000", "other-secret"
-	f, err = parseConfigFile([]byte("family: bolha\nsign_in:\n  client_secret_env: CENTRAL_CLIENT_SECRET\n  oidc: {end_session: false, prompt: select_account}\n"))
+	m := settingsOf(fullEnv)
+	m["VIGIA_ONE_LANG"], m["VIGIA_ONE_TRUSTED_PROXIES"], m["VIGIA_ONE_INVITES_URL"], m["VIGIA_ONE_OIDC_END_SESSION"] = "", "", "", ""
+	m["sign_in.client_secret_env"] = "CENTRAL_CLIENT_SECRET"
+	f, err = parseConfigFile([]byte(settingsYAML(m)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,15 +266,35 @@ func TestFileOverEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := c.auth.Provider.(*auth.OIDC)
-	if c.family != "bolha" || o.ClientSecret != "other-secret" || o.EndSession || o.Prompt != "select_account" { // the file
-		t.Errorf("file did not win: family %q end_session %v prompt %q secret from the file's variable %v", c.family, o.EndSession, o.Prompt, o.ClientSecret == "other-secret")
+	if c.lang != "en" || len(c.proxies) != 0 || c.invitesURL != "" || o.EndSession {
+		t.Errorf("a setting came from the environment: %+v end_session %v", comparable(c), o.EndSession)
 	}
-	if c.lang != "pt" || c.listen != ":9000" || c.auth.BaseURL != "https://app.example.org" || o.Issuer != "https://id.example.org" || c.invitesURL == "" { // the environment
-		t.Errorf("environment did not fill in: %+v", comparable(c))
+	if o.ClientSecret != "other-secret" || c.listen != ":9000" {
+		t.Errorf("secret or listen: secret from the file's variable %v, listen %q", o.ClientSecret == "other-secret", c.listen)
 	}
-	if left := f.envOnly(mapEnv(env)); !slices.Contains(left, "VIGIA_ONE_LANG") || slices.Contains(left, "VIGIA_ONE_FAMILY") ||
-		slices.Contains(left, "VIGIA_ONE_CLIENT_SECRET") || slices.Contains(left, "VIGIA_ONE_LISTEN") {
-		t.Errorf("envOnly: %v", left)
+	// over reads the environment only for the secrets and envVars
+	leaky := func(string) string { return "from-the-environment" }
+	for _, k := range []string{"VIGIA_ONE_LANG", "VIGIA_ONE_SOMETHING_NEW", "OTHER"} {
+		if v := f.over(leaky)(k); v != "" {
+			t.Errorf("over(%s) = %q", k, v)
+		}
+	}
+	for _, k := range append(slices.Clone(envVars), "VIGIA_ONE_INVITES_TOKEN") {
+		if v := f.over(leaky)(k); v != "from-the-environment" {
+			t.Errorf("over(%s) = %q", k, v)
+		}
+	}
+
+	// a former setting variable refuses the start: every one named with its key, no value
+	if err := strayEnv(mapEnv(secretsOnly(fullEnv))); err != nil {
+		t.Errorf("secrets only: %v", err)
+	}
+	stray := secretsOnly(fullEnv)
+	stray["VIGIA_ONE_LANG"], stray["VIGIA_ONE_OIDC_ISSUER"] = "hunter2-SECRET", "https://hunter2.example"
+	err = strayEnv(mapEnv(stray))
+	if err == nil || !strings.Contains(err.Error(), "VIGIA_ONE_LANG (key lang)") || !strings.Contains(err.Error(), "VIGIA_ONE_OIDC_ISSUER (key sign_in.oidc.issuer)") ||
+		strings.Contains(err.Error(), "hunter2") || strings.Contains(err.Error(), "VIGIA_ONE_CLIENT_SECRET") || strings.Contains(err.Error(), "VIGIA_ONE_LISTEN") {
+		t.Errorf("stray: %v", err)
 	}
 }
 
@@ -273,11 +320,13 @@ func TestEnvAliasRefused(t *testing.T) {
 		}
 	}
 	// its own default, or a fresh name, is fine and is what gets read
-	f, err := parseConfigFile([]byte("invites:\n  token_env: VIGIA_ONE_INVITES_TOKEN\nsign_in:\n  client_secret_env: CENTRAL_SECRET\n"))
+	m := settingsOf(fullEnv)
+	m["invites.token_env"], m["sign_in.client_secret_env"] = "VIGIA_ONE_INVITES_TOKEN", "CENTRAL_SECRET"
+	f, err := parseConfigFile([]byte(settingsYAML(m)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	env := maps.Clone(fullEnv)
+	env := secretsOnly(fullEnv)
 	env["CENTRAL_SECRET"] = "fresh-client-secret"
 	c, err := f.check(mapEnv(env), true)
 	if err != nil || c.auth.Provider.(*auth.OIDC).ClientSecret != "fresh-client-secret" || c.invitesToken != fullEnv["VIGIA_ONE_INVITES_TOKEN"] {
@@ -305,7 +354,7 @@ func writeAtomic(t *testing.T, path, s string) {
 // file is refused and the last good one stays, and a restart with a broken file starts on the
 // last good one, kept in the platform's database (both databases: the world's).
 func TestReload(t *testing.T) {
-	w := newWorld(t, "bolha") // lang en, family bolha, local accounts: all from the environment
+	w := newWorld(t, "bolha") // lang en, family bolha, local accounts
 	path := filepath.Join(t.TempDir(), "vigia.yaml")
 	configSettle = -1
 	t.Cleanup(func() { configSettle = 0 })
@@ -313,7 +362,7 @@ func TestReload(t *testing.T) {
 	log.SetOutput(&logs)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 
-	writeAtomic(t, path, "lang: pt\nfamily: bolha\n")
+	writeAtomic(t, path, w.with(map[string]string{"VIGIA_ONE_LANG": "pt"}))
 	cf, err := openConfigFile(path, w.st, true)
 	if err != nil {
 		t.Fatal(err)
@@ -329,7 +378,7 @@ func TestReload(t *testing.T) {
 		t.Errorf("nothing changed since start: %s", logs.String())
 	}
 
-	writeAtomic(t, path, "lang: en\nfamily: gcn\nsign_in:\n  session_ttl: 2h\n")
+	writeAtomic(t, path, w.with(map[string]string{"VIGIA_ONE_LANG": "en", "VIGIA_ONE_FAMILY": "gcn", "VIGIA_ONE_SESSION_TTL": "2h"}))
 	if changed, err := cf.rl.Check(); !changed || err != nil {
 		t.Fatalf("check: %v %v", changed, err)
 	}
@@ -352,10 +401,14 @@ func TestReload(t *testing.T) {
 	if f := cf.settings(); f.vals["VIGIA_ONE_LANG"] != "en" {
 		t.Error("a refused file replaced the settings")
 	}
-	// a file the environment can't complete is refused too
-	writeAtomic(t, path, "sign_in:\n  client_secret_env: NOT_SET_ANYWHERE\n")
+	// a file the environment can't complete is refused too, and so is one without its sign-in
+	writeAtomic(t, path, w.with(map[string]string{"sign_in.client_secret_env": "NOT_SET_ANYWHERE"}))
 	if _, err := cf.rl.Check(); err == nil || !strings.Contains(err.Error(), "NOT_SET_ANYWHERE") {
 		t.Fatalf("file naming an unset variable: %v", err)
+	}
+	writeAtomic(t, path, "lang: pt\n")
+	if _, err := cf.rl.Check(); err == nil || !strings.Contains(err.Error(), "base_url") {
+		t.Fatalf("file without the sign-in: %v", err)
 	}
 
 	// a restart with the broken file starts on the last good copy (in the database)
@@ -376,7 +429,7 @@ func TestReload(t *testing.T) {
 	if _, err := openConfigFile(path, w.st, false); err != nil {
 		t.Fatal(err)
 	}
-	if lg, _ := (confkit.DBLastGood{DB: w.st.db}).LoadLastGood(); !strings.Contains(string(lg), "family: gcn") {
+	if lg, _ := (confkit.DBLastGood{DB: w.st.db}).LoadLastGood(); !strings.Contains(string(lg), "family: gcn") || !strings.Contains(string(lg), "session_ttl") {
 		t.Errorf("a command saved the last good copy: %q", lg)
 	}
 	// no last good copy and a broken file: no start
@@ -389,28 +442,44 @@ func TestReload(t *testing.T) {
 	}
 }
 
-// TestStartConfig: the start without VIGIA_ONE_CONFIG is 0.12's (the environment alone); with
-// it, the database opens first and the file goes over the environment; the commands (user
-// included) read the same file, and the invitations service reads none.
+// TestStartConfig: the server and the commands need VIGIA_ONE_CONFIG and refuse a former setting
+// variable before opening anything (by name and key, never the value); with the file the
+// database opens first; the commands (user included) read the same file, and the invitations
+// service reads none.
 func TestStartConfig(t *testing.T) {
 	dir := t.TempDir()
-	for k, v := range localEnv {
+	for k, v := range secretsOnly(localEnv) {
 		t.Setenv(k, v)
 	}
 	t.Setenv("VIGIA_ONE_DATA_DIR", dir)
-	t.Setenv("VIGIA_ONE_USERS_FILE", "")
 	t.Setenv("VIGIA_ONE_DB", testDB(t, dir))
 	t.Setenv("VIGIA_ONE_CONFIG", "")
-	c, st, cf, err := startConfig()
-	if err != nil || cf != nil || c.family != "gcn" || c.lang != "en" {
-		t.Fatalf("no file: %v %v %+v", err, cf, comparable(c))
+	if _, _, _, err := startConfig(); err == nil || !strings.Contains(err.Error(), "VIGIA_ONE_CONFIG is not set") {
+		t.Fatalf("no file: %v", err)
 	}
-	st.Close()
+	for _, args := range [][]string{{"org", "list"}, {"user", "list"}, {"token", "list"}} {
+		if err := runCommand(args, nil, new(strings.Builder)); err == nil || !strings.Contains(err.Error(), "VIGIA_ONE_CONFIG is not set") {
+			t.Errorf("%v without a file: %v", args, err)
+		}
+	}
 
 	path := filepath.Join(t.TempDir(), "vigia.yaml")
-	writeAtomic(t, path, "family: bolha\nsign_in:\n  local: {users_file: "+filepath.Join(dir, "team.json")+"}\n")
+	local := settingsOf(localEnv)
+	local["VIGIA_ONE_FAMILY"], local["VIGIA_ONE_USERS_FILE"] = "bolha", filepath.Join(dir, "team.json")
+	writeAtomic(t, path, settingsYAML(local))
 	t.Setenv("VIGIA_ONE_CONFIG", path)
-	c, st, cf, err = startConfig()
+
+	// a former setting variable: refused by the server and the commands, the value never shown
+	t.Setenv("VIGIA_ONE_LANG", "hunter2-SECRET")
+	if _, _, _, err := startConfig(); err == nil || !strings.Contains(err.Error(), "VIGIA_ONE_LANG (key lang)") || strings.Contains(err.Error(), "hunter2") {
+		t.Fatalf("stray variable: %v", err)
+	}
+	if err := runCommand([]string{"org", "list"}, nil, new(strings.Builder)); err == nil || !strings.Contains(err.Error(), "VIGIA_ONE_LANG (key lang)") {
+		t.Errorf("command with a stray variable: %v", err)
+	}
+	t.Setenv("VIGIA_ONE_LANG", "")
+
+	c, st, cf, err := startConfig()
 	if err != nil || cf == nil || c.family != "bolha" || c.lang != "en" {
 		t.Fatalf("with a file: %v %+v", err, comparable(c))
 	}
@@ -429,14 +498,15 @@ func TestStartConfig(t *testing.T) {
 	}
 	// a broken file: the commands run on the last good copy (the server's)
 	writeAtomic(t, path, "family: blue\n")
-	cfg, get, _, st, err := commandConfig(true)
+	cfg, get, _, st, err := commandConfig()
 	if err != nil || cfg.family != "bolha" || !strings.HasSuffix(get("VIGIA_ONE_USERS_FILE"), "team.json") {
 		t.Fatalf("command on a broken file: %v %+v", err, comparable(cfg))
 	}
 	st.Close()
 
 	// a sign-in the file gets wrong: the user command says so in the file's words, no value
-	writeAtomic(t, path, "family: bolha\nsign_in:\n  local: {totp_level: hunter2-SECRET}\n")
+	local["VIGIA_ONE_TOTP_LEVEL"] = "hunter2-SECRET"
+	writeAtomic(t, path, settingsYAML(local))
 	err = runCommand([]string{"user", "list"}, nil, out)
 	if err == nil || !strings.Contains(err.Error(), "sign_in.local.totp_level") || strings.Contains(err.Error(), "hunter2") {
 		t.Errorf("user with a bad sign-in in the file: %v", err)
@@ -452,5 +522,57 @@ func TestStartConfig(t *testing.T) {
 	}
 	if _, err := loadInvitesConfig(os.Getenv); err != nil {
 		t.Errorf("invites with VIGIA_ONE_CONFIG set: %v", err)
+	}
+}
+
+// productionYAML is the vigia.yaml infra-config/vigia-one/setup.sh step 6 writes for
+// app.vigia.one (ids here are made up), with the invitations block.
+const productionYAML = `# vigia.yaml, written by infra-config/vigia-one/setup.sh step 6: edit it there, not on kuma.
+base_url: https://app.example.org
+lang: pt
+family: gcn
+trusted_proxies: ["172.30.0.0/24"]
+sign_in:
+  type: oidc
+  client_id: "100000000000000001"
+  global_admins: ["oidc:100000000000000002"]
+  oidc:
+    issuer: https://central.example.org
+    scopes: [openid, profile, email]
+    org_roles_claim: "urn:zitadel:iam:org:project:100000000000000003:roles"
+    end_session: true
+    prompt: login
+invites:
+  url: http://vigia-one-invites:8080
+`
+
+// TestProductionShape: app.vigia.one's environment as it is (exactly these seven variables) and
+// its vigia.yaml start 0.14 unchanged.
+func TestProductionShape(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "vigia.yaml")
+	writeAtomic(t, path, productionYAML)
+	for k, v := range map[string]string{
+		"VIGIA_ONE_LISTEN": ":8080", "VIGIA_ONE_DATA_DIR": dir, "VIGIA_ONE_CONFIG": path, "VIGIA_ONE_DB": testDB(t, dir),
+		"VIGIA_ONE_SECRET": strings.Repeat("s", 64), "VIGIA_ONE_CLIENT_SECRET": "client-secret-value",
+		"VIGIA_ONE_INVITES_TOKEN": strings.Repeat("i", 64),
+	} {
+		t.Setenv(k, v)
+	}
+	c, st, cf, err := startConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, status := cf.rl.Current(); status.FromLastGood || status.Err != nil {
+		t.Fatalf("file not accepted: %+v", status)
+	}
+	o, ok := c.auth.Provider.(*auth.OIDC)
+	if !ok || o.ClientSecret != "client-secret-value" || o.Issuer != "https://central.example.org" || !o.EndSession || o.Prompt != "login" {
+		t.Fatalf("sign-in: %+v", c.auth.Provider)
+	}
+	if c.lang != "pt" || c.family != "gcn" || c.listen != ":8080" || c.invitesURL != "http://vigia-one-invites:8080" ||
+		c.invitesToken != strings.Repeat("i", 64) || len(c.proxies) != 1 || c.auth.BaseURL != "https://app.example.org" {
+		t.Fatalf("config: %+v", comparable(c))
 	}
 }

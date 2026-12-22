@@ -1,6 +1,7 @@
 # 0009. Settings in vigia.yaml, over the environment for 0.x
 
-- Status: Accepted
+- Status: Superseded by [0010](0010-config-yaml-only.md) in its fallback to the environment
+  ("0.x reads both"); the rest stands
 - Date: 2026-12-21
 - Supersedes: [0007](0007-config-from-env.md)
 

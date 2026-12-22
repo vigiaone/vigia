@@ -166,22 +166,18 @@ services:
     env_file:
       - path: state/vigia.env
         required: false
+    # only where it runs and the secrets: the settings are state/config/vigia.yaml, written by
+    # bootstrap.py (decision 0010), the client secret is state/vigia.env
     environment:
       VIGIA_ONE_LISTEN: ":18180"
-      VIGIA_ONE_LANG: en
       VIGIA_ONE_DATA_DIR: /data
+      VIGIA_ONE_CONFIG: /config/vigia.yaml
       VIGIA_ONE_DB: postgres://vigia_one:${VIGIA_DB_PASSWORD}@db:5432/vigia_one?sslmode=disable
-      VIGIA_ONE_BASE_URL: http://localhost:18180
       VIGIA_ONE_SECRET: ${VIGIA_SECRET:?set it in .env}
-      VIGIA_ONE_AUTH: oidc
-      VIGIA_ONE_OIDC_ISSUER: http://localhost:18181
-      VIGIA_ONE_OIDC_SCOPES: openid profile email
-      VIGIA_ONE_OIDC_END_SESSION: "on"
-      VIGIA_ONE_OIDC_PROMPT: login
-      VIGIA_ONE_INVITES_URL: http://invites:8080
       VIGIA_ONE_INVITES_TOKEN: ${INVITES_TOKEN:?set it in .env}
     volumes:
       - vigia-data:/data
+      - ./state/config:/config:ro
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

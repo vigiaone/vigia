@@ -273,30 +273,39 @@ vigia-one org add acme "Acme" --central-id <oid>
 ### Who is a global admin
 
 The administrators' organization (where the first admin lives) holds no client data. To let
-someone in every organization, put their central user id in `VIGIA_ONE_GLOBAL_ADMINS`
-(`oidc:<user id>`). Use exact accounts, never a group.
+someone in every organization, put their central user id in vigia.yaml's
+`sign_in.global_admins` (`oidc:<user id>`). Use exact accounts, never a group.
 
 ## 4. The platform's settings
 
-```sh
-VIGIA_ONE_BASE_URL=https://vigia.example.org
-VIGIA_ONE_SECRET=...                       # 32+ random characters
-VIGIA_ONE_AUTH=oidc
-VIGIA_ONE_OIDC_ISSUER=https://id.example.org
-VIGIA_ONE_CLIENT_ID=<clientId>
-VIGIA_ONE_CLIENT_SECRET=<clientSecret>
-VIGIA_ONE_OIDC_SCOPES=openid profile email
-VIGIA_ONE_OIDC_ORG_ROLES_CLAIM=urn:zitadel:iam:org:project:<project id>:roles
-VIGIA_ONE_OIDC_END_SESSION=on              # "sign out" also ends the central's session
-VIGIA_ONE_OIDC_PROMPT=login                # always ask for the password
-VIGIA_ONE_GLOBAL_ADMINS=oidc:<user id>
+In `vigia.yaml` (`VIGIA_ONE_CONFIG`; every key in `config.example.yaml`):
+
+```yaml
+base_url: https://vigia.example.org
+sign_in:
+  type: oidc
+  client_id: "<clientId>"
+  global_admins: ["oidc:<user id>"]
+  oidc:
+    issuer: https://id.example.org
+    scopes: [openid, profile, email]
+    org_roles_claim: "urn:zitadel:iam:org:project:<project id>:roles"
+    end_session: true     # "sign out" also ends the central's session
+    prompt: login         # always ask for the password
 ```
 
-- **`ORG_ROLES_CLAIM`** must be the project's own claim, with its id. The generic
+And the secrets in the environment:
+
+```sh
+VIGIA_ONE_SECRET=...                       # 32+ random characters
+VIGIA_ONE_CLIENT_SECRET=<clientSecret>
+```
+
+- **`org_roles_claim`** must be the project's own claim, with its id. The generic
   `urn:zitadel:iam:org:project:roles` mixes every project the person has roles in.
-- **`END_SESSION=on`** needs `https://vigia.example.org/` registered as a post-logout
+- **`end_session: true`** needs `https://vigia.example.org/` registered as a post-logout
   redirect URI (done above).
-- **`PROMPT`**: without it, Zitadel signs the browser back in with the last account at once.
+- **`prompt`**: without it, Zitadel signs the browser back in with the last account at once.
   Someone who shares a computer, or switches accounts, cannot leave. `login` always asks for
   the password; `select_account` shows the accounts signed in, with "another account".
 
@@ -363,10 +372,14 @@ VIGIA_ONE_INVITES_GLOBAL_ADMINS=<user id>[,<user id>]
 #VIGIA_ONE_INVITES_TOTAL_HOUR=100
 ```
 
-And in the platform's env:
+And on the platform's side, in `vigia.yaml` and its env:
+
+```yaml
+invites:
+  url: http://vigia-one-invites:8080
+```
 
 ```sh
-VIGIA_ONE_INVITES_URL=http://vigia-one-invites:8080
 VIGIA_ONE_INVITES_TOKEN=<the same value>
 ```
 
@@ -410,9 +423,9 @@ curl -s -o /dev/null -w '%{http_code}\n' https://vigia.example.org/healthz      
 |---|---|
 | "Instance not found" or 404 from Zitadel | the `Host` that reached it is not `ZITADEL_EXTERNALDOMAIN`: fix the proxy's `proxy_set_header Host` |
 | Signed in, but vigia shows no organization | no role in a granted organization, or `ORG_ROLES_CLAIM` without the project id, or role assertion off (project or app) |
-| "Sign in" brings the last account back without asking | `VIGIA_ONE_OIDC_PROMPT` unset: use `login` |
+| "Sign in" brings the last account back without asking | `sign_in.oidc.prompt` unset: use `login` |
 | Sign out returns signed in | `END_SESSION=on` without the post-logout redirect URI registered |
 | Invitations accepted but no e-mail arrives | no active SMTP config, or a config updated in place (section 2) |
 | The login page or the console fails behind the WAF | section 6 |
 | Inviting an address fails with "Domain is already reserved" | the address's domain is a verified domain of another Zitadel organization (e.g. the administrators'): Zitadel refuses that user name elsewhere |
-| The people page is missing | the platform has no `VIGIA_ONE_INVITES_URL`/`TOKEN`, or the service is down (`docker logs vigia-one-invites`) |
+| The people page is missing | the platform has no `invites.url` in vigia.yaml or no `VIGIA_ONE_INVITES_TOKEN`, or the service is down (`docker logs vigia-one-invites`) |

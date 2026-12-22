@@ -36,9 +36,9 @@ var templateFS embed.FS
 //go:embed assets
 var assetFS embed.FS
 
-// config holds every setting. They come from VIGIA_ONE_* environment variables (see
-// vigia.env.example) and, with VIGIA_ONE_CONFIG, from vigia.yaml in front of them
-// (config_file.go, decision 0009).
+// config holds every setting: vigia.yaml's (VIGIA_ONE_CONFIG, config.example.yaml), with where
+// the process runs and its secrets from the environment (vigia.env.example; config_file.go,
+// decision 0010).
 type config struct {
 	listen  string // address to listen on, host:port; ":8080" listens on every address
 	lang    string // language when the browser asks for neither pt nor en
@@ -68,12 +68,10 @@ func env(key, fallback string) string {
 	return fallback
 }
 
-// loadConfig reads the settings from the environment alone (no VIGIA_ONE_CONFIG: 0.12 and
-// earlier). withAuth: the web server needs sign-in; the commands don't.
-func loadConfig(withAuth bool) (config, error) { return loadConfigFrom(os.Getenv, withAuth) }
-
-// loadConfigFrom reads and checks every setting through get: the environment, or vigia.yaml's
-// values in front of it (fileSettings.over). Nothing below reads the environment directly.
+// loadConfigFrom reads and checks every setting through get, each by its VIGIA_ONE_* name:
+// vigia.yaml's values, the secrets and envVars from the environment (fileSettings.over).
+// Nothing below reads the environment directly. withAuth: the web server needs sign-in; the
+// commands don't.
 func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 	env := func(key, fallback string) string {
 		if v := get(key); v != "" {
@@ -116,9 +114,9 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 	return c, nil
 }
 
-// authConfig is the sign-in from VIGIA_ONE_* (and VIGIA_ONE_AUTH_CONFIG, when set), read
-// through getenv (the environment, or vigia.yaml in front of it): the server's and the user
-// command's, so both see the same local provider, its id and its file.
+// authConfig is the sign-in read through getenv (vigia.yaml's sign_in, by the VIGIA_ONE_* names
+// goweb reads, and the secrets: fileSettings.over): the server's and the user command's, so
+// both see the same local provider, its id and its file.
 func authConfig(getenv func(string) string, dataDir string) (auth.Config, error) {
 	ac, err := auth.FromEnv("VIGIA_ONE", getenv, dataDir)
 	if err != nil {
@@ -182,8 +180,8 @@ func healthcheck() int {
 const usage = `vigia-one: the central platform the family's apps report to.
 
   vigia-one                         serve (settings: VIGIA_ONE_CONFIG's vigia.yaml, see
-                                    config.example.yaml, over VIGIA_ONE_* variables, see
-                                    vigia.env.example)
+                                    config.example.yaml; secrets and where it runs: VIGIA_ONE_*
+                                    variables, see vigia.env.example)
   vigia-one -healthcheck            probe the local server (container healthcheck)
   vigia-one invites                 the invitations service (decision 0003; VIGIA_ONE_INVITES_*)
   vigia-one org add <slug> <name> [--central-id ID]
@@ -198,7 +196,7 @@ const usage = `vigia-one: the central platform the family's apps report to.
   vigia-one install url <id> <http(s)-address> | install url <id> --clear
                                     the address of the app's own panel, linked on its page here
                                     (where alerts and notifications are set up; decision 0006)
-  vigia-one user ...                local accounts (VIGIA_ONE_AUTH=local), as the family's apps
+  vigia-one user ...                local accounts (sign_in.type: local), as the family's apps
   vigia-one token add <name> --scope read --scope org:<slug> [--scope org:<slug>]... [--days N]
                                     a read API token (decision 0004) for the organizations named;
                                     prints it once
@@ -310,16 +308,14 @@ func runCommand(args []string, stdin io.Reader, out io.Writer) error {
 	if args[0] == "invites" { // its own settings; no database, no sign-in
 		return runInvites()
 	}
-	cfg, get, words, st, err := commandConfig(args[0] == "user")
+	cfg, get, words, st, err := commandConfig()
 	if err != nil {
 		return err
 	}
-	if st != nil {
-		defer st.Close()
-	}
+	defer st.Close()
 	if args[0] == "user" {
 		// the server's own sign-in config, so the accounts are the ones it signs in (the same
-		// provider id and file, vigia.yaml included); only the address may be missing, as the
+		// provider id and file, from vigia.yaml); only the address may be missing, as the
 		// CLI never uses it
 		getenv := func(k string) string {
 			if v := get(k); v != "" || k != "VIGIA_ONE_BASE_URL" {
@@ -333,7 +329,7 @@ func runCommand(args []string, stdin io.Reader, out io.Writer) error {
 		}
 		l, ok := localProvider(ac)
 		if !ok {
-			return errors.New("no local accounts in this sign-in (VIGIA_ONE_AUTH=local, or a local provider in VIGIA_ONE_AUTH_CONFIG): accounts are managed at the provider")
+			return errors.New("no local accounts in this sign-in (sign_in.type: local, or a local provider in sign_in.providers_file): accounts are managed at the provider")
 		}
 		l.Tokens = cfg.apiTokens() // deleting or disabling an account revokes its web tokens
 		return l.CLI().Run(args[1:], stdin, out)

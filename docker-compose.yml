@@ -2,7 +2,8 @@
 # (Zitadel) runs elsewhere. Step by step: README > Install.
 #
 #   cp .env.example .env                    # passwords, image, port (this file reads it)
-#   cp vigia.env.example vigia.env          # the platform's settings: address, sign-in
+#   mkdir -p config && cp config.example.yaml config/vigia.yaml   # the platform's settings
+#   cp vigia.env.example vigia.env          # the platform's secrets
 #   cp invites.env.example invites.env      # the invitations service's settings (optional)
 #   docker compose up -d
 #
@@ -22,8 +23,12 @@ services:
       VIGIA_ONE_DB: postgres://vigia_one:${VIGIA_DB_PASSWORD:?set VIGIA_DB_PASSWORD in .env}@postgres:5432/vigia_one?sslmode=disable
       VIGIA_ONE_INVITES_TOKEN: ${INVITES_TOKEN:-}
       VIGIA_ONE_DATA_DIR: /data
+      VIGIA_ONE_CONFIG: /config/vigia.yaml
     volumes:
-      - data:/data   # API tokens (tokens.json); local accounts with VIGIA_ONE_AUTH=local
+      - data:/data   # API tokens (tokens.json); local accounts with sign_in.type: local
+      # vigia.yaml (every setting that is not a secret): the directory, so a file replaced by
+      # rename is seen; readable by 65532
+      - ./config:/config:ro
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -45,8 +50,8 @@ services:
     restart: "no"
 
   # People (decision 0003, optional): the only holder of the central's machine token. On by
-  # default through COMPOSE_PROFILES=invites in .env; vigia uses it when vigia.env sets
-  # VIGIA_ONE_INVITES_URL=http://invites:8080.
+  # default through COMPOSE_PROFILES=invites in .env; vigia uses it when vigia.yaml sets
+  # invites.url: http://invites:8080.
   invites:
     image: ${VIGIA_ONE_IMAGE:-registry.gutocarvalho.net/images/vigia-one:latest}
     profiles: [invites]

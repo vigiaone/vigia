@@ -47,7 +47,7 @@ open-source projects; `panel: false` in their YAML makes them report only here.
   roles. Any role reads the organization's pages; owners and admins also manage
   [People](#people).
 - An organization where someone has no role answers like one that doesn't exist. Global
-  administrators (`VIGIA_ONE_GLOBAL_ADMINS`) see every organization.
+  administrators (`sign_in.global_admins` in vigia.yaml) see every organization.
 - An installation's token says which organization and app a batch belongs to; nothing in the
   batch can say otherwise.
 
@@ -77,15 +77,17 @@ Names used below, replace them with yours: `vigia.example.org` (vigia), `id.exam
 ```sh
 git clone https://gitlab.gutocarvalho.net/open/vigia/centraliza.git && cd centraliza
 cp .env.example .env                 # passwords, image, port: read by docker compose
-cp vigia.env.example vigia.env       # the platform's settings: filled in step 2
+mkdir -p config && cp config.example.yaml config/vigia.yaml   # the platform's settings: step 2
+cp vigia.env.example vigia.env       # the platform's secrets: filled in step 2
 cp invites.env.example invites.env   # the invitations service's settings: filled in step 2
 ```
 
 Fill `.env`: each password and `INVITES_TOKEN` with `openssl rand -hex 24`. The compose file
 pulls `registry.gutocarvalho.net/images/vigia-one:latest`; in production set `VIGIA_ONE_IMAGE`
 there to the immutable `X.Y.Z-BUILD` tag of a release (see [Versions](#versions)). Without the people
-page, remove `invites` from `COMPOSE_PROFILES` there and `VIGIA_ONE_INVITES_URL` from
-`vigia.env`.
+page, remove `invites` from `COMPOSE_PROFILES` there and the `invites:` block from
+`config/vigia.yaml`. The container user (65532) must be able to read `config/vigia.yaml`
+(`chmod 0644`; it holds no secret).
 
 ### 2. Zitadel (sign-in and invitations)
 
@@ -117,13 +119,13 @@ api POST /management/v1/projects/$pid/roles/_bulk '{"roles":[
 echo "project id: $pid"
 ```
 
-In `vigia.env`: `VIGIA_ONE_OIDC_ORG_ROLES_CLAIM=urn:zitadel:iam:org:project:<project id>:roles`
+In `config/vigia.yaml`: `sign_in.oidc.org_roles_claim: "urn:zitadel:iam:org:project:<project id>:roles"`
 (the project's own claim; the generic one mixes every project). In `invites.env`:
 `VIGIA_ONE_INVITES_PROJECT=<project id>`.
 
 **b. The OIDC app.** A web app, code flow, client secret by basic auth, roles in the ID token.
 The redirect URI is vigia's `/auth/callback`; the post-logout URI, vigia's root, lets "sign out"
-end Zitadel's session too (`VIGIA_ONE_OIDC_END_SESSION=on`):
+end Zitadel's session too (`sign_in.oidc.end_session: true`):
 
 ```sh
 api POST /management/v1/projects/$pid/apps/oidc '{
@@ -140,15 +142,15 @@ api POST /management/v1/projects/$pid/apps/oidc '{
   "devMode": false}' | jq '{clientId, clientSecret}'
 ```
 
-The secret shows only once: put `clientId` and `clientSecret` in `VIGIA_ONE_CLIENT_ID` and
-`VIGIA_ONE_CLIENT_SECRET` right away. A new secret:
+The secret shows only once: put `clientId` in `config/vigia.yaml` (`sign_in.client_id`) and
+`clientSecret` in `vigia.env` (`VIGIA_ONE_CLIENT_SECRET`) right away. A new secret:
 `POST /management/v1/projects/$pid/apps/<appId>/oidc_config/_generate_client_secret` (the old
 one stops working).
 
 **c. The administrators' organization and the global admins.** The setup token's organization
 holds the instance's administrators and no client data. Its id goes in
 `VIGIA_ONE_INVITES_ADMIN_ORG` (invitations never touch it). A person's user id goes in
-`VIGIA_ONE_GLOBAL_ADMINS=oidc:<user id>` (and `VIGIA_ONE_INVITES_GLOBAL_ADMINS=<user id>`) to
+`sign_in.global_admins: ["oidc:<user id>"]` (and `VIGIA_ONE_INVITES_GLOBAL_ADMINS=<user id>`) to
 let them into every organization; list exact accounts, never a group:
 
 ```sh
@@ -200,7 +202,7 @@ the console: the organization, *Authorizations*, the `vigia` project and a role.
 | Credential | Account | For | Goes in | Required |
 |---|---|---|---|---|
 | setup token | Zitadel's instance owner (`setup` machine user) | the steps above only; keep it off the host afterwards | your secret store | for setup |
-| OIDC client id and secret | the `vigia` OIDC app | signing people in | `VIGIA_ONE_CLIENT_ID`, `VIGIA_ONE_CLIENT_SECRET` (`vigia.env`) | yes |
+| OIDC client id and secret | the `vigia` OIDC app | signing people in | `sign_in.client_id` (`config/vigia.yaml`), `VIGIA_ONE_CLIENT_SECRET` (`vigia.env`) | yes |
 | central token | the `vigia-invites` machine user | the invitations service changes accounts and roles at Zitadel | `VIGIA_ONE_INVITES_CENTRAL_TOKEN` (`invites.env` only, never the platform's) | for the people page |
 | invitations token | none: a shared secret | vigia talks to the invitations service | `INVITES_TOKEN` (`.env`) | for the people page |
 | installation token (`vo1_...`) | a vigia installation (step 3) | an app sends its reports | the app's `VIGIA_CENTRAL_TOKEN` | one per app |
@@ -255,13 +257,13 @@ token at once. The first send, the tags on the organization's page and common pr
 
 ### 4. Start
 
-Fill in the rest of `vigia.env` (`VIGIA_ONE_SECRET` with `openssl rand -hex 32`) and
-`invites.env`, then:
+Fill in the rest of `config/vigia.yaml` (`base_url`, and `trusted_proxies` below), `vigia.env`
+(`VIGIA_ONE_SECRET` with `openssl rand -hex 32`) and `invites.env`, then:
 
 ```sh
 docker compose pull                 # a `latest` cached from before would otherwise be used as is
 docker compose up -d
-docker compose logs vigia invites   # "vigia-one X listening on :8080", "vigia-one invites X listening on :8080"
+docker compose logs vigia invites   # "config: /config/vigia.yaml (...), sets ...", "vigia-one X listening on :8080", "vigia-one invites X listening on :8080"
 curl -s http://127.0.0.1:8080/healthz                                       # ok
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/api-docs     # 200
 ```
@@ -269,7 +271,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/api-docs     # 20
 PostgreSQL creates vigia's database and role on first boot (`contrib/initdb`), and vigia
 creates its tables at start. Point your HTTPS reverse proxy at `127.0.0.1:8080`
 (`VIGIA_ONE_PORT` in `.env` changes the port) for `vigia.example.org`, set
-`VIGIA_ONE_TRUSTED_PROXIES` to the proxy's address, and allow `POST /api/ingest/v1/*` with JSON
+`trusted_proxies` in `config/vigia.yaml` to the proxy's address, and allow `POST /api/ingest/v1/*` with JSON
 bodies up to 1 MiB through any WAF. Then:
 
 1. Make the organizations and installations (step 3).
@@ -283,60 +285,66 @@ The invitations service has no published port; only vigia reaches it, at `http:/
 Read the [CHANGELOG](CHANGELOG.md), set `VIGIA_ONE_IMAGE` in `.env` to the new release
 (`registry.gutocarvalho.net/images/vigia-one:X.Y.Z-BUILD`, see [Versions](#versions)) and run
 `docker compose up -d`. vigia migrates its own tables at start; there is nothing to apply by
-hand. Both services use the same image, so they move together. If you left the default
+hand, unless the release's **Upgrading** section says otherwise (0.14.0 does: settings only
+from `vigia.yaml`). Both services use the same image, so they move together. If you left the default
 `latest`, `docker compose pull && docker compose up -d` upgrades, but you no longer choose when.
 
 ### Settings
 
 - [`config.example.yaml`](config.example.yaml): `vigia.yaml`, every setting of the platform
-  that is not a secret, each one commented (decision 0009). Point `VIGIA_ONE_CONFIG` at it.
-- [`vigia.env.example`](vigia.env.example): the platform's variables, each one commented, with
-  the `vigia.yaml` key that replaces it.
+  that is not a secret, each one commented (decision 0010). `VIGIA_ONE_CONFIG` points at it.
+- [`vigia.env.example`](vigia.env.example): the platform's environment, where it runs and its
+  secrets, each one commented.
 - [`invites.env.example`](invites.env.example): the invitations service's settings.
 - [`.env.example`](.env.example): what `docker-compose.yml` reads (passwords, image, port,
   profiles); it builds `VIGIA_ONE_DB` and both services' `VIGIA_ONE_INVITES_TOKEN` from it.
 
-**The file and the variables.** Without `VIGIA_ONE_CONFIG` every setting is a variable, as up to
-0.12. With it, a key the file sets wins over its variable and the variables still fill in what
-the file leaves out; the start log lists those (`config: still from the environment, ...`).
-The next major reads settings only from the file. Only in the environment, always:
-`VIGIA_ONE_LISTEN`, `VIGIA_ONE_DATA_DIR`, `VIGIA_ONE_DB`, `VIGIA_ONE_CONFIG` and the secrets
-(`VIGIA_ONE_SECRET`, `VIGIA_ONE_AUTH_KEY`, `VIGIA_ONE_CLIENT_SECRET`,
-`VIGIA_ONE_INVITES_TOKEN`; the file may name another variable for the last two with
-`sign_in.client_secret_env` and `invites.token_env`). The platform reads the file again every
-30 s: `lang` changes at once, anything else waits for a restart (the log names the keys). A
-file that doesn't load is refused with the reason in the log and the last good one stays in
-use, across restarts too (its copy is in the database). The container user (65532) must be
-able to read the file; mount its directory read-only, so a file replaced by rename is seen.
-The `vigia-one` commands read the same file; `vigia-one invites` reads only its variables.
+**The file and the environment.** Every setting that is not a secret comes only from
+`vigia.yaml`, and `VIGIA_ONE_CONFIG` is required by the server and by the `vigia-one` commands
+(`org`, `install`, `token`, `user`). A key the file leaves out takes its default, never a
+variable. A former setting variable (`VIGIA_ONE_LANG`, `VIGIA_ONE_AUTH`, ... up to 0.13) still in
+the environment refuses the start, and the error names each one with the key it moved to (never
+its value). The environment holds only `VIGIA_ONE_LISTEN`, `VIGIA_ONE_DATA_DIR`,
+`VIGIA_ONE_DB`, `VIGIA_ONE_CONFIG` and the secrets (`VIGIA_ONE_SECRET`, `VIGIA_ONE_AUTH_KEY`,
+`VIGIA_ONE_CLIENT_SECRET`, `VIGIA_ONE_INVITES_TOKEN`; the file may name another variable for
+the last two with `sign_in.client_secret_env` and `invites.token_env`). The platform reads the
+file again every 30 s: `lang` changes at once, anything else waits for a restart (the log names
+the keys). A file that doesn't load is refused with the reason in the log and the last good one
+stays in use, across restarts too (its copy is in the database). The container user (65532)
+must be able to read the file; mount its directory read-only, so a file replaced by rename is
+seen. `vigia-one invites` reads only its variables.
 
-| Variable | `vigia.yaml` | Default | Meaning |
+| Variable | Default | Meaning |
+|---|---|---|
+| `VIGIA_ONE_CONFIG` | | the `vigia.yaml` file (required) |
+| `VIGIA_ONE_LISTEN` | `:8080` | address to listen on (`host:port` or `:port`); the healthcheck follows it |
+| `VIGIA_ONE_DATA_DIR` | `data` (`/data` in the image) | API tokens (`tokens.json`), ended sessions (`sessions.json`), local accounts, and the SQLite file when `VIGIA_ONE_DB` is not set; must be writable |
+| `VIGIA_ONE_DB` | `<DATA_DIR>/vigia-one.db` | a `postgres://` DSN, or a SQLite file; `vigia.yaml`'s last good copy is kept there |
+| `VIGIA_ONE_SECRET` | | the cookie secret (32+ characters) |
+| `VIGIA_ONE_CLIENT_SECRET` | | the OIDC app's secret (or the variable `sign_in.client_secret_env` names) |
+| `VIGIA_ONE_INVITES_TOKEN` | | the invitations service's token (or the variable `invites.token_env` names) |
+| `VIGIA_ONE_AUTH_KEY` | | local accounts only: seals their TOTP secrets (32+ characters) |
+
+| `vigia.yaml` key | Up to 0.13 | Default | Meaning |
 |---|---|---|---|
-| `VIGIA_ONE_CONFIG` | | | the `vigia.yaml` file; unset = settings only from the variables |
-| `VIGIA_ONE_LISTEN` | | `:8080` | address to listen on (`host:port` or `:port`); the healthcheck follows it |
-| `VIGIA_ONE_LANG` | `lang` | `en` | language when the browser asks for neither pt nor en |
-| `VIGIA_ONE_FAMILY` | `family` | `gcn` | the accent color: `gcn` (red) or `bolha` (yellow) |
-| `VIGIA_ONE_DATA_DIR` | | `data` (`/data` in the image) | API tokens (`tokens.json`), ended sessions (`sessions.json`), local accounts, and the SQLite file when `VIGIA_ONE_DB` is not set; must be writable |
-| `VIGIA_ONE_SESSIONS_FILE` | `sign_in.sessions_file` | `<DATA_DIR>/sessions.json` | where ended sessions (sign out, removal or role change on the people page) are kept across restarts |
-| `VIGIA_ONE_DB` | | `<DATA_DIR>/vigia-one.db` | a `postgres://` DSN, or a SQLite file |
-| `VIGIA_ONE_TRUSTED_PROXIES` | `trusted_proxies` | | the reverse proxy whose `X-Forwarded-For` to believe (sign-in and bad-token limits per real address) |
-| `VIGIA_ONE_BASE_URL` | `base_url` | | the public URL |
-| `VIGIA_ONE_SECRET` | | | the cookie secret (32+ characters) |
-| `VIGIA_ONE_AUTH` | `sign_in.type` | | `oidc` (also `local` or `mastodon`, goweb `auth`) |
-| `VIGIA_ONE_OIDC_ISSUER`, `VIGIA_ONE_CLIENT_ID` | `sign_in.oidc.issuer`, `sign_in.client_id` | | Zitadel's URL and the OIDC app |
-| `VIGIA_ONE_CLIENT_SECRET` | `sign_in.client_secret_env` names it | | the OIDC app's secret |
-| `VIGIA_ONE_OIDC_ORG_ROLES_CLAIM` | `sign_in.oidc.org_roles_claim` | | `urn:zitadel:iam:org:project:<project id>:roles` |
-| `VIGIA_ONE_OIDC_SCOPES` | `sign_in.oidc.scopes` (a list) | | `openid profile email` |
-| `VIGIA_ONE_OIDC_END_SESSION` | `sign_in.oidc.end_session` (`true`) | | `on`: sign out also ends Zitadel's session |
-| `VIGIA_ONE_OIDC_PROMPT` | `sign_in.oidc.prompt` | | `login` (always ask) or `select_account` |
-| `VIGIA_ONE_GLOBAL_ADMINS` | `sign_in.global_admins` (a list) | | `oidc:<user id>`, comma separated: who enters every organization |
-| `VIGIA_ONE_INVITES_URL` | `invites.url` | | the invitations service; unset = no people page |
-| `VIGIA_ONE_INVITES_TOKEN` | `invites.token_env` names it | | the invitations service's token |
+| `base_url` | `VIGIA_ONE_BASE_URL` | | the public URL |
+| `lang` | `VIGIA_ONE_LANG` | `en` | language when the browser asks for neither pt nor en (live) |
+| `family` | `VIGIA_ONE_FAMILY` | `gcn` | the accent color: `gcn` (red) or `bolha` (yellow) |
+| `trusted_proxies` (a list) | `VIGIA_ONE_TRUSTED_PROXIES` | | the reverse proxy whose `X-Forwarded-For` to believe (sign-in and bad-token limits per real address) |
+| `invites.url` | `VIGIA_ONE_INVITES_URL` | | the invitations service; unset = no people page |
+| `sign_in.type` | `VIGIA_ONE_AUTH` | | `oidc` (also `local` or `mastodon`, goweb `auth`) |
+| `sign_in.sessions_file` | `VIGIA_ONE_SESSIONS_FILE` | `<DATA_DIR>/sessions.json` | where ended sessions (sign out, removal or role change on the people page) are kept across restarts |
+| `sign_in.global_admins` (a list) | `VIGIA_ONE_GLOBAL_ADMINS` | | `oidc:<user id>`: who enters every organization |
+| `sign_in.client_id`, `sign_in.oidc.issuer` | `VIGIA_ONE_CLIENT_ID`, `VIGIA_ONE_OIDC_ISSUER` | | the OIDC app and Zitadel's URL |
+| `sign_in.oidc.org_roles_claim` | `VIGIA_ONE_OIDC_ORG_ROLES_CLAIM` | | `urn:zitadel:iam:org:project:<project id>:roles` |
+| `sign_in.oidc.scopes` (a list) | `VIGIA_ONE_OIDC_SCOPES` | | `[openid, profile, email]` |
+| `sign_in.oidc.end_session` | `VIGIA_ONE_OIDC_END_SESSION` (`on`) | | `true`: sign out also ends Zitadel's session |
+| `sign_in.oidc.prompt` | `VIGIA_ONE_OIDC_PROMPT` | | `login` (always ask) or `select_account` |
 
-goweb's other sign-in variables have a key too: `VIGIA_ONE_AUTH_CONFIG` (`sign_in.providers_file`),
-`VIGIA_ONE_SESSION_TTL`, `VIGIA_ONE_ROLES`, `VIGIA_ONE_OIDC_ROLES_CLAIM`,
-`VIGIA_ONE_OIDC_ROLES_ORG`, `VIGIA_ONE_INSTANCE` (`sign_in.mastodon.instance`),
-`VIGIA_ONE_USERS_FILE` and `VIGIA_ONE_TOTP_LEVEL` (`sign_in.local.*`);
+goweb's other sign-in settings have a key too: `sign_in.providers_file` (was
+`VIGIA_ONE_AUTH_CONFIG`), `sign_in.session_ttl`, `sign_in.roles`, `sign_in.oidc.roles_claim`,
+`sign_in.oidc.roles_org`, `sign_in.mastodon.instance` (was `VIGIA_ONE_INSTANCE`),
+`sign_in.local.users_file` and `sign_in.local.totp_level`;
 [`config.example.yaml`](config.example.yaml) lists them all.
 
 The invitations service (`vigia-one invites`) reads `VIGIA_ONE_LISTEN` (default `:8080`) and
@@ -354,12 +362,14 @@ Zitadel objects of step 2 and a demo organization. For trying and developing, no
 
 **Containers by hand or Kubernetes.** The image runs as the platform with no command and as the
 invitations service with `invites`. Give the platform a writable volume at `/data` owned by
-65532, a PostgreSQL database it owns, and the settings above; give the service no published
+65532, a PostgreSQL database it owns, `vigia.yaml` in a read-only directory and the
+variables above; give the service no published
 port and only the platform as client. [docs/zitadel.md](docs/zitadel.md#5-the-invitations-service-optional)
 shows the service with `docker run`.
 
-**From source.** `go build -o vigia-one .`, then run it with the settings above (without
-`VIGIA_ONE_DB` it uses a SQLite file in the data directory).
+**From source.** `go build -o vigia-one .`, then run it with `VIGIA_ONE_CONFIG` pointing at a
+`vigia.yaml` and the variables above (without `VIGIA_ONE_DB` it uses a SQLite file in the data
+directory).
 
 ## API
 

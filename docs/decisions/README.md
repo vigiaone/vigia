@@ -23,4 +23,5 @@ Small apps may never have more than [0001](0001-record-decisions.md). That is fi
 - [0006](0006-panel-links.md) Each module page links the app's own panel
 - [0007](0007-config-from-env.md) Settings stay in VIGIA_ONE_* variables for now (superseded by 0009)
 - [0008](0008-prune-in-the-web-process.md) The web process prunes old batch ids itself
-- [0009](0009-config-yaml-first.md) Settings in vigia.yaml, over the environment for 0.x
+- [0009](0009-config-yaml-first.md) Settings in vigia.yaml, over the environment for 0.x (fallback superseded by 0010)
+- [0010](0010-config-yaml-only.md) Settings only in vigia.yaml; the environment holds secrets

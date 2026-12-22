@@ -14,6 +14,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -41,12 +44,16 @@ func testDB(t *testing.T, dir string) string {
 	return pgtest.DSN(t)
 }
 
-// world is the real server on TLS, with local accounts and its own database.
+// world is the real server on TLS, with local accounts and its own database. Its settings
+// (by VIGIA_ONE_* name) are in vigia.yaml at config, the rest of its variables in the
+// environment: started through startConfig, as the binary starts.
 type world struct {
-	ts  *httptest.Server
-	s   *server
-	st  *store
-	dir string
+	ts       *httptest.Server
+	s        *server
+	st       *store
+	dir      string
+	settings map[string]string
+	config   string
 }
 
 func newWorld(t *testing.T, family string) *world {
@@ -54,7 +61,9 @@ func newWorld(t *testing.T, family string) *world {
 	return newWorldEnv(t, family, nil)
 }
 
-// newWorldEnv is newWorld with some variables changed (dir: the data directory, set first).
+// newWorldEnv is newWorld with some variables changed (dir: the data directory, set first). A
+// setting (a non-secret key of vigia.yaml) goes in the file, anything else in the environment;
+// an empty value leaves it out.
 func newWorldEnv(t *testing.T, family string, more func(dir string) map[string]string) *world {
 	t.Helper()
 	dir := t.TempDir()
@@ -68,14 +77,18 @@ func newWorldEnv(t *testing.T, family string, more func(dir string) map[string]s
 	if more != nil {
 		maps.Copy(env, more(dir))
 	}
+	settings := map[string]string{}
 	for k, v := range env {
+		if fk, ok := keyOf(k); ok && !fk.secret {
+			settings[k] = v
+			continue
+		}
 		t.Setenv(k, v)
 	}
-	cfg, err := loadConfig(true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	st, err := openStore(cfg.db)
+	path := filepath.Join(dir, "vigia.yaml")
+	writeAtomic(t, path, settingsYAML(settings))
+	t.Setenv("VIGIA_ONE_CONFIG", path)
+	cfg, st, _, err := startConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +105,82 @@ func newWorldEnv(t *testing.T, family string, more func(dir string) map[string]s
 	// before TempDir removes the directory (registered after TempDir, so it runs first)
 	t.Cleanup(s.tokens.Wait)
 	ts.Config.Handler = s.routes()
-	return &world{ts: ts, s: s, st: st, dir: dir}
+	return &world{ts: ts, s: s, st: st, dir: dir, settings: settings, config: path}
+}
+
+// with is the world's settings changed by over (an empty value removes one), as vigia.yaml.
+func (w *world) with(over map[string]string) string {
+	m := maps.Clone(w.settings)
+	maps.Copy(m, over)
+	return settingsYAML(m)
+}
+
+// settingsYAML writes settings as vigia.yaml: by VIGIA_ONE_* name (lists split as the variable
+// splits them, end_session "on" as true), or by file key for the *_env names; an empty value
+// is left out.
+func settingsYAML(settings map[string]string) string {
+	tree := map[string]any{}
+	for name, v := range settings {
+		if v == "" {
+			continue
+		}
+		key := name
+		var val any = v
+		if fk, ok := keyOf(name); ok {
+			key = fk.key
+			switch leaf := key[strings.LastIndex(key, ".")+1:]; leaf {
+			case "trusted_proxies", "global_admins", "roles":
+				val = strings.Split(v, ",")
+			case "scopes":
+				val = strings.Fields(v)
+			case "end_session":
+				val = v == "on"
+			}
+		}
+		parts := strings.Split(key, ".")
+		node := tree
+		for _, p := range parts[:len(parts)-1] {
+			if _, ok := node[p]; !ok {
+				node[p] = map[string]any{}
+			}
+			node = node[p].(map[string]any)
+		}
+		node[parts[len(parts)-1]] = val
+	}
+	var b strings.Builder
+	writeYAML(&b, tree, "")
+	return b.String()
+}
+
+var plainYAML = regexp.MustCompile(`^[A-Za-z/][A-Za-z0-9_./:-]*$`)
+
+// yamlScalar is s plain when YAML reads it back as the same string, else double quoted.
+func yamlScalar(s string) string {
+	if plainYAML.MatchString(s) && !slices.Contains([]string{"true", "false", "yes", "no", "on", "off", "null", "y", "n"}, strings.ToLower(s)) &&
+		!strings.Contains(s, ": ") {
+		return s
+	}
+	return strconv.Quote(s)
+}
+
+func writeYAML(b *strings.Builder, m map[string]any, indent string) {
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		switch v := m[k].(type) {
+		case map[string]any:
+			fmt.Fprintf(b, "%s%s:\n", indent, k)
+			writeYAML(b, v, indent+"  ")
+		case []string:
+			q := make([]string, len(v))
+			for i, e := range v {
+				q[i] = yamlScalar(e)
+			}
+			fmt.Fprintf(b, "%s%s: [%s]\n", indent, k, strings.Join(q, ", "))
+		case bool:
+			fmt.Fprintf(b, "%s%s: %v\n", indent, k, v)
+		case string:
+			fmt.Fprintf(b, "%s%s: %s\n", indent, k, yamlScalar(v))
+		}
+	}
 }
 
 // signIn creates a local account at level and returns a client signed in as it.

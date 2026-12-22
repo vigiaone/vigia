@@ -134,11 +134,29 @@ def write(name, text):
 
 write("client_secret", secret + "\n")
 write("invites_central_token", itok + "\n")
-write("vigia.env", f"""VIGIA_ONE_CLIENT_ID={client_id}
-VIGIA_ONE_CLIENT_SECRET={secret}
-VIGIA_ONE_OIDC_ORG_ROLES_CLAIM=urn:zitadel:iam:org:project:{pid}:roles
-VIGIA_ONE_GLOBAL_ADMINS=oidc:{admin["id"]}
+write("vigia.env", f"""VIGIA_ONE_CLIENT_SECRET={secret}
 """)
+# every setting that is not a secret (decision 0010): no secret in it, so readable by the
+# container user (65532), in a directory of its own that the compose mounts
+os.makedirs("/state/config", mode=0o755, exist_ok=True)
+os.chmod("/state/config", 0o755)
+write("config/vigia.yaml", f"""# written by bootstrap.py
+base_url: http://localhost:18180
+lang: en
+invites:
+  url: http://invites:8080
+sign_in:
+  type: oidc
+  client_id: "{client_id}"
+  global_admins: ["oidc:{admin["id"]}"]
+  oidc:
+    issuer: http://localhost:18181
+    scopes: [openid, profile, email]
+    org_roles_claim: "urn:zitadel:iam:org:project:{pid}:roles"
+    end_session: true
+    prompt: login
+""")
+os.chmod("/state/config/vigia.yaml", 0o644)
 write("invites.env", f"""VIGIA_ONE_INVITES_CENTRAL_TOKEN={itok}
 VIGIA_ONE_INVITES_PROJECT={pid}
 VIGIA_ONE_INVITES_PEOPLE_ORG={people}
@@ -146,4 +164,4 @@ VIGIA_ONE_INVITES_ADMIN_ORG={admin_org}
 VIGIA_ONE_INVITES_GLOBAL_ADMINS={admin["id"]}
 """)
 write("orgs", "".join(f"{k}={v}\n" for k, v in orgs.items()))
-say("wrote state/vigia.env, state/invites.env, state/orgs")
+say("wrote state/config/vigia.yaml, state/vigia.env, state/invites.env, state/orgs")

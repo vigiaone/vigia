@@ -20,8 +20,8 @@ What `start.sh` does, and does again safely:
 2. starts PostgreSQL, Zitadel, its login, the edge and Mailpit;
 3. runs `bootstrap.py`, which makes at Zitadel what vigia needs: the SMTP config, the project
    and its roles, the OIDC app, the organizations in `ORGS` with their grants, the people
-   organization and the invitations' machine user with its minimal roles. It writes the ids and
-   tokens to `state/` (0600);
+   organization and the invitations' machine user with its minimal roles. It writes vigia's
+   settings to `state/config/vigia.yaml` and the secrets and tokens to `state/` (0600);
 4. starts vigia and the invitations service, binds the organizations and makes a demo atualiza
    installation with one round, so the pages have something to show.
 

@@ -4,6 +4,48 @@ All notable changes to vigia-one. Versions follow [SemVer](https://semver.org/);
 published as `registry.gutocarvalho.net/images/vigia-one:<version>-<build>`.
 
 
+## 0.14.0 — 2026-12-21
+
+**Breaking:** settings come only from `vigia.yaml`. If your environment already holds only
+`VIGIA_ONE_LISTEN`, `VIGIA_ONE_DATA_DIR`, `VIGIA_ONE_DB`, `VIGIA_ONE_CONFIG` and the secrets,
+nothing changes for you. The invitations service (`vigia-one invites`) doesn't change.
+
+### Breaking
+- **`VIGIA_ONE_CONFIG` is required** by the server and by the `vigia-one` commands (`org`,
+  `install`, `token`, `user`). Without it they stop and say where the settings went.
+- **The environment no longer fills in settings** (decision 0010, superseding 0009's fallback).
+  A key `vigia.yaml` leaves out takes its default, never a `VIGIA_ONE_*` variable. The
+  environment holds only `VIGIA_ONE_LISTEN`, `VIGIA_ONE_DATA_DIR`, `VIGIA_ONE_DB`,
+  `VIGIA_ONE_CONFIG` and the secrets: `VIGIA_ONE_SECRET`, `VIGIA_ONE_AUTH_KEY`,
+  `VIGIA_ONE_CLIENT_SECRET`, `VIGIA_ONE_INVITES_TOKEN` (or the variables
+  `sign_in.client_secret_env` and `invites.token_env` name).
+- **A former setting variable refuses the start.** If `VIGIA_ONE_LANG`, `VIGIA_ONE_AUTH`,
+  `VIGIA_ONE_BASE_URL` or any other variable that 0.13 still read is set, vigia and its
+  commands stop. The message names each one with its `vigia.yaml` key, never its value. An
+  ignored variable would only look like it counts.
+
+### Changed
+- `vigia.env.example` lists only the environment: where vigia runs and its secrets.
+  `docker-compose.yml` mounts `./config` read-only and sets `VIGIA_ONE_CONFIG=/config/vigia.yaml`.
+  The local stack (`examples/stack`) writes its settings to `state/config/vigia.yaml`.
+- Errors about the settings name the `vigia.yaml` key (`base_url`, `sign_in.type`, ...), even for
+  a key the file leaves out.
+
+### Upgrading
+1. Before you upgrade, on 0.13, read the start log. A line
+   `config: still from the environment, not in the file: ...` lists the settings to move. Put
+   each one in `vigia.yaml` (`config.example.yaml` has every key, and the README's table maps
+   the old variables to keys). No line means nothing to move.
+2. Remove those variables from the env file. Keep only `VIGIA_ONE_LISTEN`,
+   `VIGIA_ONE_DATA_DIR`, `VIGIA_ONE_DB`, `VIGIA_ONE_CONFIG` and the secrets.
+3. Still without `VIGIA_ONE_CONFIG`? Write `vigia.yaml` first ("Adopting the file" under
+   0.13.0), then upgrade.
+4. Upgrade and read the log: `config: <path> (<digest>), sets ...`. On a refusal, the message
+   names what is left in the environment and the key it goes to.
+5. With compose: `mkdir -p config && cp config.example.yaml config/vigia.yaml`, move the
+   settings from `vigia.env` into it (`chmod 0644`, no secret in it), and take the new
+   `docker-compose.yml`.
+
 ## 0.13.0 — 2026-12-21
 
 No setting to change: without `VIGIA_ONE_CONFIG` vigia starts exactly as 0.12.0, from the
