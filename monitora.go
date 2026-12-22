@@ -18,6 +18,8 @@ const (
 	monitoraMaxProblems = 300
 	monitoraMaxText     = 200
 	monitoraMaxCount    = 1_000_000
+	monitoraMaxWatches  = 50  // built-in checks and declared types, each
+	monitoraMaxWatch    = 400 // what a check measures, when it alerts
 )
 
 var ackModeRe = regexp.MustCompile(`^[a-z]{1,16}$`)
@@ -42,6 +44,9 @@ func checkMonitoraStatus(data json.RawMessage) error {
 	case len(s.Problems) > monitoraMaxProblems || len(s.Problems) > bad:
 		return errors.New("problems")
 	}
+	if err := checkMonitoraWatches(s); err != nil {
+		return err
+	}
 	for _, p := range s.Problems {
 		switch {
 		case !okText(p.Host, monitoraMaxText, true) || !okText(p.Check, monitoraMaxText, true):
@@ -58,6 +63,34 @@ func checkMonitoraStatus(data json.RawMessage) error {
 	}
 	return nil
 }
+
+// checkMonitoraWatches holds what monitora says it watches (goweb 0.30.0) to its shape: texts
+// in both languages, plain and short; declared types once each, as monitora names them.
+func checkMonitoraWatches(s report.MonitoraStatus) error {
+	if len(s.Watches) > monitoraMaxWatches || len(s.Declared) > monitoraMaxWatches {
+		return errors.New("watches or declared")
+	}
+	for _, w := range s.Watches {
+		if !okText(w.Check, monitoraMaxText, true) {
+			return errors.New("watches check")
+		}
+		for _, x := range []string{w.What.En, w.What.Pt, w.Alert.En, w.Alert.Pt} {
+			if !okText(x, monitoraMaxWatch, true) {
+				return errors.New("watches text")
+			}
+		}
+	}
+	seen := map[string]bool{}
+	for _, d := range s.Declared {
+		if !declaredTypeRe.MatchString(d.Type) || seen[d.Type] || d.Count < 0 || d.Count > monitoraMaxCount {
+			return errors.New("declared")
+		}
+		seen[d.Type] = true
+	}
+	return nil
+}
+
+var declaredTypeRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 
 type monitoraView struct {
 	Status   *report.MonitoraStatus // nil: nothing received yet

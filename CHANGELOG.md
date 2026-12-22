@@ -5,6 +5,15 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.1.0 — 2026-12-22
+
+### Added
+- The Monitora page says what monitora watches: each built-in check with what it measures and
+  when it alerts at the limits in use (in the reader's language), how many checks of each
+  declared type, and what stays with Uptime Kuma. monitora 4.1 sends it (goweb 0.30.0's
+  `watches` and `declared`); an older monitora's status shows the page as before. The ingest
+  checks the new fields (both languages, plain text, at most 50 of each, a declared type once).
+
 ## 1.0.0 — 2026-12-22
 
 **Breaking.** Everything is named centraliza now: the variables (`CENTRALIZA_*`), the settings

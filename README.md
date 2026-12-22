@@ -478,7 +478,8 @@ switches between them:
 - `/<org>/atualiza`, what atualiza's last round says to update (counts, the lines, where each
   runs);
 - `/<org>/monitora`, what monitora's last run found out of the ordinary (counts, alerting and
-  waiting keys, acks).
+  waiting keys, acks), and what it watches: each built-in check with what it measures and when
+  it alerts at the limits in use, and how many checks of each declared type (monitora 4.1+).
 
 Pages are in Portuguese and English: the browser's language is used, and the PT/EN links switch
 it (remembered in a cookie). Release notes are at `/release-notes`, and the same data as JSON at

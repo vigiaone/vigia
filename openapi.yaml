@@ -400,6 +400,31 @@ components:
               since: {type: string, format: date-time}
               info: {type: string, description: The short message of the last run, never command output.}
               ack: {type: string, description: "mute or renotify, when silenced."}
+        watches:
+          type: array
+          description: "What monitora watches (monitora 4.1+): each built-in check, at the limits in use; at most 50."
+          items:
+            type: object
+            required: [check, what, alert]
+            properties:
+              check: {type: string, description: "The names it reports, as \"disk · inode\"."}
+              what: {$ref: "#/components/schemas/MonitoraText"}
+              alert: {$ref: "#/components/schemas/MonitoraText"}
+        declared:
+          type: array
+          description: "How many checks of each declared type monitora's file holds; at most 50."
+          items:
+            type: object
+            required: [type, count]
+            properties:
+              type: {type: string}
+              count: {type: integer}
+    MonitoraText:
+      type: object
+      required: [en, pt]
+      properties:
+        en: {type: string}
+        pt: {type: string}
     AtualizaRound:
       type: object
       required: [at, total, behind]

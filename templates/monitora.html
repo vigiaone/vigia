@@ -39,6 +39,23 @@
 </div>
 {{end}}
 
+{{with .Status}}{{if .Watches}}
+<div class="cat"><h2>{{$.T.m_watch}}</h2><div class="rule"></div></div>
+<p class="small">{{$.T.m_watch_lede}}</p>
+<div class="card probs">
+<table>
+  <thead><tr><th>{{$.T.m_col_check}}</th><th>{{$.T.m_col_measures}}</th><th>{{$.T.m_col_alerts}}</th></tr></thead>
+  <tbody>
+  {{range .Watches}}
+    <tr><td class="img">{{.Check}}</td><td>{{if eq $.Lang "pt"}}{{.What.Pt}}{{else}}{{.What.En}}{{end}}</td><td class="msg">{{if eq $.Lang "pt"}}{{.Alert.Pt}}{{else}}{{.Alert.En}}{{end}}</td></tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{with .Declared}}<p class="small">{{$.T.m_declared}} {{range $i, $d := .}}{{if $i}} · {{end}}<span class="pill info">{{$d.Type}}</span> {{$d.Count}}{{end}}</p>{{end}}
+<p class="small">{{$.T.m_watch_kuma}}</p>
+{{end}}{{end}}
+
 <div class="cat"><h2>{{$.T.legend}}</h2><div class="rule"></div></div>
 <dl class="legend">
   <div><dt><span class="pill danger">{{$.T.m_st_alerting}}</span></dt><dd>{{$.T.m_lg_alerting}}</dd></div>
