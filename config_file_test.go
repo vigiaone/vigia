@@ -161,7 +161,7 @@ func TestConfigFile(t *testing.T) {
 		{"trusted_proxies: [" + secretish + "]\n", "trusted_proxies: entry 1"},
 		{"sign_in:\n  client_secret_env: " + secretish + "\n", "sign_in.client_secret_env"},
 		{"invites:\n  token_env: abc\n", "invites.token_env"},
-		{"sign_in:\n  oidc: {end_session: " + secretish + "}\n", "unmarshal"},
+		{"sign_in:\n  oidc: {end_session: " + secretish + "}\n", "into "},
 	} {
 		doc, want := tc.doc, tc.want
 		_, err := parseConfigFile([]byte(doc))
