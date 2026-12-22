@@ -17,7 +17,8 @@ Before a merge request, run `scripts/pre-pr.sh` (the pipeline's gates, locally, 
 ```sh
 gofmt -l .                  # must print nothing
 go vet ./...
-go test -p 1 ./...          # SQLite, what CI runs first (no -race: CI builds with CGO_ENABLED=0)
+go test -p 1 ./...          # SQLite, what CI runs first
+CGO_ENABLED=1 go test -p 1 -race -shuffle=on ./...   # what CI's go:race job runs (ci-templates go-test.yml)
 # the same on PostgreSQL (CI runs both); locally, a throwaway server:
 #   docker run -d --rm --name pg -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:55432:5432 postgres:17-alpine
 GOWEB_TEST_BACKEND=postgres GOWEB_TEST_POSTGRES='postgres://postgres@127.0.0.1:55432/postgres?sslmode=disable' go test -p 1 ./...
