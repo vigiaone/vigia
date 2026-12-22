@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"log"
 	"maps"
 	"os"
@@ -19,20 +20,20 @@ import (
 // (OIDC at the central, roles per organization, the invitations service). 0.14 refuses it
 // (strayEnv); its settings are the file's (settingsOf), its secrets the environment's.
 var fullEnv = map[string]string{
-	"VIGIA_ONE_LISTEN": ":8080", "VIGIA_ONE_DATA_DIR": "/data", "VIGIA_ONE_DB": "postgres://vigia_one:pw@pg:5432/vigia_one",
-	"VIGIA_ONE_SECRET": strings.Repeat("s", 64), "VIGIA_ONE_CLIENT_SECRET": "client-secret-value",
-	"VIGIA_ONE_INVITES_TOKEN": strings.Repeat("i", 64),
-	// the settings vigia.yaml can hold
-	"VIGIA_ONE_LANG": "pt", "VIGIA_ONE_FAMILY": "gcn", "VIGIA_ONE_BASE_URL": "https://app.example.org",
-	"VIGIA_ONE_TRUSTED_PROXIES": "172.30.0.0/24,10.0.0.1",
-	"VIGIA_ONE_INVITES_URL":     "http://vigia-one-invites:8080",
-	"VIGIA_ONE_AUTH":            "oidc", "VIGIA_ONE_OIDC_ISSUER": "https://id.example.org", "VIGIA_ONE_CLIENT_ID": "1234567890",
-	"VIGIA_ONE_OIDC_ORG_ROLES_CLAIM": "urn:zitadel:iam:org:project:42:roles", "VIGIA_ONE_OIDC_SCOPES": "openid profile email",
-	"VIGIA_ONE_OIDC_END_SESSION": "on", "VIGIA_ONE_OIDC_PROMPT": "login", "VIGIA_ONE_GLOBAL_ADMINS": "oidc:404542406046819331",
-	"VIGIA_ONE_SESSION_TTL": "8h", "VIGIA_ONE_SESSIONS_FILE": "/data/ended.json",
+	"CENTRALIZA_LISTEN": ":8080", "CENTRALIZA_DATA_DIR": "/data", "CENTRALIZA_DB": "postgres://vigia_one:pw@pg:5432/vigia_one",
+	"CENTRALIZA_SECRET": strings.Repeat("s", 64), "CENTRALIZA_CLIENT_SECRET": "client-secret-value",
+	"CENTRALIZA_INVITES_TOKEN": strings.Repeat("i", 64),
+	// the settings centraliza.yaml can hold
+	"CENTRALIZA_LANG": "pt", "CENTRALIZA_FAMILY": "gcn", "CENTRALIZA_BASE_URL": "https://app.example.org",
+	"CENTRALIZA_TRUSTED_PROXIES": "172.30.0.0/24,10.0.0.1",
+	"CENTRALIZA_INVITES_URL":     "http://vigia-one-invites:8080",
+	"CENTRALIZA_AUTH":            "oidc", "CENTRALIZA_OIDC_ISSUER": "https://id.example.org", "CENTRALIZA_CLIENT_ID": "1234567890",
+	"CENTRALIZA_OIDC_ORG_ROLES_CLAIM": "urn:zitadel:iam:org:project:42:roles", "CENTRALIZA_OIDC_SCOPES": "openid profile email",
+	"CENTRALIZA_OIDC_END_SESSION": "on", "CENTRALIZA_OIDC_PROMPT": "login", "CENTRALIZA_GLOBAL_ADMINS": "oidc:404542406046819331",
+	"CENTRALIZA_SESSION_TTL": "8h", "CENTRALIZA_SESSIONS_FILE": "/data/ended.json",
 }
 
-// sameFileYAML is fullEnv's settings as vigia.yaml.
+// sameFileYAML is fullEnv's settings as centraliza.yaml.
 const sameFileYAML = `
 base_url: https://app.example.org
 lang: pt
@@ -56,9 +57,9 @@ sign_in:
 
 // localEnv and sameLocalYAML: the other shape of sign-in, local accounts (the stack, tests).
 var localEnv = map[string]string{
-	"VIGIA_ONE_DATA_DIR": "/data", "VIGIA_ONE_SECRET": strings.Repeat("s", 64), "VIGIA_ONE_AUTH_KEY": strings.Repeat("k", 64),
-	"VIGIA_ONE_BASE_URL": "https://vigia.localhost", "VIGIA_ONE_AUTH": "local", "VIGIA_ONE_TOTP_LEVEL": "editor",
-	"VIGIA_ONE_USERS_FILE": "/data/people.json", "VIGIA_ONE_TRUSTED_PROXIES": "127.0.0.1", "VIGIA_ONE_LANG": "en",
+	"CENTRALIZA_DATA_DIR": "/data", "CENTRALIZA_SECRET": strings.Repeat("s", 64), "CENTRALIZA_AUTH_KEY": strings.Repeat("k", 64),
+	"CENTRALIZA_BASE_URL": "https://vigia.localhost", "CENTRALIZA_AUTH": "local", "CENTRALIZA_TOTP_LEVEL": "editor",
+	"CENTRALIZA_USERS_FILE": "/data/people.json", "CENTRALIZA_TRUSTED_PROXIES": "127.0.0.1", "CENTRALIZA_LANG": "en",
 }
 
 const sameLocalYAML = `
@@ -100,7 +101,7 @@ func comparable(c config) config {
 	return c
 }
 
-// TestConfigFile: config.example.yaml is a valid vigia.yaml for the real parser and sets every
+// TestConfigFile: config.example.yaml is a valid centraliza.yaml for the real parser and sets every
 // key; the parser is strict, checks what the variables are checked for and never echoes a value.
 func TestConfigFile(t *testing.T) {
 	example, err := os.ReadFile("config.example.yaml")
@@ -125,13 +126,23 @@ func TestConfigFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("config.example.yaml with the secrets: %v", err)
 	}
-	if c.family != "gcn" || c.lang != "en" || c.central != "id.example.org" || c.invitesToken != env["VIGIA_ONE_INVITES_TOKEN"] ||
+	if c.family != "gcn" || c.lang != "en" || c.central != "id.example.org" || c.invitesToken != env["CENTRALIZA_INVITES_TOKEN"] ||
 		c.auth.BaseURL != "https://vigia.example.org" {
 		t.Errorf("example: %+v", comparable(c))
 	}
 	o, ok := c.auth.Provider.(*auth.OIDC)
 	if !ok || o.ClientSecret != "client-secret-value" || !o.EndSession || strings.Join(o.Scopes, " ") != "openid profile email" {
 		t.Errorf("example's sign-in: %+v", c.auth.Provider)
+	}
+	// and the invitations service's section, every key set (decision 0011)
+	for _, k := range invitesKeys {
+		if !strings.Contains(string(example), "\n  "+k.key+":") {
+			t.Errorf("config.example.yaml lacks invites_service.%s", k.key)
+		}
+	}
+	ic, err := loadInvitesConfig(example, mapEnv(map[string]string{"CENTRALIZA_INVITES_TOKEN": env["CENTRALIZA_INVITES_TOKEN"], "CENTRALIZA_INVITES_CENTRAL_TOKEN": "m"}))
+	if err != nil || ic.token != env["CENTRALIZA_INVITES_TOKEN"] || ic.centralHost != "id.example.org" || len(ic.globals) != 1 {
+		t.Errorf("example's invites_service: %v %+v", err, ic)
 	}
 
 	secretish := "hunter2-SECRET"
@@ -164,23 +175,23 @@ func TestConfigFile(t *testing.T) {
 	// the variables' checks (vigia's and goweb's sign-in), in the file's words, without the value:
 	// fullEnv's settings as the file, one changed (an empty value removes it)
 	env = secretsOnly(fullEnv)
-	env["VIGIA_ONE_AUTH_KEY"] = strings.Repeat("k", 64)
+	env["CENTRALIZA_AUTH_KEY"] = strings.Repeat("k", 64)
 	for _, tc := range []struct {
 		over map[string]string
 		want string
 	}{
-		{map[string]string{"VIGIA_ONE_LANG": secretish}, "lang must be"},
-		{map[string]string{"VIGIA_ONE_FAMILY": secretish}, "family must be"},
-		{map[string]string{"VIGIA_ONE_INVITES_URL": secretish}, "invites.url must be"},
-		{map[string]string{"VIGIA_ONE_AUTH": secretish, "VIGIA_ONE_ROLES": "Admins=admin"}, "sign_in.type: a value"},
-		{map[string]string{"VIGIA_ONE_SESSION_TTL": secretish}, "sign_in.session_ttl"},
-		{map[string]string{"VIGIA_ONE_OIDC_ROLES_ORG": secretish}, "sign_in.oidc.roles_org"},
-		{map[string]string{"VIGIA_ONE_AUTH": "local", "VIGIA_ONE_TOTP_LEVEL": secretish}, "sign_in.local.totp_level"},
-		{map[string]string{"VIGIA_ONE_AUTH": "mastodon", "VIGIA_ONE_ROLES": "Admins=admin"}, "sign_in.type=mastodon needs"},
-		{map[string]string{"VIGIA_ONE_AUTH_CONFIG": "/nonexistent/" + secretish}, "sign_in.providers_file"},
+		{map[string]string{"CENTRALIZA_LANG": secretish}, "lang must be"},
+		{map[string]string{"CENTRALIZA_FAMILY": secretish}, "family must be"},
+		{map[string]string{"CENTRALIZA_INVITES_URL": secretish}, "invites.url must be"},
+		{map[string]string{"CENTRALIZA_AUTH": secretish, "CENTRALIZA_ROLES": "Admins=admin"}, "sign_in.type: a value"},
+		{map[string]string{"CENTRALIZA_SESSION_TTL": secretish}, "sign_in.session_ttl"},
+		{map[string]string{"CENTRALIZA_OIDC_ROLES_ORG": secretish}, "sign_in.oidc.roles_org"},
+		{map[string]string{"CENTRALIZA_AUTH": "local", "CENTRALIZA_TOTP_LEVEL": secretish}, "sign_in.local.totp_level"},
+		{map[string]string{"CENTRALIZA_AUTH": "mastodon", "CENTRALIZA_ROLES": "Admins=admin"}, "sign_in.type=mastodon needs"},
+		{map[string]string{"CENTRALIZA_AUTH_CONFIG": "/nonexistent/" + secretish}, "sign_in.providers_file"},
 		{map[string]string{"sign_in.client_secret_env": "NOT_SET_ANYWHERE"}, "NOT_SET_ANYWHERE is not set"},
 		// a setting the file leaves out is named by its key too: its variable is not read
-		{map[string]string{"VIGIA_ONE_BASE_URL": ""}, "base_url"},
+		{map[string]string{"CENTRALIZA_BASE_URL": ""}, "base_url"},
 	} {
 		m := settingsOf(fullEnv)
 		maps.Copy(m, tc.over)
@@ -192,7 +203,7 @@ func TestConfigFile(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%v: %v, want %q", tc.over, err, tc.want)
 		}
-		if err != nil && (strings.Contains(err.Error(), secretish) || strings.Contains(err.Error(), "VIGIA_ONE_BASE_URL")) {
+		if err != nil && (strings.Contains(err.Error(), secretish) || strings.Contains(err.Error(), "CENTRALIZA_BASE_URL")) {
 			t.Errorf("%v: the error shows the value or a variable that is not read: %v", tc.over, err)
 		}
 	}
@@ -226,7 +237,7 @@ func TestFileOnly(t *testing.T) {
 		if !reflect.DeepEqual(fromEnv.auth.Provider, fromFile.auth.Provider) || fromFile.auth.Provider == nil {
 			t.Errorf("%s: sign-in differs: %+v %+v", tc.name, fromEnv.auth.Provider, fromFile.auth.Provider)
 		}
-		// and the test's writer of vigia.yaml gives the same file
+		// and the test's writer of centraliza.yaml gives the same file
 		g, err := parseConfigFile([]byte(settingsYAML(settingsOf(tc.env))))
 		if err != nil || !reflect.DeepEqual(f, g) {
 			t.Errorf("%s: settingsYAML: %v\n%+v\n%+v", tc.name, err, f, g)
@@ -235,7 +246,7 @@ func TestFileOnly(t *testing.T) {
 
 	// a role name with a space is a role (goweb's ROLES), in the file as in the variable
 	rolesEnv := maps.Clone(fullEnv)
-	rolesEnv["VIGIA_ONE_ROLES"] = "Site Admins=admin,Staff"
+	rolesEnv["CENTRALIZA_ROLES"] = "Site Admins=admin,Staff"
 	fromEnv, err := loadConfigFrom(mapEnv(rolesEnv), true)
 	if err != nil {
 		t.Fatal(err)
@@ -253,9 +264,9 @@ func TestFileOnly(t *testing.T) {
 	// on the defaults however the environment sets them; a secret comes from the variable the
 	// file names
 	env := maps.Clone(fullEnv)
-	env["VIGIA_ONE_LISTEN"], env["CENTRAL_CLIENT_SECRET"] = ":9000", "other-secret"
+	env["CENTRALIZA_LISTEN"], env["CENTRAL_CLIENT_SECRET"] = ":9000", "other-secret"
 	m := settingsOf(fullEnv)
-	m["VIGIA_ONE_LANG"], m["VIGIA_ONE_TRUSTED_PROXIES"], m["VIGIA_ONE_INVITES_URL"], m["VIGIA_ONE_OIDC_END_SESSION"] = "", "", "", ""
+	m["CENTRALIZA_LANG"], m["CENTRALIZA_TRUSTED_PROXIES"], m["CENTRALIZA_INVITES_URL"], m["CENTRALIZA_OIDC_END_SESSION"] = "", "", "", ""
 	m["sign_in.client_secret_env"] = "CENTRAL_CLIENT_SECRET"
 	f, err = parseConfigFile([]byte(settingsYAML(m)))
 	if err != nil {
@@ -273,14 +284,14 @@ func TestFileOnly(t *testing.T) {
 		t.Errorf("secret or listen: secret from the file's variable %v, listen %q", o.ClientSecret == "other-secret", c.listen)
 	}
 	// over reads vigia's environment only for the secrets and envVars; a name outside
-	// VIGIA_ONE_* (a providers file's client_secret_env) is the environment's
+	// CENTRALIZA_* (a providers file's client_secret_env) is the environment's
 	leaky := func(string) string { return "from-the-environment" }
-	for _, k := range []string{"VIGIA_ONE_LANG", "VIGIA_ONE_SOMETHING_NEW"} {
+	for _, k := range []string{"CENTRALIZA_LANG", "CENTRALIZA_SOMETHING_NEW"} {
 		if v := f.over(leaky)(k); v != "" {
 			t.Errorf("over(%s) = %q", k, v)
 		}
 	}
-	for _, k := range append(slices.Clone(envVars), "VIGIA_ONE_INVITES_TOKEN", "APP_ID_CLIENT_SECRET") {
+	for _, k := range append(slices.Clone(envVars), "CENTRALIZA_INVITES_TOKEN", "APP_ID_CLIENT_SECRET") {
 		if v := f.over(leaky)(k); v != "from-the-environment" {
 			t.Errorf("over(%s) = %q", k, v)
 		}
@@ -291,27 +302,27 @@ func TestFileOnly(t *testing.T) {
 		t.Errorf("secrets only: %v", err)
 	}
 	stray := secretsOnly(fullEnv)
-	stray["VIGIA_ONE_LANG"], stray["VIGIA_ONE_OIDC_ISSUER"] = "hunter2-SECRET", "https://hunter2.example"
+	stray["CENTRALIZA_LANG"], stray["CENTRALIZA_OIDC_ISSUER"] = "hunter2-SECRET", "https://hunter2.example"
 	err = strayEnv(mapEnv(stray))
-	if err == nil || !strings.Contains(err.Error(), "VIGIA_ONE_LANG (key lang)") || !strings.Contains(err.Error(), "VIGIA_ONE_OIDC_ISSUER (key sign_in.oidc.issuer)") ||
-		strings.Contains(err.Error(), "hunter2") || strings.Contains(err.Error(), "VIGIA_ONE_CLIENT_SECRET") || strings.Contains(err.Error(), "VIGIA_ONE_LISTEN") {
+	if err == nil || !strings.Contains(err.Error(), "CENTRALIZA_LANG (key lang)") || !strings.Contains(err.Error(), "CENTRALIZA_OIDC_ISSUER (key sign_in.oidc.issuer)") ||
+		strings.Contains(err.Error(), "hunter2") || strings.Contains(err.Error(), "CENTRALIZA_CLIENT_SECRET") || strings.Contains(err.Error(), "CENTRALIZA_LISTEN") {
 		t.Errorf("stray: %v", err)
 	}
 }
 
-// TestEnvAliasRefused: a *_env key names its own variable or a fresh one outside VIGIA_ONE_*,
-// never the DSN, VIGIA_ONE_SECRET, VIGIA_ONE_AUTH_KEY, the invitations service's central token
+// TestEnvAliasRefused: a *_env key names its own variable or a fresh one outside CENTRALIZA_*,
+// never the DSN, CENTRALIZA_SECRET, CENTRALIZA_AUTH_KEY, the invitations service's central token
 // or another key's secret (its value would go where this key's goes), and two keys never share
 // one variable.
 func TestEnvAliasRefused(t *testing.T) {
 	for _, tc := range []struct{ doc, want string }{
-		{"sign_in:\n  client_secret_env: VIGIA_ONE_DB\n", "sign_in.client_secret_env: VIGIA_ONE_DB"},
-		{"sign_in:\n  client_secret_env: VIGIA_ONE_SECRET\n", "sign_in.client_secret_env: VIGIA_ONE_SECRET"},
-		{"sign_in:\n  client_secret_env: VIGIA_ONE_AUTH_KEY\n", "sign_in.client_secret_env: VIGIA_ONE_AUTH_KEY"},
-		{"sign_in:\n  client_secret_env: VIGIA_ONE_INVITES_CENTRAL_TOKEN\n", "VIGIA_ONE_INVITES_CENTRAL_TOKEN"},
-		{"sign_in:\n  client_secret_env: VIGIA_ONE_INVITES_TOKEN\n", "sign_in.client_secret_env: VIGIA_ONE_INVITES_TOKEN"}, // another key's default
-		{"invites:\n  token_env: VIGIA_ONE_CLIENT_SECRET\n", "invites.token_env: VIGIA_ONE_CLIENT_SECRET"},
-		{"invites:\n  token_env: VIGIA_ONE_DB\n", "invites.token_env: VIGIA_ONE_DB"},
+		{"sign_in:\n  client_secret_env: CENTRALIZA_DB\n", "sign_in.client_secret_env: CENTRALIZA_DB"},
+		{"sign_in:\n  client_secret_env: CENTRALIZA_SECRET\n", "sign_in.client_secret_env: CENTRALIZA_SECRET"},
+		{"sign_in:\n  client_secret_env: CENTRALIZA_AUTH_KEY\n", "sign_in.client_secret_env: CENTRALIZA_AUTH_KEY"},
+		{"sign_in:\n  client_secret_env: CENTRALIZA_INVITES_CENTRAL_TOKEN\n", "CENTRALIZA_INVITES_CENTRAL_TOKEN"},
+		{"sign_in:\n  client_secret_env: CENTRALIZA_INVITES_TOKEN\n", "sign_in.client_secret_env: CENTRALIZA_INVITES_TOKEN"}, // another key's default
+		{"invites:\n  token_env: CENTRALIZA_CLIENT_SECRET\n", "invites.token_env: CENTRALIZA_CLIENT_SECRET"},
+		{"invites:\n  token_env: CENTRALIZA_DB\n", "invites.token_env: CENTRALIZA_DB"},
 		{"invites:\n  token_env: SHARED\nsign_in:\n  client_secret_env: SHARED\n", "already named by invites.token_env"},
 	} {
 		doc, want := tc.doc, tc.want
@@ -322,7 +333,7 @@ func TestEnvAliasRefused(t *testing.T) {
 	}
 	// its own default, or a fresh name, is fine and is what gets read
 	m := settingsOf(fullEnv)
-	m["invites.token_env"], m["sign_in.client_secret_env"] = "VIGIA_ONE_INVITES_TOKEN", "CENTRAL_SECRET"
+	m["invites.token_env"], m["sign_in.client_secret_env"] = "CENTRALIZA_INVITES_TOKEN", "CENTRAL_SECRET"
 	f, err := parseConfigFile([]byte(settingsYAML(m)))
 	if err != nil {
 		t.Fatal(err)
@@ -330,7 +341,7 @@ func TestEnvAliasRefused(t *testing.T) {
 	env := secretsOnly(fullEnv)
 	env["CENTRAL_SECRET"] = "fresh-client-secret"
 	c, err := f.check(mapEnv(env), true)
-	if err != nil || c.auth.Provider.(*auth.OIDC).ClientSecret != "fresh-client-secret" || c.invitesToken != fullEnv["VIGIA_ONE_INVITES_TOKEN"] {
+	if err != nil || c.auth.Provider.(*auth.OIDC).ClientSecret != "fresh-client-secret" || c.invitesToken != fullEnv["CENTRALIZA_INVITES_TOKEN"] {
 		t.Fatalf("own default and fresh name: %v", err)
 	}
 	// an unset fresh name: the error names the variable, never a value
@@ -356,14 +367,14 @@ func writeAtomic(t *testing.T, path, s string) {
 // last good one, kept in the platform's database (both databases: the world's).
 func TestReload(t *testing.T) {
 	w := newWorld(t, "bolha") // lang en, family bolha, local accounts
-	path := filepath.Join(t.TempDir(), "vigia.yaml")
+	path := filepath.Join(t.TempDir(), "centraliza.yaml")
 	configSettle = -1
 	t.Cleanup(func() { configSettle = 0 })
 	var logs bytes.Buffer
 	log.SetOutput(&logs)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 
-	writeAtomic(t, path, w.with(map[string]string{"VIGIA_ONE_LANG": "pt"}))
+	writeAtomic(t, path, w.with(map[string]string{"CENTRALIZA_LANG": "pt"}))
 	cf, err := openConfigFile(path, w.st, true)
 	if err != nil {
 		t.Fatal(err)
@@ -379,7 +390,7 @@ func TestReload(t *testing.T) {
 		t.Errorf("nothing changed since start: %s", logs.String())
 	}
 
-	writeAtomic(t, path, w.with(map[string]string{"VIGIA_ONE_LANG": "en", "VIGIA_ONE_FAMILY": "gcn", "VIGIA_ONE_SESSION_TTL": "2h"}))
+	writeAtomic(t, path, w.with(map[string]string{"CENTRALIZA_LANG": "en", "CENTRALIZA_FAMILY": "gcn", "CENTRALIZA_SESSION_TTL": "2h"}))
 	if changed, err := cf.rl.Check(); !changed || err != nil {
 		t.Fatalf("check: %v %v", changed, err)
 	}
@@ -399,7 +410,7 @@ func TestReload(t *testing.T) {
 	if changed, err := cf.rl.Check(); changed || err == nil {
 		t.Fatalf("bad file: %v %v", changed, err)
 	}
-	if f := cf.settings(); f.vals["VIGIA_ONE_LANG"] != "en" {
+	if f := cf.settings(); f.vals["CENTRALIZA_LANG"] != "en" {
 		t.Error("a refused file replaced the settings")
 	}
 	// a file the environment can't complete is refused too, and so is one without its sign-in
@@ -419,10 +430,10 @@ func TestReload(t *testing.T) {
 		t.Fatalf("restart with a bad file: %v", err)
 	}
 	f, st := cf2.rl.Current()
-	if !st.FromLastGood || f.vals["VIGIA_ONE_LANG"] != "en" || f.vals["VIGIA_ONE_FAMILY"] != "gcn" {
+	if !st.FromLastGood || f.vals["CENTRALIZA_LANG"] != "en" || f.vals["CENTRALIZA_FAMILY"] != "gcn" {
 		t.Errorf("last good: %v %+v", f.vals, st)
 	}
-	if lg, _ := (confkit.DBLastGood{DB: w.st.db}).LoadLastGood(); strings.Contains(string(lg), os.Getenv("VIGIA_ONE_SECRET")) {
+	if lg, _ := (confkit.DBLastGood{DB: w.st.db}).LoadLastGood(); strings.Contains(string(lg), os.Getenv("CENTRALIZA_SECRET")) {
 		t.Error("a secret reached the database")
 	}
 	// a command reads the copy but never writes it
@@ -443,42 +454,42 @@ func TestReload(t *testing.T) {
 	}
 }
 
-// TestStartConfig: the server and the commands need VIGIA_ONE_CONFIG and refuse a former setting
+// TestStartConfig: the server and the commands need CENTRALIZA_CONFIG and refuse a former setting
 // variable before opening anything (by name and key, never the value); with the file the
-// database opens first; the commands (user included) read the same file, and the invitations
-// service reads none.
+// database opens first; the commands (user included) and the invitations service read the same
+// file.
 func TestStartConfig(t *testing.T) {
 	dir := t.TempDir()
 	for k, v := range secretsOnly(localEnv) {
 		t.Setenv(k, v)
 	}
-	t.Setenv("VIGIA_ONE_DATA_DIR", dir)
-	t.Setenv("VIGIA_ONE_DB", testDB(t, dir))
-	t.Setenv("VIGIA_ONE_CONFIG", "")
-	if _, _, _, err := startConfig(); err == nil || !strings.Contains(err.Error(), "VIGIA_ONE_CONFIG is not set") {
+	t.Setenv("CENTRALIZA_DATA_DIR", dir)
+	t.Setenv("CENTRALIZA_DB", testDB(t, dir))
+	t.Setenv("CENTRALIZA_CONFIG", "")
+	if _, _, _, err := startConfig(); err == nil || !strings.Contains(err.Error(), "CENTRALIZA_CONFIG is not set") {
 		t.Fatalf("no file: %v", err)
 	}
 	for _, args := range [][]string{{"org", "list"}, {"user", "list"}, {"token", "list"}} {
-		if err := runCommand(args, nil, new(strings.Builder)); err == nil || !strings.Contains(err.Error(), "VIGIA_ONE_CONFIG is not set") {
+		if err := runCommand(args, nil, new(strings.Builder)); err == nil || !strings.Contains(err.Error(), "CENTRALIZA_CONFIG is not set") {
 			t.Errorf("%v without a file: %v", args, err)
 		}
 	}
 
-	path := filepath.Join(t.TempDir(), "vigia.yaml")
+	path := filepath.Join(t.TempDir(), "centraliza.yaml")
 	local := settingsOf(localEnv)
-	local["VIGIA_ONE_FAMILY"], local["VIGIA_ONE_USERS_FILE"] = "bolha", filepath.Join(dir, "team.json")
+	local["CENTRALIZA_FAMILY"], local["CENTRALIZA_USERS_FILE"] = "bolha", filepath.Join(dir, "team.json")
 	writeAtomic(t, path, settingsYAML(local))
-	t.Setenv("VIGIA_ONE_CONFIG", path)
+	t.Setenv("CENTRALIZA_CONFIG", path)
 
 	// a former setting variable: refused by the server and the commands, the value never shown
-	t.Setenv("VIGIA_ONE_LANG", "hunter2-SECRET")
-	if _, _, _, err := startConfig(); err == nil || !strings.Contains(err.Error(), "VIGIA_ONE_LANG (key lang)") || strings.Contains(err.Error(), "hunter2") {
+	t.Setenv("CENTRALIZA_LANG", "hunter2-SECRET")
+	if _, _, _, err := startConfig(); err == nil || !strings.Contains(err.Error(), "CENTRALIZA_LANG (key lang)") || strings.Contains(err.Error(), "hunter2") {
 		t.Fatalf("stray variable: %v", err)
 	}
-	if err := runCommand([]string{"org", "list"}, nil, new(strings.Builder)); err == nil || !strings.Contains(err.Error(), "VIGIA_ONE_LANG (key lang)") {
+	if err := runCommand([]string{"org", "list"}, nil, new(strings.Builder)); err == nil || !strings.Contains(err.Error(), "CENTRALIZA_LANG (key lang)") {
 		t.Errorf("command with a stray variable: %v", err)
 	}
-	t.Setenv("VIGIA_ONE_LANG", "")
+	t.Setenv("CENTRALIZA_LANG", "")
 
 	c, st, cf, err := startConfig()
 	if err != nil || cf == nil || c.family != "bolha" || c.lang != "en" {
@@ -500,34 +511,31 @@ func TestStartConfig(t *testing.T) {
 	// a broken file: the commands run on the last good copy (the server's)
 	writeAtomic(t, path, "family: blue\n")
 	cfg, get, _, st, err := commandConfig()
-	if err != nil || cfg.family != "bolha" || !strings.HasSuffix(get("VIGIA_ONE_USERS_FILE"), "team.json") {
+	if err != nil || cfg.family != "bolha" || !strings.HasSuffix(get("CENTRALIZA_USERS_FILE"), "team.json") {
 		t.Fatalf("command on a broken file: %v %+v", err, comparable(cfg))
 	}
 	st.Close()
 
 	// a sign-in the file gets wrong: the user command says so in the file's words, no value
-	local["VIGIA_ONE_TOTP_LEVEL"] = "hunter2-SECRET"
+	local["CENTRALIZA_TOTP_LEVEL"] = "hunter2-SECRET"
 	writeAtomic(t, path, settingsYAML(local))
 	err = runCommand([]string{"user", "list"}, nil, out)
 	if err == nil || !strings.Contains(err.Error(), "sign_in.local.totp_level") || strings.Contains(err.Error(), "hunter2") {
 		t.Errorf("user with a bad sign-in in the file: %v", err)
 	}
 
-	// the invitations service reads its variables only, whatever VIGIA_ONE_CONFIG says
-	t.Setenv("VIGIA_ONE_CONFIG", "/nonexistent/vigia.yaml")
-	inv := map[string]string{"VIGIA_ONE_INVITES_TOKEN": strings.Repeat("t", 32), "VIGIA_ONE_INVITES_CENTRAL_URL": "http://central:8080",
-		"VIGIA_ONE_INVITES_CENTRAL_TOKEN": "x", "VIGIA_ONE_INVITES_PROJECT": "100000000000000001", "VIGIA_ONE_INVITES_PEOPLE_ORG": "100000000000000002",
-		"VIGIA_ONE_INVITES_ADMIN_ORG": "100000000000000003", "VIGIA_ONE_INVITES_LOGIN_URL": "https://id.example.org"}
-	for k, v := range inv {
-		t.Setenv(k, v)
+	// the invitations service needs the same file and refuses one without its section
+	if err := runCommand([]string{"invites"}, nil, out); err == nil || !strings.Contains(err.Error(), "invites_service: missing") {
+		t.Errorf("invites without its section: %v", err)
 	}
-	if _, err := loadInvitesConfig(os.Getenv); err != nil {
-		t.Errorf("invites with VIGIA_ONE_CONFIG set: %v", err)
+	t.Setenv("CENTRALIZA_CONFIG", "")
+	if err := runCommand([]string{"invites"}, nil, out); err == nil || !strings.Contains(err.Error(), "CENTRALIZA_CONFIG is not set") {
+		t.Errorf("invites without a file: %v", err)
 	}
 }
 
 // TestProvidersFileSecrets: goweb's providers file (sign_in.providers_file) names its client id
-// and secret with its own *_env keys, outside VIGIA_ONE_*: the server reads them from the
+// and secret with its own *_env keys, outside CENTRALIZA_*: the server reads them from the
 // environment, as before 0.14.
 func TestProvidersFileSecrets(t *testing.T) {
 	w := newWorldEnv(t, "gcn", func(dir string) map[string]string {
@@ -537,7 +545,7 @@ func TestProvidersFileSecrets(t *testing.T) {
 		if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		return map[string]string{"VIGIA_ONE_AUTH": "", "VIGIA_ONE_TOTP_LEVEL": "", "VIGIA_ONE_AUTH_CONFIG": path,
+		return map[string]string{"CENTRALIZA_AUTH": "", "CENTRALIZA_TOTP_LEVEL": "", "CENTRALIZA_AUTH_CONFIG": path,
 			"APP_CENTRAL_CLIENT_ID": "central-id", "APP_CENTRAL_CLIENT_SECRET": "central-secret"}
 	})
 	var o *auth.OIDC
@@ -551,9 +559,10 @@ func TestProvidersFileSecrets(t *testing.T) {
 	}
 }
 
-// productionYAML is the vigia.yaml infra-config/vigia-one/setup.sh step 6 writes for
-// app.vigia.one (ids here are made up), with the invitations block.
-const productionYAML = `# vigia.yaml, written by infra-config/vigia-one/setup.sh step 6: edit it there, not on kuma.
+// productionYAML is app.vigia.one's 0.14 vigia.yaml (infra-config vigia-one/setup.sh step 6,
+// ids made up) as the 1.0 cutover leaves it (CHANGELOG > Upgrading): the invitations service's
+// address is its new container's, and step 10's settings moved to invites_service.
+const productionYAML = `# centraliza.yaml, written by infra-config centraliza/setup.sh: edit it there, not on kuma.
 base_url: https://app.example.org
 lang: pt
 family: gcn
@@ -569,19 +578,28 @@ sign_in:
     end_session: true
     prompt: login
 invites:
-  url: http://vigia-one-invites:8080
+  url: http://centraliza-invites:8080
+invites_service:
+  central_url: http://central-api:8080
+  central_host: central.example.org
+  project: "100000000000000003"
+  people_org: "100000000000000004"
+  admin_org: "100000000000000005"
+  login_url: https://central.example.org
+  global_admins: ["100000000000000002"]
 `
 
-// TestProductionShape: app.vigia.one's environment as it is (exactly these seven variables) and
-// its vigia.yaml start 0.14 unchanged.
+// TestProductionShape: app.vigia.one's panel.env after the cutover (0.14's seven variables, each
+// renamed in place) and its centraliza.yaml start the panel; invites.env (three variables) and
+// the same file start the invitations service.
 func TestProductionShape(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "vigia.yaml")
+	path := filepath.Join(dir, "centraliza.yaml")
 	writeAtomic(t, path, productionYAML)
 	for k, v := range map[string]string{
-		"VIGIA_ONE_LISTEN": ":8080", "VIGIA_ONE_DATA_DIR": dir, "VIGIA_ONE_CONFIG": path, "VIGIA_ONE_DB": testDB(t, dir),
-		"VIGIA_ONE_SECRET": strings.Repeat("s", 64), "VIGIA_ONE_CLIENT_SECRET": "client-secret-value",
-		"VIGIA_ONE_INVITES_TOKEN": strings.Repeat("i", 64),
+		"CENTRALIZA_LISTEN": ":8080", "CENTRALIZA_DATA_DIR": dir, "CENTRALIZA_CONFIG": path, "CENTRALIZA_DB": testDB(t, dir),
+		"CENTRALIZA_SECRET": strings.Repeat("s", 64), "CENTRALIZA_CLIENT_SECRET": "client-secret-value",
+		"CENTRALIZA_INVITES_TOKEN": strings.Repeat("i", 64),
 	} {
 		t.Setenv(k, v)
 	}
@@ -597,8 +615,111 @@ func TestProductionShape(t *testing.T) {
 	if !ok || o.ClientSecret != "client-secret-value" || o.Issuer != "https://central.example.org" || !o.EndSession || o.Prompt != "login" {
 		t.Fatalf("sign-in: %+v", c.auth.Provider)
 	}
-	if c.lang != "pt" || c.family != "gcn" || c.listen != ":8080" || c.invitesURL != "http://vigia-one-invites:8080" ||
+	if c.lang != "pt" || c.family != "gcn" || c.listen != ":8080" || c.invitesURL != "http://centraliza-invites:8080" ||
 		c.invitesToken != strings.Repeat("i", 64) || len(c.proxies) != 1 || c.auth.BaseURL != "https://app.example.org" {
 		t.Fatalf("config: %+v", comparable(c))
+	}
+
+	// the invitations service: invites.env only (listen, its token, the central's token)
+	clearAppEnv(t)
+	for k, v := range map[string]string{"CENTRALIZA_LISTEN": ":8080", "CENTRALIZA_CONFIG": path,
+		"CENTRALIZA_INVITES_TOKEN": strings.Repeat("i", 64), "CENTRALIZA_INVITES_CENTRAL_TOKEN": "machine-token"} {
+		t.Setenv(k, v)
+	}
+	p, err := configPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := readConfigFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ic, err := loadInvitesConfig(data, os.Getenv)
+	if err != nil || ic.token != c.invitesToken || ic.centralURL != "http://central-api:8080" || ic.centralHost != "central.example.org" ||
+		ic.project != "100000000000000003" || ic.peopleOrg != "100000000000000004" || ic.adminOrg != "100000000000000005" ||
+		ic.loginURL != "https://central.example.org" || fmt.Sprint(ic.globals) != "[100000000000000002]" || ic.listen != ":8080" {
+		t.Fatalf("invites: %v %+v", err, ic)
+	}
+}
+
+// prod014 is app.vigia.one's 0.14 environment, the platform's and the invitations service's
+// (infra-config vigia-one/setup.sh steps 6 and 10), with test values.
+var prod014 = map[string]string{
+	"VIGIA_ONE_LISTEN": ":8080", "VIGIA_ONE_DATA_DIR": "/data", "VIGIA_ONE_CONFIG": "/config/vigia.yaml",
+	"VIGIA_ONE_DB": "postgres://vigia_one:pw-SECRET@pg-kuma:5432/vigia_one", "VIGIA_ONE_SECRET": "hunter2-SECRET",
+	"VIGIA_ONE_CLIENT_SECRET": "hunter2-SECRET", "VIGIA_ONE_INVITES_TOKEN": "hunter2-SECRET",
+	"VIGIA_ONE_INVITES_CENTRAL_URL": "http://central-api:8080", "VIGIA_ONE_INVITES_CENTRAL_HOST": "central.example",
+	"VIGIA_ONE_INVITES_CENTRAL_TOKEN": "hunter2-SECRET", "VIGIA_ONE_INVITES_PROJECT": "404566475311939586",
+	"VIGIA_ONE_INVITES_PEOPLE_ORG": "404619763273170946", "VIGIA_ONE_INVITES_ADMIN_ORG": "404518134129688578",
+	"VIGIA_ONE_INVITES_LOGIN_URL": "https://central.example", "VIGIA_ONE_INVITES_GLOBAL_ADMINS": "404518134130343938",
+}
+
+// TestRetiredEnv (decision 0011): every name 0.14 read refuses the server, the commands and the
+// invitations service before anything opens, all at once and never with a value: a place or a
+// secret with its CENTRALIZA_* name, a setting with its key; an invitations setting under either
+// prefix with its invites_service key. The healthcheck is not stopped.
+func TestRetiredEnv(t *testing.T) {
+	clearAppEnv(t)
+	for k, v := range prod014 {
+		t.Setenv(k, v)
+	}
+	t.Setenv("VIGIA_ONE_LANG", "pt")
+	t.Setenv("CENTRALIZA_INVITES_PROJECT", "1")
+	want := []string{
+		"VIGIA_ONE_LISTEN is no longer read: rename it to CENTRALIZA_LISTEN",
+		"VIGIA_ONE_DATA_DIR is no longer read: rename it to CENTRALIZA_DATA_DIR",
+		"VIGIA_ONE_CONFIG is no longer read: rename it to CENTRALIZA_CONFIG",
+		"VIGIA_ONE_DB is no longer read: rename it to CENTRALIZA_DB",
+		"VIGIA_ONE_SECRET is no longer read: rename it to CENTRALIZA_SECRET",
+		"VIGIA_ONE_CLIENT_SECRET is no longer read: rename it to CENTRALIZA_CLIENT_SECRET",
+		"VIGIA_ONE_INVITES_TOKEN is no longer read: rename it to CENTRALIZA_INVITES_TOKEN",
+		"VIGIA_ONE_INVITES_CENTRAL_TOKEN is no longer read: rename it to CENTRALIZA_INVITES_CENTRAL_TOKEN",
+		"VIGIA_ONE_LANG is no longer read: set lang in centraliza.yaml",
+		"VIGIA_ONE_INVITES_CENTRAL_URL is no longer read: set invites_service.central_url in centraliza.yaml",
+		"VIGIA_ONE_INVITES_GLOBAL_ADMINS is no longer read: set invites_service.global_admins in centraliza.yaml",
+		"CENTRALIZA_INVITES_PROJECT is not read: set invites_service.project in centraliza.yaml",
+	}
+	check := func(what string, err error) {
+		t.Helper()
+		if err == nil {
+			t.Fatalf("%s started on 0.14's names", what)
+		}
+		for _, w := range want {
+			if !strings.Contains(err.Error(), w) {
+				t.Errorf("%s: no %q in %v", what, w, err)
+			}
+		}
+		if strings.Contains(err.Error(), "hunter2") || strings.Contains(err.Error(), "pw-SECRET") || strings.Contains(err.Error(), "CENTRALIZA_CONFIG is not set") {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	_, _, _, err := startConfig()
+	check("server", err)
+	for _, args := range [][]string{{"org", "list"}, {"user", "list"}, {"invites"}} {
+		check(strings.Join(args, " "), runCommand(args, nil, new(strings.Builder)))
+	}
+	// the healthcheck reads only CENTRALIZA_LISTEN and never refuses: nothing listens here
+	t.Setenv("CENTRALIZA_LISTEN", "127.0.0.1:1")
+	if healthcheck() != 1 {
+		t.Error("healthcheck")
+	}
+	// the right names alone pass
+	clearAppEnv(t)
+	t.Setenv("CENTRALIZA_SECRET", "s")
+	t.Setenv("CENTRALIZA_INVITES_CENTRAL_TOKEN", "t")
+	if err := checkEnv(os.Getenv); err != nil {
+		t.Fatal(err)
+	}
+	// a *_env key naming a 0.14 name is refused when the file loads, by key
+	for _, doc := range []string{"invites:\n  token_env: VIGIA_ONE_INVITES_TOKEN\n", "sign_in:\n  client_secret_env: VIGIA_ONE_CLIENT_SECRET\n",
+		"sign_in:\n  client_secret_env: VIGIA_ONE_LOGIN_SECRET\n"} {
+		if _, err := parseConfigFile([]byte(doc)); err == nil || !strings.Contains(err.Error(), "no longer reads") {
+			t.Errorf("%q: %v", doc, err)
+		}
+	}
+	// and over never hands a 0.14 name to goweb's providers file
+	f, _ := parseConfigFile([]byte(sameFileYAML))
+	if v := f.over(func(string) string { return "x" })("VIGIA_ONE_LOGIN_CLIENT_SECRET"); v != "" {
+		t.Errorf("over(VIGIA_ONE_LOGIN_CLIENT_SECRET) = %q", v)
 	}
 }

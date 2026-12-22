@@ -77,11 +77,11 @@ CREATE TABLE IF NOT EXISTS dropped (
 CREATE INDEX IF NOT EXISTS people_log_org ON people_log (org, id);
 `,
 	panelLinksSchema,
-	// vigia.yaml's last good copy (decision 0009): one row, settings only, never a secret
+	// centraliza.yaml's last good copy (decision 0009): one row, settings only, never a secret
 	confkit.Schema}
 
 // panel_links: the web address of an installation's own panel, set by the operator
-// (vigia-one install url, decision 0006). A table of its own, not a column: the SQLite schema
+// (centraliza install url, decision 0006). A table of its own, not a column: the SQLite schema
 // runs on every start, and CREATE TABLE IF NOT EXISTS is the statement that can.
 const panelLinksSchema = `CREATE TABLE IF NOT EXISTS panel_links (
   installation_id BIGINT PRIMARY KEY REFERENCES installations(id),
@@ -139,7 +139,7 @@ CREATE TABLE IF NOT EXISTS people_log (
 );
 CREATE INDEX IF NOT EXISTS people_log_org ON people_log (org, id);
 `}, {Name: "vigia-one-3", SQL: panelLinksSchema},
-	// vigia.yaml's last good copy (decision 0009), appended after vigia-one-3
+	// centraliza.yaml's last good copy (decision 0009), appended after vigia-one-3
 	confkit.PostgresMigrations[0]}
 
 type store struct {
@@ -227,7 +227,7 @@ func (s *store) addInstallation(ctx context.Context, orgSlug, component, name st
 		return installation{}, "", err
 	}
 	if live > 0 {
-		return installation{}, "", fmt.Errorf("%s already has a live %s installation: revoke it first (vigia-one install revoke <id>)", orgSlug, component)
+		return installation{}, "", fmt.Errorf("%s already has a live %s installation: revoke it first (centraliza install revoke <id>)", orgSlug, component)
 	}
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {

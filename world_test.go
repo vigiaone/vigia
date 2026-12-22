@@ -45,7 +45,7 @@ func testDB(t *testing.T, dir string) string {
 }
 
 // world is the real server on TLS, with local accounts and its own database. Its settings
-// (by VIGIA_ONE_* name) are in vigia.yaml at config, the rest of its variables in the
+// (by CENTRALIZA_* name) are in centraliza.yaml at config, the rest of its variables in the
 // environment: started through startConfig, as the binary starts.
 type world struct {
 	ts       *httptest.Server
@@ -62,7 +62,7 @@ func newWorld(t *testing.T, family string) *world {
 }
 
 // newWorldEnv is newWorld with some variables changed (dir: the data directory, set first). A
-// setting (a non-secret key of vigia.yaml) goes in the file, anything else in the environment;
+// setting (a non-secret key of centraliza.yaml) goes in the file, anything else in the environment;
 // an empty value leaves it out.
 func newWorldEnv(t *testing.T, family string, more func(dir string) map[string]string) *world {
 	t.Helper()
@@ -70,10 +70,10 @@ func newWorldEnv(t *testing.T, family string, more func(dir string) map[string]s
 	ts := httptest.NewUnstartedServer(nil)
 	ts.StartTLS()
 	t.Cleanup(ts.Close)
-	env := map[string]string{"VIGIA_ONE_LANG": "en", "VIGIA_ONE_FAMILY": family, "VIGIA_ONE_DATA_DIR": dir,
-		"VIGIA_ONE_DB": testDB(t, dir), "VIGIA_ONE_BASE_URL": ts.URL, "VIGIA_ONE_AUTH": "local",
-		"VIGIA_ONE_SECRET": strings.Repeat("s", 32), "VIGIA_ONE_AUTH_KEY": strings.Repeat("k", 32), "VIGIA_ONE_TOTP_LEVEL": "off",
-		"VIGIA_ONE_LISTEN": ":0"}
+	env := map[string]string{"CENTRALIZA_LANG": "en", "CENTRALIZA_FAMILY": family, "CENTRALIZA_DATA_DIR": dir,
+		"CENTRALIZA_DB": testDB(t, dir), "CENTRALIZA_BASE_URL": ts.URL, "CENTRALIZA_AUTH": "local",
+		"CENTRALIZA_SECRET": strings.Repeat("s", 32), "CENTRALIZA_AUTH_KEY": strings.Repeat("k", 32), "CENTRALIZA_TOTP_LEVEL": "off",
+		"CENTRALIZA_LISTEN": ":0"}
 	if more != nil {
 		maps.Copy(env, more(dir))
 	}
@@ -85,9 +85,9 @@ func newWorldEnv(t *testing.T, family string, more func(dir string) map[string]s
 		}
 		t.Setenv(k, v)
 	}
-	path := filepath.Join(dir, "vigia.yaml")
+	path := filepath.Join(dir, "centraliza.yaml")
 	writeAtomic(t, path, settingsYAML(settings))
-	t.Setenv("VIGIA_ONE_CONFIG", path)
+	t.Setenv("CENTRALIZA_CONFIG", path)
 	cfg, st, _, err := startConfig()
 	if err != nil {
 		t.Fatal(err)
@@ -108,14 +108,14 @@ func newWorldEnv(t *testing.T, family string, more func(dir string) map[string]s
 	return &world{ts: ts, s: s, st: st, dir: dir, settings: settings, config: path}
 }
 
-// with is the world's settings changed by over (an empty value removes one), as vigia.yaml.
+// with is the world's settings changed by over (an empty value removes one), as centraliza.yaml.
 func (w *world) with(over map[string]string) string {
 	m := maps.Clone(w.settings)
 	maps.Copy(m, over)
 	return settingsYAML(m)
 }
 
-// settingsYAML writes settings as vigia.yaml: by VIGIA_ONE_* name (lists split as the variable
+// settingsYAML writes settings as centraliza.yaml: by CENTRALIZA_* name (lists split as the variable
 // splits them, end_session "on" as true), or by file key for the *_env names; an empty value
 // is left out.
 func settingsYAML(settings map[string]string) string {
@@ -186,7 +186,7 @@ func writeYAML(b *strings.Builder, m map[string]any, indent string) {
 // signIn creates a local account at level and returns a client signed in as it.
 func (w *world) signIn(t *testing.T, name, level string) *http.Client {
 	t.Helper()
-	l, err := auth.LocalFromEnv("VIGIA_ONE", os.Getenv, w.dir)
+	l, err := auth.LocalFromEnv("CENTRALIZA", os.Getenv, w.dir)
 	if err != nil {
 		t.Fatal(err)
 	}

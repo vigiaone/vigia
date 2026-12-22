@@ -21,7 +21,7 @@ import (
 	"gitlab.gutocarvalho.net/open/base/goweb/report"
 )
 
-// apiToken makes a read API token for scopes, as "vigia-one token add" does.
+// apiToken makes a read API token for scopes, as "centraliza token add" does.
 func (w *world) apiToken(t *testing.T, scopes ...string) string {
 	t.Helper()
 	v, _, err := w.s.tokens.CreateScoped("test", "", 0, scopes)
@@ -390,7 +390,7 @@ func TestRemovalEndsSessions(t *testing.T) {
 	}
 }
 
-// "vigia-one user delete" goes through Local.CLI with the API tokens: the account's web
+// "centraliza user delete" goes through Local.CLI with the API tokens: the account's web
 // tokens go with it.
 func TestUserDeleteRevokesTokens(t *testing.T) {
 	w := newWorld(t, "gcn")
@@ -417,7 +417,7 @@ func TestUserDeleteRevokesTokens(t *testing.T) {
 	}
 }
 
-// "vigia-one user" manages the accounts the server signs in: built from the same sign-in
+// "centraliza user" manages the accounts the server signs in: built from the same sign-in
 // config, here a sign_in.providers_file whose local provider is "team", not "local". The account
 // signs in, its name links to /account, its tokens are owned by "team:<name>" and go with it;
 // a sign-in with no local provider has no accounts to manage.
@@ -427,7 +427,7 @@ func TestUserCLI(t *testing.T) {
 		if err := os.WriteFile(path, []byte("auth:\n  providers:\n    - {id: team, type: local, totp_level: \"off\"}\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		return map[string]string{"VIGIA_ONE_AUTH": "", "VIGIA_ONE_TOTP_LEVEL": "", "VIGIA_ONE_AUTH_CONFIG": path}
+		return map[string]string{"CENTRALIZA_AUTH": "", "CENTRALIZA_TOTP_LEVEL": "", "CENTRALIZA_AUTH_CONFIG": path}
 	})
 	if w.s.localID != "team" {
 		t.Fatalf("local provider id %q", w.s.localID)
@@ -461,10 +461,10 @@ func TestUserCLI(t *testing.T) {
 	if toks, _ := w.s.tokens.List(); len(toks) != 0 {
 		t.Fatalf("the deleted account's token stayed: %+v", toks)
 	}
-	// the commands read vigia.yaml again: now a sign-in only through the central
-	writeAtomic(t, w.config, w.with(map[string]string{"VIGIA_ONE_AUTH_CONFIG": "", "VIGIA_ONE_AUTH": "oidc",
-		"VIGIA_ONE_OIDC_ISSUER": "https://id.example.org", "VIGIA_ONE_CLIENT_ID": "x", "VIGIA_ONE_OIDC_ORG_ROLES_CLAIM": "roles"}))
-	t.Setenv("VIGIA_ONE_CLIENT_SECRET", "y")
+	// the commands read centraliza.yaml again: now a sign-in only through the central
+	writeAtomic(t, w.config, w.with(map[string]string{"CENTRALIZA_AUTH_CONFIG": "", "CENTRALIZA_AUTH": "oidc",
+		"CENTRALIZA_OIDC_ISSUER": "https://id.example.org", "CENTRALIZA_CLIENT_ID": "x", "CENTRALIZA_OIDC_ORG_ROLES_CLAIM": "roles"}))
+	t.Setenv("CENTRALIZA_CLIENT_SECRET", "y")
 	if err := run("user", "list"); err == nil || !strings.Contains(err.Error(), "no local accounts") {
 		t.Fatalf("user list without local accounts: %v", err)
 	}
@@ -526,7 +526,7 @@ func TestDemotedAdminLosesTokens(t *testing.T) {
 	// the guard's own check: a demotion that revokes nothing still ends the token's reads
 	eva := w.signIn(t, "eva", "admin")
 	evaTok := mint(eva)
-	l, err := auth.LocalFromEnv("VIGIA_ONE", os.Getenv, w.dir)
+	l, err := auth.LocalFromEnv("CENTRALIZA", os.Getenv, w.dir)
 	if err != nil {
 		t.Fatal(err)
 	}

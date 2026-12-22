@@ -55,7 +55,7 @@ func (c *central) call(ctx context.Context, method, path, org string, in, out an
 		}
 		body = bytes.NewReader(b)
 	}
-	// #nosec G704 -- base from VIGIA_ONE_INVITES_CENTRAL_URL, ids PathEscape'd, no redirects
+	// #nosec G704 -- base from CENTRALIZA_INVITES_CENTRAL_URL, ids PathEscape'd, no redirects
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
 	if err != nil {
 		return err
@@ -72,7 +72,7 @@ func (c *central) call(ctx context.Context, method, path, org string, in, out an
 	if org != "" {
 		req.Header.Set("x-zitadel-orgid", org)
 	}
-	res, err := c.client.Do(req) // #nosec G704 -- base from VIGIA_ONE_INVITES_CENTRAL_URL, ids PathEscape'd, no redirects
+	res, err := c.client.Do(req) // #nosec G704 -- base from CENTRALIZA_INVITES_CENTRAL_URL, ids PathEscape'd, no redirects
 	if err != nil {
 		var ue *url.Error
 		if errors.As(err, &ue) { // the URL is ours, but keep the error short

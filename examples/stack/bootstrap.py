@@ -1,7 +1,8 @@
 """What vigia needs at the central (Zitadel), made if missing. Idempotent; run by ./start.sh.
 
-Reads the setup token from /pat-admin/admin.pat and writes /state/vigia.env and
-/state/invites.env (0600) and /state/orgs (slug=id lines, for `vigia-one org add`).
+Reads the setup token from /pat-admin/admin.pat and writes /state/config/centraliza.yaml (every
+setting, the panel's and the invitations service's: no secret, 0644), /state/panel.env and
+/state/invites.env (the secrets, 0600) and /state/orgs (slug=id lines, for `centraliza org add`).
 
   - SMTP to Mailpit, active (made, not updated: Zitadel 4.22 breaks an SMTP update)
   - project "vigia", roles owner/admin/editor/viewer, role assertion on
@@ -134,13 +135,13 @@ def write(name, text):
 
 write("client_secret", secret + "\n")
 write("invites_central_token", itok + "\n")
-write("vigia.env", f"""VIGIA_ONE_CLIENT_SECRET={secret}
+write("panel.env", f"""CENTRALIZA_CLIENT_SECRET={secret}
 """)
-# every setting that is not a secret (decision 0010): no secret in it, so readable by the
-# container user (65532), in a directory of its own that the compose mounts
+# every setting that is not a secret (decisions 0010, 0011): no secret in it, so readable by the
+# container user (65532), in a directory of its own that the compose mounts in both containers
 os.makedirs("/state/config", mode=0o755, exist_ok=True)
 os.chmod("/state/config", 0o755)
-write("config/vigia.yaml", f"""# written by bootstrap.py
+write("config/centraliza.yaml", f"""# written by bootstrap.py
 base_url: http://localhost:18180
 lang: en
 invites:
@@ -155,13 +156,20 @@ sign_in:
     org_roles_claim: "urn:zitadel:iam:org:project:{pid}:roles"
     end_session: true
     prompt: login
+invites_service:
+  central_url: {BASE}
+  central_host: {HOST}
+  project: "{pid}"
+  people_org: "{people}"
+  admin_org: "{admin_org}"
+  login_url: http://{HOST}
+  global_admins: ["{admin["id"]}"]
 """)
-os.chmod("/state/config/vigia.yaml", 0o644)
-write("invites.env", f"""VIGIA_ONE_INVITES_CENTRAL_TOKEN={itok}
-VIGIA_ONE_INVITES_PROJECT={pid}
-VIGIA_ONE_INVITES_PEOPLE_ORG={people}
-VIGIA_ONE_INVITES_ADMIN_ORG={admin_org}
-VIGIA_ONE_INVITES_GLOBAL_ADMINS={admin["id"]}
+os.chmod("/state/config/centraliza.yaml", 0o644)
+write("invites.env", f"""CENTRALIZA_INVITES_CENTRAL_TOKEN={itok}
 """)
+for old in ("vigia.env", "config/vigia.yaml"):  # 0.14's names: 1.0 reads neither
+    if os.path.exists("/state/" + old):
+        os.remove("/state/" + old)
 write("orgs", "".join(f"{k}={v}\n" for k, v in orgs.items()))
-say("wrote state/config/vigia.yaml, state/vigia.env, state/invites.env, state/orgs")
+say("wrote state/config/centraliza.yaml, state/panel.env, state/invites.env, state/orgs")

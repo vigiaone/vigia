@@ -15,7 +15,6 @@ import (
 	"os/signal"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -25,7 +24,7 @@ import (
 	"gitlab.gutocarvalho.net/open/base/goweb/api"
 )
 
-// The invitations service (decision 0003): `vigia-one invites`. No page, no sign-in: one
+// The invitations service (decision 0003): `centraliza invites`. No page, no sign-in: one
 // token for the platform, and the only holder of the central's machine token. It checks
 // everything itself, whatever the platform says.
 
@@ -39,8 +38,8 @@ var orgRoles = []string{"owner", "admin", "editor", "viewer"}
 var centralIDRE = regexp.MustCompile(`^[0-9]{6,30}$`)
 
 type invitesConfig struct {
-	listen       string // VIGIA_ONE_LISTEN, as the platform: -healthcheck follows it
-	token        string // what the platform sends (VIGIA_ONE_INVITES_TOKEN)
+	listen       string // CENTRALIZA_LISTEN, as the platform: -healthcheck follows it
+	token        string // what the platform sends (invites.token_env's variable, CENTRALIZA_INVITES_TOKEN)
 	centralURL   string
 	centralHost  string
 	centralToken string
@@ -53,63 +52,6 @@ type invitesConfig struct {
 	appName      string
 	perOrgHour   int
 	totalHour    int
-}
-
-func loadInvitesConfig(getenv func(string) string) (invitesConfig, error) {
-	get := func(k, def string) string {
-		if v := strings.TrimSpace(getenv("VIGIA_ONE_INVITES_" + k)); v != "" {
-			return v
-		}
-		return def
-	}
-	c := invitesConfig{
-		listen: strings.TrimSpace(getenv("VIGIA_ONE_LISTEN")), token: get("TOKEN", ""),
-		centralURL: get("CENTRAL_URL", ""), centralHost: get("CENTRAL_HOST", ""), centralToken: get("CENTRAL_TOKEN", ""),
-		project: get("PROJECT", ""), peopleOrg: get("PEOPLE_ORG", ""), adminOrg: get("ADMIN_ORG", ""),
-		source: get("SOURCE", "oidc"), loginURL: strings.TrimRight(get("LOGIN_URL", ""), "/"), appName: get("APP_NAME", "vigia"),
-	}
-	if c.listen == "" {
-		c.listen = ":8080" // its own container: the same port and healthcheck as the platform's
-	}
-	var errs []string
-	if len(c.token) < 32 {
-		errs = append(errs, "VIGIA_ONE_INVITES_TOKEN must be 32+ random characters")
-	}
-	if !strings.HasPrefix(c.centralURL, "http://") && !strings.HasPrefix(c.centralURL, "https://") {
-		errs = append(errs, "VIGIA_ONE_INVITES_CENTRAL_URL must be the central's API base, http(s)://...")
-	}
-	if c.centralToken == "" {
-		errs = append(errs, "VIGIA_ONE_INVITES_CENTRAL_TOKEN must be the machine user's token")
-	}
-	for k, v := range map[string]string{"PROJECT": c.project, "PEOPLE_ORG": c.peopleOrg, "ADMIN_ORG": c.adminOrg} {
-		if !centralIDRE.MatchString(v) {
-			errs = append(errs, "VIGIA_ONE_INVITES_"+k+" must be an id at the central (digits)")
-		}
-	}
-	if !strings.HasPrefix(c.loginURL, "https://") && !strings.HasPrefix(c.loginURL, "http://") {
-		errs = append(errs, "VIGIA_ONE_INVITES_LOGIN_URL must be the central's public URL, https://...")
-	}
-	for _, g := range strings.Split(get("GLOBAL_ADMINS", ""), ",") {
-		if g = strings.TrimSpace(g); g == "" {
-			continue
-		}
-		if !centralIDRE.MatchString(g) {
-			errs = append(errs, "VIGIA_ONE_INVITES_GLOBAL_ADMINS lists central user ids (digits), comma-separated")
-			break
-		}
-		c.globals = append(c.globals, g)
-	}
-	var err error
-	if c.perOrgHour, err = strconv.Atoi(get("PER_ORG_HOUR", "20")); err != nil || c.perOrgHour < 1 {
-		errs = append(errs, "VIGIA_ONE_INVITES_PER_ORG_HOUR must be a positive number")
-	}
-	if c.totalHour, err = strconv.Atoi(get("TOTAL_HOUR", "100")); err != nil || c.totalHour < 1 {
-		errs = append(errs, "VIGIA_ONE_INVITES_TOTAL_HOUR must be a positive number")
-	}
-	if len(errs) > 0 {
-		return c, errors.New(strings.Join(errs, "; "))
-	}
-	return c, nil
 }
 
 type invites struct {
@@ -643,9 +585,17 @@ func (l *hourLimit) allow(keys []string, perKey, total int, now time.Time) bool 
 }
 
 func runInvites() error {
-	cfg, err := loadInvitesConfig(os.Getenv)
+	path, err := configPath()
 	if err != nil {
 		return err
+	}
+	data, err := readConfigFile(path)
+	if err != nil {
+		return fmt.Errorf("CENTRALIZA_CONFIG %s: %v", path, err)
+	}
+	cfg, err := loadInvitesConfig(data, os.Getenv)
+	if err != nil {
+		return fmt.Errorf("CENTRALIZA_CONFIG %s: %v", path, err)
 	}
 	h, _ := newInvites(cfg).routes()
 	srv := &http.Server{Addr: cfg.listen, Handler: h, ReadHeaderTimeout: 5 * time.Second,
@@ -658,7 +608,7 @@ func runInvites() error {
 		defer cancel()
 		_ = srv.Shutdown(sd)
 	}()
-	log.Printf("vigia-one invites %s listening on %s", version, cfg.listen)
+	log.Printf("centraliza invites %s listening on %s", version, cfg.listen)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}

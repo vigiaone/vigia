@@ -1,6 +1,6 @@
 # Shared security stage (betterleaks, govulncheck and trivy block; the rest is informative), then
 # vet, gofmt, the tests and govulncheck. On the default branch the image is published to
-# registry.gutocarvalho.net/images/vigia-one with tags X.Y.Z-BUILD (immutable, pin this one), X.Y.Z and latest.
+# registry.gutocarvalho.net/images/centraliza with tags X.Y.Z-BUILD (immutable, pin this one), X.Y.Z and latest.
 # Runs on the open group's runners (untagged jobs). The version is in the VERSION file.
 include:
   - project: 'open/base/ci-templates'
@@ -34,7 +34,7 @@ build:
     - docker:27-dind
   variables:
     DOCKER_TLS_CERTDIR: "/certs"
-    IMAGE: registry.gutocarvalho.net/images/vigia-one
+    IMAGE: registry.gutocarvalho.net/images/centraliza
   before_script:
     - echo "$IMAGES_REGISTRY_PASSWORD" | docker login -u "$IMAGES_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
   script:

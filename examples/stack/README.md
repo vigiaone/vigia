@@ -21,7 +21,7 @@ What `start.sh` does, and does again safely:
 3. runs `bootstrap.py`, which makes at Zitadel what vigia needs: the SMTP config, the project
    and its roles, the OIDC app, the organizations in `ORGS` with their grants, the people
    organization and the invitations' machine user with its minimal roles. It writes vigia's
-   settings to `state/config/vigia.yaml` and the secrets and tokens to `state/` (0600);
+   settings (the invitations service's too) to `state/config/centraliza.yaml` and the secrets and tokens to `state/` (0600);
 4. starts vigia and the invitations service, binds the organizations and makes a demo atualiza
    installation with one round, so the pages have something to show.
 
@@ -35,7 +35,7 @@ Connect a real app with the steps in [docs/integration.md](../../docs/integratio
 ```sh
 docker compose --profile app down                         # stop, keep the data
 docker compose --profile app down -v && rm -rf state .env  # start over
-VIGIA_IMAGE=vigia-one:local ./start.sh                     # with an image built from this repository
+VIGIA_IMAGE=centraliza:local ./start.sh                     # with an image built from this repository
 ```
 
 **How it fits together.** Plain http is accepted only on `localhost`, so every address is a

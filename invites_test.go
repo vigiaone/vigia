@@ -224,12 +224,9 @@ func newInvitesWorld(t *testing.T) (*fakeCentral, *httptest.Server, *invites) {
 	f.give("500000002", fcAlfa, "admin")
 	f.give("500000003", fcAlfa, "editor")
 	f.give("500000004", fcBeta, "owner")
-	env := map[string]string{"VIGIA_ONE_INVITES_TOKEN": svcToken, "VIGIA_ONE_INVITES_CENTRAL_URL": cts.URL,
-		"VIGIA_ONE_INVITES_CENTRAL_TOKEN": f.token, "VIGIA_ONE_INVITES_PROJECT": fcProject,
-		"VIGIA_ONE_INVITES_PEOPLE_ORG": fcPeople, "VIGIA_ONE_INVITES_ADMIN_ORG": fcAdmin,
-		"VIGIA_ONE_INVITES_LOGIN_URL": "https://central.example", "VIGIA_ONE_INVITES_GLOBAL_ADMINS": "500000099",
-		"VIGIA_ONE_INVITES_PER_ORG_HOUR": "20", "VIGIA_ONE_INVITES_TOTAL_HOUR": "100"}
-	cfg, err := loadInvitesConfig(func(k string) string { return env[k] })
+	doc := invitesYAML(cts.URL) + "  global_admins: [\"500000099\"]\n  per_org_hour: 20\n  total_hour: 100\n"
+	env := map[string]string{"CENTRALIZA_INVITES_TOKEN": svcToken, "CENTRALIZA_INVITES_CENTRAL_TOKEN": f.token}
+	cfg, err := loadInvitesConfig([]byte(doc), func(k string) string { return env[k] })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -432,11 +429,47 @@ func TestInvitesSpec(t *testing.T) {
 	}
 }
 
+// invitesYAML is a centraliza.yaml with the platform's invites section and the service's.
+func invitesYAML(central string) string {
+	return "base_url: https://vigia.example\ninvites:\n  url: http://invites:8080\ninvites_service:\n  central_url: " + central +
+		"\n  project: \"" + fcProject + "\"\n  people_org: \"" + fcPeople + "\"\n  admin_org: \"" + fcAdmin +
+		"\"\n  login_url: https://central.example\n"
+}
+
+// TestInvitesConfig (decision 0011): the service's settings are invites_service in the
+// platform's file, its secrets the environment's; errors name the key or the variable, never a
+// value; an unknown key anywhere in the file is refused, as the panel refuses it.
 func TestInvitesConfig(t *testing.T) {
-	_, err := loadInvitesConfig(func(string) string { return "" })
-	for _, want := range []string{"INVITES_TOKEN", "CENTRAL_URL", "CENTRAL_TOKEN", "PROJECT", "PEOPLE_ORG", "ADMIN_ORG", "LOGIN_URL"} {
+	secrets := map[string]string{"CENTRALIZA_INVITES_TOKEN": strings.Repeat("t", 32), "CENTRALIZA_INVITES_CENTRAL_TOKEN": "machine-token"}
+	c, err := loadInvitesConfig([]byte(invitesYAML("http://central-api:8080")+"  central_host: central.example\n"), mapEnv(secrets))
+	if err != nil || c.centralURL != "http://central-api:8080" || c.centralHost != "central.example" || c.token != secrets["CENTRALIZA_INVITES_TOKEN"] ||
+		c.centralToken != "machine-token" || c.perOrgHour != 20 || c.totalHour != 100 || c.source != "oidc" || c.appName != "vigia" || c.listen != ":8080" {
+		t.Fatalf("%v %+v", err, c)
+	}
+	// the panel's invites.token_env names the variable on both sides
+	alias := map[string]string{"SHARED_INVITES_TOKEN": strings.Repeat("u", 32), "CENTRALIZA_INVITES_CENTRAL_TOKEN": "machine-token"}
+	doc := strings.Replace(invitesYAML("http://c:8080"), "  url: http://invites:8080\n", "  url: http://invites:8080\n  token_env: SHARED_INVITES_TOKEN\n", 1)
+	if c, err := loadInvitesConfig([]byte(doc), mapEnv(alias)); err != nil || c.token != alias["SHARED_INVITES_TOKEN"] {
+		t.Fatalf("token_env: %v", err)
+	}
+	// nothing set: every missing piece named
+	_, err = loadInvitesConfig([]byte("invites_service: {}\n"), mapEnv(nil))
+	for _, want := range []string{"CENTRALIZA_INVITES_TOKEN", "CENTRALIZA_INVITES_CENTRAL_TOKEN", "invites_service.central_url", "invites_service.project",
+		"invites_service.people_org", "invites_service.admin_org", "invites_service.login_url"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("empty settings: %v, want a word on %s", err, want)
+		}
+	}
+	for doc, want := range map[string]string{
+		"base_url: https://x.example\n":                         "invites_service: missing",
+		"invites_service: {central_urll: x}\n":                  "central_urll",
+		"invites_service: {per_org_hour: 0}\n":                  "invites_service.per_org_hour must be a positive number",
+		"invites_service: {global_admins: [hunter2-SECRET]}\n":  "invites_service.global_admins entry 1",
+		"lang: hunter2-SECRET\ninvites_service: {project: x}\n": "",
+	} {
+		_, err := loadInvitesConfig([]byte(doc), mapEnv(secrets))
+		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("%q: %v, want %q", doc, err, want)
 		}
 	}
 }

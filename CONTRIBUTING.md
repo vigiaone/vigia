@@ -27,7 +27,7 @@ issue first so we can agree on the approach.
   one is a bug even when no test catches it (security headers, no internal detail on a page,
   timeouts and limits, both languages, an API that follows the family's standard, an
   organization's data read only by that organization, the central's machine token kept in
-  `vigia-one invites`);
+  `centraliza invites`);
 - `gofmt`, `go vet` and the tests must pass, on SQLite and again on PostgreSQL;
 - config only from the environment, validated at start; secrets never in the repository, the
   image or the logs;

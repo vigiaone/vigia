@@ -28,7 +28,7 @@ type server struct {
 	texts       map[string]map[string]string
 	localID     string // the local accounts provider's id; "" without local accounts
 
-	// vigia.yaml's lang once a new file changes it (liveLang)
+	// centraliza.yaml's lang once a new file changes it (liveLang)
 	lang liveString
 }
 
@@ -81,7 +81,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /api-docs", s.handleAPIDocs)
 	mux.Handle("POST /api-docs", s.auth.CSRF(http.HandlerFunc(s.handleAPIDocs)))
 	apidocs.Register(mux)
-	mux.Handle("GET /release-notes.json", relnotes.JSONHandler("vigia-one", version, releases))
+	mux.Handle("GET /release-notes.json", relnotes.JSONHandler("centraliza", version, releases))
 	// An organization's pages live at /<org>/: on their own router behind the catch-all, so
 	// the app's own top-level paths (assets, api, login...) always win. Who enters is goweb's
 	// RequireOrg (decision 0012 there): a role in that organization from the central sign-in,
@@ -164,7 +164,7 @@ type page struct {
 	Panels   []panelLink // the module page's links to the app's own panels (decision 0006)
 	OrgStats orgStats
 	People   *peopleView
-	Invites  bool          // the people page exists (vigia.yaml's invites.url)
+	Invites  bool          // the people page exists (centraliza.yaml's invites.url)
 	APIPage  *apidocs.Page // /api-docs: goweb's page
 	APIDocsP bool          // the menu marks API as the current page
 }

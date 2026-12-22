@@ -1,7 +1,7 @@
 .env
-/vigia-one
+/centraliza
 .claude/worktrees/
 /data/
-vigia.env
+panel.env
 invites.env
 /config/

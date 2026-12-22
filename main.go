@@ -1,4 +1,4 @@
-// vigia-one is the central platform of the vigia family: the apps a client runs in its own
+// centraliza is the central platform of the vigia family: the apps a client runs in its own
 // network (registra first; rastreia, atualiza and the vigia monitor next) report what they
 // collect here, only outbound (goweb/report), and each organization sees its own data in one
 // place. See README.md.
@@ -36,27 +36,27 @@ var templateFS embed.FS
 //go:embed assets
 var assetFS embed.FS
 
-// config holds every setting: vigia.yaml's (VIGIA_ONE_CONFIG, config.example.yaml), with where
-// the process runs and its secrets from the environment (vigia.env.example; config_file.go,
+// config holds every setting: centraliza.yaml's (CENTRALIZA_CONFIG, config.example.yaml), with where
+// the process runs and its secrets from the environment (panel.env.example; config_file.go,
 // decision 0010).
 type config struct {
 	listen  string // address to listen on, host:port; ":8080" listens on every address
 	lang    string // language when the browser asks for neither pt nor en
 	family  string // bolha (yellow) or gcn (red): the look, see VISUAL.md
-	dataDir string // local accounts (VIGIA_ONE_AUTH=local), and the SQLite file when db is not set
+	dataDir string // local accounts (CENTRALIZA_AUTH=local), and the SQLite file when db is not set
 	db      string // a postgres:// DSN, or a SQLite file path (default <dataDir>/vigia-one.db)
 	auth    auth.Config
 	// the invitations service (decision 0003); both empty = no people page
 	invitesURL, invitesToken string
 	central                  string // the central sign-in's name on the pages (the issuer's host)
-	// whose X-Forwarded-For to believe (VIGIA_ONE_TRUSTED_PROXIES): the API's failure limit
+	// whose X-Forwarded-For to believe (CENTRALIZA_TRUSTED_PROXIES): the API's failure limit
 	// counts per real address, not per proxy
 	proxies []netip.Prefix
 }
 
 // apiTokens is the read API's token file (decision 0004), next to the app's data: tokens are
 // "vigia-one_<id>_<secret>" (monitora's are "vigia_...": its old name), made with
-// "vigia-one token add".
+// "centraliza token add".
 func (c config) apiTokens() *auth.Tokens {
 	return &auth.Tokens{Path: filepath.Join(c.dataDir, "tokens.json"), Prefix: "vigia-one", TrustedProxies: c.proxies}
 }
@@ -68,8 +68,8 @@ func env(key, fallback string) string {
 	return fallback
 }
 
-// loadConfigFrom reads and checks every setting through get, each by its VIGIA_ONE_* name:
-// vigia.yaml's values, the secrets and envVars from the environment (fileSettings.over).
+// loadConfigFrom reads and checks every setting through get, each by its CENTRALIZA_* name:
+// centraliza.yaml's values, the secrets and envVars from the environment (fileSettings.over).
 // Nothing below reads the environment directly. withAuth: the web server needs sign-in; the
 // commands don't.
 func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
@@ -80,30 +80,30 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 		return fallback
 	}
 	c := config{
-		listen:  env("VIGIA_ONE_LISTEN", ":8080"),
-		lang:    env("VIGIA_ONE_LANG", "en"),
-		family:  env("VIGIA_ONE_FAMILY", "gcn"),
-		dataDir: env("VIGIA_ONE_DATA_DIR", "data"),
-		central: centralName(get("VIGIA_ONE_OIDC_ISSUER")),
+		listen:  env("CENTRALIZA_LISTEN", ":8080"),
+		lang:    env("CENTRALIZA_LANG", "en"),
+		family:  env("CENTRALIZA_FAMILY", "gcn"),
+		dataDir: env("CENTRALIZA_DATA_DIR", "data"),
+		central: centralName(get("CENTRALIZA_OIDC_ISSUER")),
 	}
-	c.db = env("VIGIA_ONE_DB", filepath.Join(c.dataDir, "vigia-one.db"))
+	c.db = env("CENTRALIZA_DB", filepath.Join(c.dataDir, "vigia-one.db"))
 	if c.family != "bolha" && c.family != "gcn" {
-		return c, fmt.Errorf("VIGIA_ONE_FAMILY must be bolha or gcn, got %q", c.family)
+		return c, fmt.Errorf("CENTRALIZA_FAMILY must be bolha or gcn, got %q", c.family)
 	}
 	if _, _, err := net.SplitHostPort(c.listen); err != nil {
-		return c, fmt.Errorf("VIGIA_ONE_LISTEN must be host:port or :port, got %q", c.listen)
+		return c, fmt.Errorf("CENTRALIZA_LISTEN must be host:port or :port, got %q", c.listen)
 	}
 	if _, ok := translations[c.lang]; !ok {
-		return c, fmt.Errorf("VIGIA_ONE_LANG must be pt or en, got %q", c.lang)
+		return c, fmt.Errorf("CENTRALIZA_LANG must be pt or en, got %q", c.lang)
 	}
-	p, err := auth.ParseProxies(get("VIGIA_ONE_TRUSTED_PROXIES"))
+	p, err := auth.ParseProxies(get("CENTRALIZA_TRUSTED_PROXIES"))
 	if err != nil {
-		return c, fmt.Errorf("VIGIA_ONE_TRUSTED_PROXIES: %w", err)
+		return c, fmt.Errorf("CENTRALIZA_TRUSTED_PROXIES: %w", err)
 	}
 	c.proxies = p
-	c.invitesURL, c.invitesToken = get("VIGIA_ONE_INVITES_URL"), get("VIGIA_ONE_INVITES_TOKEN")
+	c.invitesURL, c.invitesToken = get("CENTRALIZA_INVITES_URL"), get("CENTRALIZA_INVITES_TOKEN")
 	if c.invitesURL != "" && (!strings.HasPrefix(c.invitesURL, "http://") && !strings.HasPrefix(c.invitesURL, "https://") || len(c.invitesToken) < 32) {
-		return c, fmt.Errorf("VIGIA_ONE_INVITES_URL must be the invitations service's http(s) URL, with VIGIA_ONE_INVITES_TOKEN (32+ characters)")
+		return c, fmt.Errorf("CENTRALIZA_INVITES_URL must be the invitations service's http(s) URL, with CENTRALIZA_INVITES_TOKEN (32+ characters)")
 	}
 	if withAuth {
 		var err error
@@ -114,11 +114,11 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 	return c, nil
 }
 
-// authConfig is the sign-in read through getenv (vigia.yaml's sign_in, by the VIGIA_ONE_* names
+// authConfig is the sign-in read through getenv (centraliza.yaml's sign_in, by the CENTRALIZA_* names
 // goweb reads, and the secrets: fileSettings.over): the server's and the user command's, so
 // both see the same local provider, its id and its file.
 func authConfig(getenv func(string) string, dataDir string) (auth.Config, error) {
-	ac, err := auth.FromEnv("VIGIA_ONE", getenv, dataDir)
+	ac, err := auth.FromEnv("CENTRALIZA", getenv, dataDir)
 	if err != nil {
 		return ac, err
 	}
@@ -145,7 +145,7 @@ func localProvider(ac auth.Config) (*auth.Local, bool) {
 func localID(l *auth.Local) string { return cmp.Or(l.ID, "local") }
 
 // healthURL is where the container healthcheck finds the server. It follows
-// VIGIA_ONE_LISTEN: a wildcard or empty host means "this machine".
+// CENTRALIZA_LISTEN: a wildcard or empty host means "this machine".
 func healthURL(listen string) (string, error) {
 	host, port, err := net.SplitHostPort(listen)
 	if err != nil {
@@ -159,7 +159,7 @@ func healthURL(listen string) (string, error) {
 }
 
 func healthcheck() int {
-	u, err := healthURL(env("VIGIA_ONE_LISTEN", ":8080"))
+	u, err := healthURL(env("CENTRALIZA_LISTEN", ":8080"))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -177,30 +177,31 @@ func healthcheck() int {
 	return 0
 }
 
-const usage = `vigia-one: the central platform the family's apps report to.
+const usage = `centraliza: the central platform the family's apps report to.
 
-  vigia-one                         serve (settings: VIGIA_ONE_CONFIG's vigia.yaml, see
-                                    config.example.yaml; secrets and where it runs: VIGIA_ONE_*
-                                    variables, see vigia.env.example)
-  vigia-one -healthcheck            probe the local server (container healthcheck)
-  vigia-one invites                 the invitations service (decision 0003; VIGIA_ONE_INVITES_*)
-  vigia-one org add <slug> <name> [--central-id ID]
+  centraliza                        serve (settings: CENTRALIZA_CONFIG's centraliza.yaml, see
+                                    config.example.yaml; secrets and where it runs: CENTRALIZA_*
+                                    variables, see panel.env.example)
+  centraliza -healthcheck           probe the local server (container healthcheck)
+  centraliza invites                the invitations service (decision 0003; its settings:
+                                    invites_service in CENTRALIZA_CONFIG's centraliza.yaml)
+  centraliza org add <slug> <name> [--central-id ID]
                                     create (or rename) an organization; ID is its organization
                                     id at the central sign-in, set once
 
-  vigia-one org list
-  vigia-one install add <org> <component> <name>
+  centraliza org list
+  centraliza install add <org> <component> <name>
                                     an installation of an app at a client; prints its token once
-  vigia-one install list [org]
-  vigia-one install revoke <id>
-  vigia-one install url <id> <http(s)-address> | install url <id> --clear
+  centraliza install list [org]
+  centraliza install revoke <id>
+  centraliza install url <id> <http(s)-address> | install url <id> --clear
                                     the address of the app's own panel, linked on its page here
                                     (where alerts and notifications are set up; decision 0006)
-  vigia-one user ...                local accounts (sign_in.type: local), as the family's apps
-  vigia-one token add <name> --scope read --scope org:<slug> [--scope org:<slug>]... [--days N]
+  centraliza user ...               local accounts (sign_in.type: local), as the family's apps
+  centraliza token add <name> --scope read --scope org:<slug> [--scope org:<slug>]... [--days N]
                                     a read API token (decision 0004) for the organizations named;
                                     prints it once
-  vigia-one token list | token revoke <id>
+  centraliza token list | token revoke <id>
 `
 
 func main() {
@@ -265,7 +266,7 @@ func main() {
 			}
 		}
 	}()
-	log.Printf("vigia-one %s listening on %s", version, cfg.listen)
+	log.Printf("centraliza %s listening on %s", version, cfg.listen)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
@@ -315,10 +316,10 @@ func runCommand(args []string, stdin io.Reader, out io.Writer) error {
 	defer st.Close()
 	if args[0] == "user" {
 		// the server's own sign-in config, so the accounts are the ones it signs in (the same
-		// provider id and file, from vigia.yaml); only the address may be missing, as the
+		// provider id and file, from centraliza.yaml); only the address may be missing, as the
 		// CLI never uses it
 		getenv := func(k string) string {
-			if v := get(k); v != "" || k != "VIGIA_ONE_BASE_URL" {
+			if v := get(k); v != "" || k != "CENTRALIZA_BASE_URL" {
 				return v
 			}
 			return "https://cli.invalid"
@@ -353,7 +354,7 @@ func runCommand(args []string, stdin io.Reader, out io.Writer) error {
 			rest = slices.Delete(slices.Clone(rest), i, i+2)
 		}
 		if len(rest) < 2 {
-			return errors.New("usage: vigia-one org add <slug> <name> [--central-id ID]")
+			return errors.New("usage: centraliza org add <slug> <name> [--central-id ID]")
 		}
 		if err := st.orgs.Ensure(ctx, auth.Org{Slug: rest[0], Name: strings.Join(rest[1:], " "), ProviderID: central}, now); err != nil {
 			return err
@@ -372,7 +373,7 @@ func runCommand(args []string, stdin io.Reader, out io.Writer) error {
 		return nil
 	case "install add":
 		if len(args) < 5 {
-			return errors.New("usage: vigia-one install add <org> <component> <name>")
+			return errors.New("usage: centraliza install add <org> <component> <name>")
 		}
 		in, token, err := st.addInstallation(ctx, args[2], args[3], strings.Join(args[4:], " "), now)
 		if err != nil {
@@ -403,11 +404,11 @@ func runCommand(args []string, stdin io.Reader, out io.Writer) error {
 		return nil
 	case "install revoke":
 		if len(args) != 3 {
-			return errors.New("usage: vigia-one install revoke <id>")
+			return errors.New("usage: centraliza install revoke <id>")
 		}
 		id, err := strconv.ParseInt(args[2], 10, 64)
 		if err != nil {
-			return errors.New("usage: vigia-one install revoke <id>")
+			return errors.New("usage: centraliza install revoke <id>")
 		}
 		if err := st.revokeInstallation(ctx, id, now); err != nil {
 			return err
@@ -416,11 +417,11 @@ func runCommand(args []string, stdin io.Reader, out io.Writer) error {
 		return nil
 	case "install url":
 		if len(args) != 4 {
-			return errors.New("usage: vigia-one install url <id> <http(s)-address> | install url <id> --clear")
+			return errors.New("usage: centraliza install url <id> <http(s)-address> | install url <id> --clear")
 		}
 		id, err := strconv.ParseInt(args[2], 10, 64)
 		if err != nil {
-			return errors.New("usage: vigia-one install url <id> <http(s)-address> | install url <id> --clear")
+			return errors.New("usage: centraliza install url <id> <http(s)-address> | install url <id> --clear")
 		}
 		u := args[3]
 		if u == "--clear" {

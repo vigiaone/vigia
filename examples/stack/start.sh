@@ -34,7 +34,7 @@ echo "== vigia"
 docker compose --profile app up -d --wait vigia invites 2>/dev/null || docker compose --profile app up -d vigia invites
 for _ in $(seq 1 60); do curl -sf -o /dev/null http://localhost:18180/healthz 2>/dev/null && break; sleep 1; done
 
-v() { docker compose --profile app exec -T vigia /vigia-one "$@"; }
+v() { docker compose --profile app exec -T vigia /centraliza "$@"; }
 while IFS='=' read -r slug cid; do
   v org list 2>/dev/null | grep -q "^$slug\b" || v org add "$slug" "$slug" --central-id "$cid"
 done < state/orgs

@@ -5,7 +5,7 @@ info:
   summary: What the family's apps reported to vigia, per organization.
   description: |
     Read-only, tokens only: `Authorization: Bearer vigia-one_...`, made on the server with
-    `vigia-one token add <consumer> --scope read --scope org:<slug>` (decision 0004). A token
+    `centraliza token add <consumer> --scope read --scope org:<slug>` (decision 0004). A token
     reads only the organizations it names; any other one, and one that doesn't exist, answer
     the same 404. Start with `GET /api/v1/orgs`.
 
@@ -300,7 +300,7 @@ components:
     bearer:
       type: http
       scheme: bearer
-      description: "`vigia-one_<id>_<secret>`, one per consumer: `vigia-one token add <consumer> --scope read --scope org:<slug> [--days N]`."
+      description: "`vigia-one_<id>_<secret>`, one per consumer: `centraliza token add <consumer> --scope read --scope org:<slug> [--days N]`."
   parameters:
     org:
       name: org
@@ -374,7 +374,7 @@ components:
         created_at: {$ref: "#/components/schemas/TimeOrNull"}
         last_seen_at: {$ref: "#/components/schemas/TimeOrNull"}
         revoked_at: {$ref: "#/components/schemas/TimeOrNull"}
-        panel_url: {type: string, description: "The app's own panel, where alerts and notifications are set up (set with vigia-one install url); empty when none was set or the installation is revoked. It may be on the client's internal network."}
+        panel_url: {type: string, description: "The app's own panel, where alerts and notifications are set up (set with centraliza install url); empty when none was set or the installation is revoked. It may be on the client's internal network."}
     MonitoraStatus:
       type: object
       required: [at, hosts, checks, keys, alerting, pending]

@@ -141,7 +141,7 @@ func TestReleaseNotes(t *testing.T) {
 	if res, body := get(t, ts.URL+"/release-notes"); res.StatusCode != 200 || !strings.Contains(body, `id="v`+releases[0].Version+`"`) {
 		t.Fatalf("/release-notes: %d", res.StatusCode)
 	}
-	if res, body := get(t, ts.URL+"/release-notes.json"); res.StatusCode != 200 || !strings.Contains(body, `"app": "vigia-one"`) {
+	if res, body := get(t, ts.URL+"/release-notes.json"); res.StatusCode != 200 || !strings.Contains(body, `"app": "centraliza"`) {
 		t.Fatalf("/release-notes.json: %d %s", res.StatusCode, body)
 	}
 }
@@ -159,7 +159,7 @@ func TestLanguage(t *testing.T) {
 		t.Fatal("Accept-Language pt-BR did not give Portuguese")
 	}
 	if _, body := get(t, ts.URL+"/", "Accept-Language", "de"); !strings.Contains(body, `lang="en"`) {
-		t.Fatal("unknown language did not fall back to VIGIA_ONE_LANG")
+		t.Fatal("unknown language did not fall back to CENTRALIZA_LANG")
 	}
 	res, body := get(t, ts.URL+"/?lang=pt", "Accept-Language", "en")
 	if !strings.Contains(body, `lang="pt"`) {
@@ -202,7 +202,7 @@ func TestPanicIsContained(t *testing.T) {
 	}
 }
 
-// The container healthcheck must follow VIGIA_ONE_LISTEN, whatever form it takes.
+// The container healthcheck must follow CENTRALIZA_LISTEN, whatever form it takes.
 func TestHealthURL(t *testing.T) {
 	for listen, want := range map[string]string{
 		":8080":          "http://127.0.0.1:8080/healthz",
@@ -225,15 +225,15 @@ func TestConfig(t *testing.T) {
 	if c, err := loadConfigFrom(mapEnv(nil), false); err != nil || c.listen != ":8080" || c.lang != "en" {
 		t.Fatalf("defaults: %+v %v", c, err)
 	}
-	if _, err := loadConfigFrom(mapEnv(map[string]string{"VIGIA_ONE_LISTEN": "8080"}), false); err == nil {
-		t.Fatal("bad VIGIA_ONE_LISTEN accepted")
+	if _, err := loadConfigFrom(mapEnv(map[string]string{"CENTRALIZA_LISTEN": "8080"}), false); err == nil {
+		t.Fatal("bad CENTRALIZA_LISTEN accepted")
 	}
-	if _, err := loadConfigFrom(mapEnv(map[string]string{"VIGIA_ONE_LANG": "fr"}), false); err == nil {
+	if _, err := loadConfigFrom(mapEnv(map[string]string{"CENTRALIZA_LANG": "fr"}), false); err == nil {
 		t.Fatal("bad lang accepted")
 	}
 }
 
-// TestFamily: the look follows VIGIA_ONE_FAMILY (VISUAL.md): the accent and the "part of" link.
+// TestFamily: the look follows CENTRALIZA_FAMILY (VISUAL.md): the accent and the "part of" link.
 func TestFamily(t *testing.T) {
 	for fam, link := range map[string]string{"bolha": "https://bolha.io", "gcn": "https://gutocarvalho.net"} {
 		w := newWorld(t, fam)
@@ -245,11 +245,11 @@ func TestFamily(t *testing.T) {
 		}
 	}
 	for _, v := range []string{"bolha", "gcn"} {
-		if _, err := loadConfigFrom(mapEnv(map[string]string{"VIGIA_ONE_FAMILY": v}), false); err != nil {
+		if _, err := loadConfigFrom(mapEnv(map[string]string{"CENTRALIZA_FAMILY": v}), false); err != nil {
 			t.Errorf("family %s: %v", v, err)
 		}
 	}
-	if _, err := loadConfigFrom(mapEnv(map[string]string{"VIGIA_ONE_FAMILY": "blue"}), false); err == nil {
+	if _, err := loadConfigFrom(mapEnv(map[string]string{"CENTRALIZA_FAMILY": "blue"}), false); err == nil {
 		t.Error("family blue should fail")
 	}
 }

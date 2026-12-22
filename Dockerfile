@@ -8,16 +8,16 @@ COPY internal ./internal
 COPY templates ./templates
 COPY assets ./assets
 ARG BUILD=dev
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.build=${BUILD}" -o /vigia-one .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.build=${BUILD}" -o /centraliza .
 
 # --- runtime -----------------------------------------------------------------
 # distroless static: no shell, ca-certs and a nonroot user.
 FROM gcr.io/distroless/static-debian12:nonroot
-COPY --from=build /vigia-one /vigia-one
+COPY --from=build /centraliza /centraliza
 USER 65532:65532
-# Local accounts (and the SQLite file when VIGIA_ONE_DB is not set): mount a volume here.
-ENV VIGIA_ONE_DATA_DIR=/data
+# Local accounts (and the SQLite file when CENTRALIZA_DB is not set): mount a volume here.
+ENV CENTRALIZA_DATA_DIR=/data
 EXPOSE 8080
-# -healthcheck follows VIGIA_ONE_LISTEN, so changing the port keeps the check right.
-HEALTHCHECK --interval=30s --timeout=3s --retries=3 CMD ["/vigia-one", "-healthcheck"]
-ENTRYPOINT ["/vigia-one"]
+# -healthcheck follows CENTRALIZA_LISTEN, so changing the port keeps the check right.
+HEALTHCHECK --interval=30s --timeout=3s --retries=3 CMD ["/centraliza", "-healthcheck"]
+ENTRYPOINT ["/centraliza"]

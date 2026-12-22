@@ -1,18 +1,18 @@
 openapi: 3.1.0
 info:
-  title: vigia-one invitations service
+  title: centraliza invitations service
   version: "1"
   description: |
     Internal service (decision 0003): who has a role of the project vigia in an organization
     of the central sign-in, invitations, role changes and removals. Its only caller is the
-    vigia-one platform, with one Bearer token. Every request names the person acting in
+    centraliza platform, with one Bearer token. Every request names the person acting in
     X-Actor ("oidc:<central user id>"); the service asks the central what that person holds
     in the organization now, and refuses anyone who is not an owner, an admin or one of its
     own global administrators. An admin gives admin, editor and viewer; only an owner gives,
     changes or takes away the owner role; nobody changes their own role; an organization
     keeps at least one owner.
 servers:
-  - url: http://vigia-one-invites:8080
+  - url: http://centraliza-invites:8080
 components:
   securitySchemes:
     bearer:

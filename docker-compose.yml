@@ -1,47 +1,47 @@
-# vigia with what it needs on one host: PostgreSQL and the invitations service. The sign-in
+# centraliza with what it needs on one host: PostgreSQL and the invitations service. The sign-in
 # (Zitadel) runs elsewhere. Step by step: README > Install.
 #
 #   cp .env.example .env                    # passwords, image, port (this file reads it)
-#   mkdir -p config && cp config.example.yaml config/vigia.yaml   # the platform's settings
-#   cp vigia.env.example vigia.env          # the platform's secrets
-#   cp invites.env.example invites.env      # the invitations service's settings (optional)
+#   mkdir -p config && cp config.example.yaml config/centraliza.yaml   # every setting, both processes
+#   cp panel.env.example panel.env          # the panel's secrets
+#   cp invites.env.example invites.env      # the invitations service's secrets (optional)
 #   docker compose up -d
 #
-# Put vigia behind your HTTPS reverse proxy (127.0.0.1:8080 by default): the sign-in cookie
-# needs HTTPS. The invitations service has no published port: only vigia reaches it.
+# Put centraliza behind your HTTPS reverse proxy (127.0.0.1:8080 by default): the sign-in cookie
+# needs HTTPS. The invitations service has no published port: only the panel reaches it.
 # PostgreSQL creates the database and role on first boot only (an empty volume).
 #
 # To try everything on one machine, Zitadel included: examples/stack (./start.sh).
 services:
-  vigia:
-    image: ${VIGIA_ONE_IMAGE:-registry.gutocarvalho.net/images/vigia-one:latest}
+  centraliza:
+    image: ${CENTRALIZA_IMAGE:-registry.gutocarvalho.net/images/centraliza:latest}
     # build: .              # to build from this checkout instead of pulling the image
     restart: unless-stopped
-    env_file: vigia.env
+    env_file: panel.env
     environment:
       # built from .env, so the passwords live in one place
-      VIGIA_ONE_DB: postgres://vigia_one:${VIGIA_DB_PASSWORD:?set VIGIA_DB_PASSWORD in .env}@postgres:5432/vigia_one?sslmode=disable
-      VIGIA_ONE_INVITES_TOKEN: ${INVITES_TOKEN:-}
-      VIGIA_ONE_DATA_DIR: /data
-      VIGIA_ONE_CONFIG: /config/vigia.yaml
+      CENTRALIZA_DB: postgres://vigia_one:${VIGIA_DB_PASSWORD:?set VIGIA_DB_PASSWORD in .env}@postgres:5432/vigia_one?sslmode=disable
+      CENTRALIZA_INVITES_TOKEN: ${INVITES_TOKEN:-}
+      CENTRALIZA_DATA_DIR: /data
+      CENTRALIZA_CONFIG: /config/centraliza.yaml
     volumes:
       - data:/data   # API tokens (tokens.json); local accounts with sign_in.type: local
-      # vigia.yaml (every setting that is not a secret): the directory, so a file replaced by
-      # rename is seen; readable by 65532
+      # centraliza.yaml (every setting that is not a secret): the directory, so a file replaced
+      # by rename is seen; readable by 65532
       - ./config:/config:ro
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 128m
     ports:
-      - "127.0.0.1:${VIGIA_ONE_PORT:-8080}:8080"
+      - "127.0.0.1:${CENTRALIZA_PORT:-8080}:8080"
     networks: [default, db]
     depends_on:
-      vigia-data: {condition: service_completed_successfully}
+      centraliza-data: {condition: service_completed_successfully}
       postgres: {condition: service_healthy}
 
   # gives the data volume to the user the image runs as (distroless nonroot, 65532)
-  vigia-data:
+  centraliza-data:
     image: busybox:1.37
     command: ["chown", "65532:65532", "/data"]
     volumes:
@@ -50,17 +50,20 @@ services:
     restart: "no"
 
   # People (decision 0003, optional): the only holder of the central's machine token. On by
-  # default through COMPOSE_PROFILES=invites in .env; vigia uses it when vigia.yaml sets
-  # invites.url: http://invites:8080.
+  # default through COMPOSE_PROFILES=invites in .env; the panel uses it when centraliza.yaml sets
+  # invites.url: http://invites:8080. Its settings are invites_service in the same file.
   invites:
-    image: ${VIGIA_ONE_IMAGE:-registry.gutocarvalho.net/images/vigia-one:latest}
+    image: ${CENTRALIZA_IMAGE:-registry.gutocarvalho.net/images/centraliza:latest}
     profiles: [invites]
     command: ["invites"]
     restart: unless-stopped
     env_file: invites.env
     environment:
-      VIGIA_ONE_LISTEN: ":8080"
-      VIGIA_ONE_INVITES_TOKEN: ${INVITES_TOKEN:?set INVITES_TOKEN in .env, or remove invites from COMPOSE_PROFILES}
+      CENTRALIZA_LISTEN: ":8080"
+      CENTRALIZA_CONFIG: /config/centraliza.yaml
+      CENTRALIZA_INVITES_TOKEN: ${INVITES_TOKEN:?set INVITES_TOKEN in .env, or remove invites from COMPOSE_PROFILES}
+    volumes:
+      - ./config:/config:ro
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -87,7 +90,7 @@ services:
 networks:
   default:
   db:
-    internal: true   # PostgreSQL talks only to vigia
+    internal: true   # PostgreSQL talks only to the panel
 
 volumes:
   data:

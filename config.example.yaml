@@ -1,20 +1,22 @@
-# vigia.yaml — every setting of the platform that is not a secret, in one file (decision 0010).
-# Copy it to vigia.yaml, set your values and point VIGIA_ONE_CONFIG at it: the server and the
-# vigia-one commands need it. Unknown keys are refused; an error names the key, never the value.
+# centraliza.yaml — every setting of the platform and of its invitations service that is not a
+# secret, in one file (decisions 0010, 0011). Copy it to config/centraliza.yaml, set your values and
+# point CENTRALIZA_CONFIG at it: the server, the centraliza commands and centraliza invites need it. Unknown keys are refused; an error names the key, never the value.
 #
 # Settings come only from this file: a key left out takes its default, never a variable. A
-# former setting variable (VIGIA_ONE_LANG, VIGIA_ONE_AUTH, ...) still in the environment refuses
-# the start, naming the variable and the key it moved to.
+# former setting variable (CENTRALIZA_LANG, VIGIA_ONE_AUTH, VIGIA_ONE_INVITES_PROJECT, ...) still in
+# the environment refuses the start, naming the variable and the key it moved to; so does a place or a secret still under
+# its 0.14 name (VIGIA_ONE_SECRET...: rename it to CENTRALIZA_<the same suffix>).
 #
-# Never here (the environment, vigia.env.example): VIGIA_ONE_LISTEN, VIGIA_ONE_DATA_DIR,
-# VIGIA_ONE_DB, VIGIA_ONE_CONFIG, the secrets (VIGIA_ONE_SECRET, VIGIA_ONE_AUTH_KEY, the client
-# secret, the invitations token) and the invitations service's own settings (vigia-one invites
-# reads only its variables). A key ending in _env names the variable that holds a secret: its
-# own (the default) or one outside VIGIA_ONE_*.
+# Never here (the environment: panel.env.example, invites.env.example): CENTRALIZA_LISTEN,
+# CENTRALIZA_DATA_DIR, CENTRALIZA_DB, CENTRALIZA_CONFIG and the secrets (CENTRALIZA_SECRET,
+# CENTRALIZA_AUTH_KEY, the client secret, the invitations token, the central's machine token). A
+# key ending in _env names the variable that holds a secret: its own (the default) or one outside
+# CENTRALIZA_*.
 #
 # The server reads the file again every 30 s. lang changes at once; anything else waits for a
 # restart (the log says which keys). A file that doesn't load is refused and the last good one
-# stays in use, across restarts too (kept in the database).
+# stays in use, across restarts too (kept in the database). The invitations service reads the
+# file only at start and refuses to start on one that doesn't load.
 
 # The public address, https (the sign-in cookies are Secure).
 base_url: https://vigia.example.org
@@ -31,9 +33,9 @@ trusted_proxies: [172.18.0.0/16]
 # People (decision 0003, optional): the invitations service. Without url, no people page.
 invites:
   url: http://invites:8080
-  token_env: VIGIA_ONE_INVITES_TOKEN     # the variable with the token both sides share
+  token_env: CENTRALIZA_INVITES_TOKEN    # the variable with the token both sides share
 
-# Sign-in (goweb auth): what the VIGIA_ONE_* sign-in variables held up to 0.13.
+# Sign-in (goweb auth).
 sign_in:
   type: oidc                             # oidc | local | mastodon
   # providers_file: /config/auth.yaml    # instead of type: goweb's file with several providers
@@ -42,7 +44,7 @@ sign_in:
   global_admins: ["oidc:000000000000000000"]  # oidc:<user id at the central>: every organization
   roles: []                              # Name=admin|editor|viewer; optional with org_roles_claim
   client_id: "<the OIDC app's clientId>"
-  client_secret_env: VIGIA_ONE_CLIENT_SECRET
+  client_secret_env: CENTRALIZA_CLIENT_SECRET
   oidc:
     issuer: https://id.example.org
     scopes: [openid, profile, email]
@@ -54,6 +56,26 @@ sign_in:
     prompt: login                        # login | select_account
   mastodon:
     instance: https://mastodon.example   # with type: mastodon
-  local:                                 # with type: local (VIGIA_ONE_AUTH_KEY in the environment)
+  local:                                 # with type: local (CENTRALIZA_AUTH_KEY in the environment)
     users_file: /data/users.json
     totp_level: admin                    # viewer | editor | admin | off
+
+# The invitations service (centraliza invites, decision 0003): its own container, reading this
+# same file; the panel ignores this section. Ids are the numbers Zitadel shows (README > Install,
+# step 2). Read at start only: restart the service after a change. Its secrets stay in its
+# environment (invites.env.example): the token invites.token_env names, and
+# CENTRALIZA_INVITES_CENTRAL_TOKEN, the central's machine token (never give it to the panel).
+invites_service:
+  # The central's API. Its public URL works; inside the central's own network use
+  # http://<api container>:8080 and set central_host to its public host name.
+  central_url: https://id.example.org
+  central_host: id.example.org
+  project: "100000000000000001"          # the vigia project's id
+  people_org: "100000000000000002"       # the people organization's id: new accounts go there
+  admin_org: "100000000000000003"        # the administrators' organization's id: never touched
+  login_url: https://id.example.org      # the invitation link goes to its login v2
+  global_admins: ["000000000000000000"]  # central user ids (as sign_in.global_admins, without oidc:)
+  source: oidc                           # the sign-in source of central accounts on the platform
+  app_name: vigia                        # the name in the e-mail
+  per_org_hour: 20                       # invitations per organization per hour
+  total_hour: 100                        # invitations in all per hour

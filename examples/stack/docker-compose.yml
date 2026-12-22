@@ -159,22 +159,22 @@ services:
       - ./state:/state
 
   vigia:
-    image: ${VIGIA_IMAGE:-registry.gutocarvalho.net/images/vigia-one:latest}
+    image: ${VIGIA_IMAGE:-registry.gutocarvalho.net/images/centraliza:latest}
     restart: unless-stopped
     profiles: [app]
     network_mode: service:edge
     env_file:
-      - path: state/vigia.env
+      - path: state/panel.env
         required: false
-    # only where it runs and the secrets: the settings are state/config/vigia.yaml, written by
-    # bootstrap.py (decision 0010), the client secret is state/vigia.env
+    # only where it runs and the secrets: the settings are state/config/centraliza.yaml, written
+    # by bootstrap.py (decisions 0010, 0011), the client secret is state/panel.env
     environment:
-      VIGIA_ONE_LISTEN: ":18180"
-      VIGIA_ONE_DATA_DIR: /data
-      VIGIA_ONE_CONFIG: /config/vigia.yaml
-      VIGIA_ONE_DB: postgres://vigia_one:${VIGIA_DB_PASSWORD}@db:5432/vigia_one?sslmode=disable
-      VIGIA_ONE_SECRET: ${VIGIA_SECRET:?set it in .env}
-      VIGIA_ONE_INVITES_TOKEN: ${INVITES_TOKEN:?set it in .env}
+      CENTRALIZA_LISTEN: ":18180"
+      CENTRALIZA_DATA_DIR: /data
+      CENTRALIZA_CONFIG: /config/centraliza.yaml
+      CENTRALIZA_DB: postgres://vigia_one:${VIGIA_DB_PASSWORD}@db:5432/vigia_one?sslmode=disable
+      CENTRALIZA_SECRET: ${VIGIA_SECRET:?set it in .env}
+      CENTRALIZA_INVITES_TOKEN: ${INVITES_TOKEN:?set it in .env}
     volumes:
       - vigia-data:/data
       - ./state/config:/config:ro
@@ -186,19 +186,21 @@ services:
 
   # the invitations service: the only holder of a token that changes the central
   invites:
-    image: ${VIGIA_IMAGE:-registry.gutocarvalho.net/images/vigia-one:latest}
+    image: ${VIGIA_IMAGE:-registry.gutocarvalho.net/images/centraliza:latest}
     restart: unless-stopped
     profiles: [app]
     command: ["invites"]
     env_file:
       - path: state/invites.env
         required: false
+    # its settings are invites_service in the same state/config/centraliza.yaml; its secrets the
+    # platform's token (below) and the central's machine token (state/invites.env)
     environment:
-      VIGIA_ONE_LISTEN: :8080
-      VIGIA_ONE_INVITES_TOKEN: ${INVITES_TOKEN}
-      VIGIA_ONE_INVITES_CENTRAL_URL: http://zitadel:8080
-      VIGIA_ONE_INVITES_CENTRAL_HOST: localhost:18181
-      VIGIA_ONE_INVITES_LOGIN_URL: http://localhost:18181
+      CENTRALIZA_LISTEN: :8080
+      CENTRALIZA_CONFIG: /config/centraliza.yaml
+      CENTRALIZA_INVITES_TOKEN: ${INVITES_TOKEN}
+    volumes:
+      - ./state/config:/config:ro
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

@@ -10,7 +10,7 @@ const langCookie = "vigia-one-lang"
 
 // translations holds every text the pages show, in pt and en. A key missing in one
 // language fails TestTextsInBothLanguages.
-// "{central}" stands for the central sign-in's host, from vigia.yaml's sign_in.oidc.issuer (withCentral).
+// "{central}" stands for the central sign-in's host, from centraliza.yaml's sign_in.oidc.issuer (withCentral).
 var translations = map[string]map[string]string{
 	"pt": {
 		"people":          "Pessoas",
@@ -64,7 +64,7 @@ var translations = map[string]map[string]string{
 		"role_editor":     "editor",
 		"role_viewer":     "leitura",
 		"installs":        "Instalações",
-		"installs_none":   "Nenhuma instalação ainda. Crie uma com vigia-one install add.",
+		"installs_none":   "Nenhuma instalação ainda. Crie uma com centraliza install add.",
 		"component":       "App",
 		"inst_name":       "Nome",
 		"last_seen":       "Último envio",
@@ -281,7 +281,7 @@ var translations = map[string]map[string]string{
 		"role_editor":     "editor",
 		"role_viewer":     "viewer",
 		"installs":        "Installations",
-		"installs_none":   "No installation yet. Create one with vigia-one install add.",
+		"installs_none":   "No installation yet. Create one with centraliza install add.",
 		"component":       "App",
 		"inst_name":       "Name",
 		"last_seen":       "Last report",
@@ -449,7 +449,7 @@ var translations = map[string]map[string]string{
 }
 
 // language picks pt or en: ?lang= (remembered in a cookie), then the cookie, then
-// the browser's Accept-Language, then vigia.yaml's lang (live).
+// the browser's Accept-Language, then centraliza.yaml's lang (live).
 func (s *server) language(w http.ResponseWriter, r *http.Request) string {
 	if l := r.URL.Query().Get("lang"); translations[l] != nil {
 		http.SetCookie(w, &http.Cookie{Name: langCookie, Value: l, Path: "/", MaxAge: 365 * 24 * 3600,

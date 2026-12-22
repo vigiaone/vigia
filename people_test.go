@@ -15,7 +15,7 @@ import (
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 )
 
-// Without VIGIA_ONE_INVITES_URL there is no people page and no link to it.
+// Without CENTRALIZA_INVITES_URL there is no people page and no link to it.
 func TestPeopleOff(t *testing.T) {
 	w := newWorld(t, "gcn")
 	w.install(t, "alfa", "registra")
@@ -34,7 +34,7 @@ func TestPeopleOff(t *testing.T) {
 func TestPeoplePage(t *testing.T) {
 	_, svc, _ := newInvitesWorld(t)
 	w := newWorldEnv(t, "gcn", func(string) map[string]string {
-		return map[string]string{"VIGIA_ONE_INVITES_URL": svc.URL, "VIGIA_ONE_INVITES_TOKEN": svcToken}
+		return map[string]string{"CENTRALIZA_INVITES_URL": svc.URL, "CENTRALIZA_INVITES_TOKEN": svcToken}
 	})
 	ctx := context.Background()
 	if err := w.st.orgs.Ensure(ctx, auth.Org{Slug: "alfa", Name: "Alfa", ProviderID: fcAlfa}, time.Now()); err != nil {
