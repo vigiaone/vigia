@@ -43,7 +43,7 @@ services:
 
   # gives the data volume to the user the image runs as (distroless nonroot, 65532)
   centraliza-data:
-    image: busybox:1.38
+    image: busybox:1.38@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
     command: ["chown", "65532:65532", "/data"]
     volumes:
       - data:/data
@@ -72,7 +72,7 @@ services:
     networks: [default]   # reaches the central; never the database
 
   postgres:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
