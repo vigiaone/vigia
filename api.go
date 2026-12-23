@@ -43,6 +43,7 @@ func (s *server) apiRoutes(mux *http.ServeMux) *api.Router {
 	r.Handle("GET /orgs/{org}/monitora", guard(s.apiOrg(s.apiMonitora)))
 	r.Handle("GET /orgs/{org}/atualiza", guard(s.apiOrg(s.apiAtualiza)))
 	r.Handle("GET /orgs/{org}/fareja", guard(s.apiOrg(s.apiFareja)))
+	r.Handle("GET /orgs/{org}/inspeciona", guard(s.apiOrg(s.apiInspeciona)))
 	r.Handle("GET /orgs/{org}/rastreia", guard(s.apiOrg(s.apiRastreia)))
 	r.Handle("GET /orgs/{org}/registra", guard(s.apiOrg(s.apiRegistra)))
 	return r
@@ -216,6 +217,25 @@ func (s *server) apiFareja(w http.ResponseWriter, r *http.Request, o auth.Org) {
 		out = append(out, apiFarejaForge{Name: f.Name, ReceivedAt: api.Time(f.Received), FarejaForge: f.FarejaForge})
 	}
 	api.JSON(w, http.StatusOK, map[string]any{"version": version, "org": orgRef(o), "forges": out})
+}
+
+type apiInspecionaCluster struct {
+	Name       string  `json:"name"`
+	ReceivedAt *string `json:"received_at"`
+	report.InspecionaCluster
+}
+
+func (s *server) apiInspeciona(w http.ResponseWriter, r *http.Request, o auth.Org) {
+	v, err := s.loadInspeciona(r.Context(), o.Slug)
+	if err != nil {
+		apiInternal(w, "inspeciona", err)
+		return
+	}
+	out := []apiInspecionaCluster{}
+	for _, c := range v.Clusters {
+		out = append(out, apiInspecionaCluster{Name: c.Name, ReceivedAt: api.Time(c.Received), InspecionaCluster: c.InspecionaCluster})
+	}
+	api.JSON(w, http.StatusOK, map[string]any{"version": version, "org": orgRef(o), "clusters": out})
 }
 
 type apiFinding struct {

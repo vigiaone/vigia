@@ -159,6 +159,35 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/Internal"}
+  /api/v1/orgs/{org}/inspeciona:
+    get:
+      tags: [reports]
+      operationId: getInspeciona
+      summary: The last collection inspeciona sent for each Kubernetes cluster (counts only)
+      description: >-
+        inspeciona sends after each cluster's collection, once a day. Counts only: which image or
+        workload is vulnerable, and to what, stays behind inspeciona's own panel. `clusters` is
+        empty until the first collection; at most 20, by name.
+      parameters:
+        - $ref: "#/components/parameters/org"
+      responses:
+        "200":
+          description: Each cluster's last collection.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, org, clusters]
+                properties:
+                  version: {type: string}
+                  org: {$ref: "#/components/schemas/OrgRef"}
+                  clusters:
+                    type: array
+                    items: {$ref: "#/components/schemas/InspecionaCluster"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/Internal"}
   /api/v1/orgs/{org}/atualiza:
     get:
       tags: [reports]
@@ -392,12 +421,12 @@ components:
       required: [id, component, name, instance, app_version, state, cadence, dropped, created_at, last_seen_at, revoked_at, panel_url]
       properties:
         id: {type: integer}
-        component: {type: string, enum: [monitora, atualiza, rastreia, registra, fareja]}
+        component: {type: string, enum: [monitora, atualiza, rastreia, registra, fareja, inspeciona]}
         name: {type: string, description: The name given when it was installed.}
         instance: {type: string, description: The name the app reports for itself.}
         app_version: {type: string, description: The app's version in its last report.}
         state: {type: string, enum: [active, quiet, never, revoked]}
-        cadence: {type: string, enum: [hourly, runs, every, news], description: "hourly (atualiza), runs (monitora, after every run), every (rastreia, after every check, every `every_hours`; fareja, a round of each forge every 24 h) or news (sends only when there is something new)."}
+        cadence: {type: string, enum: [hourly, runs, every, news], description: "hourly (atualiza), runs (monitora, after every run), every (rastreia, after every check, every `every_hours`; fareja and inspeciona, a round of each forge or cluster every 24 h) or news (sends only when there is something new)."}
         every_hours: {type: integer, description: "With cadence every: the app's schedule, a check every N hours."}
         dropped: {type: integer}
         created_at: {$ref: "#/components/schemas/TimeOrNull"}
@@ -473,6 +502,24 @@ components:
         by_kind: {type: object, additionalProperties: {type: integer}, description: "Open findings by kind (PE, BIN, PAT, WF, SCHED, REL, PKG, PAGES, HEAVY)."}
         pending_accounts: {type: integer}
         new_repos_7d: {type: integer}
+    InspecionaCluster:
+      type: object
+      required: [name, received_at, at, state, images, rebuild, unscanned, open, new, appeared, resolved]
+      properties:
+        name: {type: string, description: "The cluster's name in inspeciona's config file."}
+        received_at: {$ref: "#/components/schemas/TimeOrNull"}
+        at: {type: string, format: date-time, description: When the collection was stored or given up.}
+        state: {type: string, enum: [complete, partial, failed]}
+        first_collection: {type: boolean, description: "The cluster's first: what it found is baseline."}
+        not_read: {type: array, items: {type: string}, description: Kinds this collection could not read in full.}
+        images: {type: integer, description: Images in use.}
+        rebuild: {type: integer, description: "Of them, the organization's own with a fix for the system packages."}
+        unscanned: {type: integer, description: Workloads running without a vulnerability report.}
+        open: {type: integer, description: Findings open now.}
+        new: {type: integer, description: Open and not baseline.}
+        appeared: {type: integer, description: Findings that appeared in this collection.}
+        resolved: {type: integer, description: Findings over in this collection.}
+        by_kind: {type: object, additionalProperties: {type: object, additionalProperties: {type: integer}}, description: "Open findings by kind (VULN, SECRET, CONFIG, RBAC, NODE, COMPL) and severity (critical, high, medium, low, unknown)."}
     AtualizaRound:
       type: object
       required: [at, total, behind]

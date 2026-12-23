@@ -1,0 +1,37 @@
+{{template "head" .}}
+{{with .Inspeciona}}
+<section class="hero">
+  <p class="kicker"><a href="/{{$.Org.Slug}}/">{{$.Org.Name}}</a></p>
+  <h1>{{$.T.inspeciona}}</h1>
+  <p class="lede">{{$.T.inspeciona_lede}}</p>
+  {{template "panels" $}}
+</section>
+
+{{if not .Clusters}}<p class="small">{{$.T.inspeciona_none}}</p>{{else}}
+<div class="card ups">
+<table>
+  <thead><tr><th>{{$.T.i_cluster}}</th><th>{{$.T.i_collection}}</th><th>{{$.T.f_open}}</th><th>{{$.T.f_kinds}}</th><th>{{$.T.i_change}}</th><th>{{$.T.i_images}}</th></tr></thead>
+  <tbody>
+  {{range .Clusters}}
+    <tr>
+      <td class="img">{{.Name}}</td>
+      <td><span class="pill {{inspecionaStateClass .State}}">{{index $.T (print "ist_" .State)}}</span>{{if .FirstCollection}} <span class="pill info">{{$.T.i_first}}</span>{{end}}<br><span class="small">{{.At.UTC.Format "2006-01-02 15:04"}} UTC</span>{{if .NotRead}}<br><span class="small">{{$.T.i_not_read}} {{range $i, $k := .NotRead}}{{if $i}}, {{end}}{{or (index $.T (print "ik_" $k)) $k}}{{end}}</span>{{end}}</td>
+      <td class="v">{{.Open}}<br>{{if .Critical}}<span class="pill danger">{{.Critical}} {{$.T.i_critical}}</span> {{end}}{{if .High}}<span class="pill warn">{{.High}} {{$.T.i_high}}</span> {{end}}{{if .New}}<span class="pill accent">{{.New}} {{$.T.f_new}}</span>{{end}}</td>
+      <td class="where">{{range .Kinds}}{{if .N}}{{or (index $.T (print "ik_" .Kind)) .Kind}}: {{.N}}{{if .Critical}} <span class="small">({{.Critical}} {{$.T.i_critical}})</span>{{end}}<br>{{end}}{{end}}</td>
+      <td class="v">{{.Appeared}} {{$.T.i_appeared}}<br>{{.Resolved}} {{$.T.i_resolved}}</td>
+      <td class="v">{{.Images}}{{if .Rebuild}}<br><span class="pill warn">{{.Rebuild}} {{$.T.i_rebuild}}</span>{{end}}{{if .Unscanned}}<br><span class="small">{{.Unscanned}} {{$.T.i_unscanned}}</span>{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+
+<div class="cat"><h2>{{$.T.legend}}</h2><div class="rule"></div></div>
+<dl class="legend">
+  <div><dt><span class="pill accent">{{$.T.f_new}}</span></dt><dd>{{$.T.lg_i_new}}</dd></div>
+  <div><dt><span class="pill warn">{{$.T.i_rebuild}}</span></dt><dd>{{$.T.lg_i_rebuild}}</dd></div>
+  <div><dt><span class="pill warn">{{$.T.ist_partial}}</span> <span class="pill danger">{{$.T.ist_failed}}</span></dt><dd>{{$.T.lg_i_state}}</dd></div>
+</dl>
+{{end}}
+{{end}}
+{{template "foot" .}}

@@ -72,6 +72,9 @@ func installState(in installation, now time.Time, everyHours int) (state, cadenc
 	if in.Component == "fareja" { // a round of each forge every day: quiet after two missed
 		cadence, quiet, scheduled = "every", (2*farejaEveryHours+1)*time.Hour, true
 	}
+	if in.Component == "inspeciona" { // a collection of each cluster every day: the same
+		cadence, quiet, scheduled = "every", (2*inspecionaEveryHours+1)*time.Hour, true
+	}
 	switch {
 	case !in.RevokedAt.IsZero():
 		return "revoked", cadence
@@ -114,15 +117,16 @@ var funcs = map[string]any{
 		}
 		return ""
 	},
-	"longDate":         longDate,
-	"weekday":          weekday,
-	"clock":            func(t time.Time) string { return t.In(saoPaulo).Format("15:04") },
-	"pick":             pick,
-	"dict":             dict,
-	"score":            func(s float64) string { return strconv.FormatFloat(s, 'f', 1, 64) },
-	"scoreClass":       scoreClass,
-	"levelClass":       levelClass,
-	"farejaStateClass": farejaStateClass,
+	"longDate":             longDate,
+	"weekday":              weekday,
+	"clock":                func(t time.Time) string { return t.In(saoPaulo).Format("15:04") },
+	"pick":                 pick,
+	"dict":                 dict,
+	"score":                func(s float64) string { return strconv.FormatFloat(s, 'f', 1, 64) },
+	"scoreClass":           scoreClass,
+	"levelClass":           levelClass,
+	"farejaStateClass":     farejaStateClass,
+	"inspecionaStateClass": inspecionaStateClass,
 	"date": func(t time.Time) string {
 		if t.IsZero() {
 			return ""
@@ -183,6 +187,9 @@ func (s *server) loadInstalls(ctx context.Context, org string, now time.Time) ([
 			v.Every = every
 			if in.Component == "fareja" {
 				v.Every = farejaEveryHours
+			}
+			if in.Component == "inspeciona" {
+				v.Every = inspecionaEveryHours
 			}
 		}
 		if !in.LastSeenAt.IsZero() {

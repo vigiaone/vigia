@@ -107,6 +107,21 @@ and in the worker's `worker.env` (only the worker sends): `VIGIA_CENTRAL_TOKEN=<
 Restart the worker; its log says `report: sending to https://vigia.example.org`. Each forge's
 next round sends its summary: counts only, never a repository, an account or a finding's text.
 
+### inspeciona
+
+inspeciona 0.3.0 or later. In `inspeciona.yaml`:
+
+```yaml
+vigia_central:
+  url: https://vigia.example.org
+  token_env: VIGIA_CENTRAL_TOKEN
+instance: inspeciona (office)
+```
+
+and in the worker's `worker.env` (only the worker sends): `VIGIA_CENTRAL_TOKEN=<token>`.
+Restart the worker; its log says `report: sending to https://vigia.example.org`. Each cluster's
+next collection sends its summary: counts only, never an image, a workload or a CVE.
+
 ### The panel link
 
 Each module page in vigia can link the app's own panel, where alerts and notifications are

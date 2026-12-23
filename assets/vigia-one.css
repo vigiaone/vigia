@@ -110,6 +110,7 @@ form.invite input{min-width:18rem}
 .pill.comp-atualiza{--c:var(--warn)}
 .pill.comp-monitora{--c:var(--ok)}
 .pill.comp-fareja{--c:var(--danger)}
+.pill.comp-inspeciona{--c:var(--info)}
 @media (max-width:760px){.ins table{min-width:560px}}
 /* monitora: what is not OK, as monitora's own panel */
 .probs{padding:0;overflow-x:auto}

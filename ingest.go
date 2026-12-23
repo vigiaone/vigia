@@ -32,11 +32,12 @@ import (
 // kinds: what each component sends and how its data is checked. A check returns an error
 // when the item can never be valid (it goes in bad_items).
 var kinds = map[string]map[string]func(json.RawMessage) error{
-	"registra": {report.KindRegistraRound: checkRegistraRound},
-	"atualiza": {report.KindAtualizaRound: checkAtualizaRound},
-	"rastreia": {report.KindRastreiaFinding: checkRastreiaFinding, report.KindRastreiaRound: checkRastreiaRound},
-	"monitora": {report.KindMonitoraStatus: checkMonitoraStatus},
-	"fareja":   {report.KindFarejaForge: checkFarejaForge},
+	"registra":   {report.KindRegistraRound: checkRegistraRound},
+	"atualiza":   {report.KindAtualizaRound: checkAtualizaRound},
+	"rastreia":   {report.KindRastreiaFinding: checkRastreiaFinding, report.KindRastreiaRound: checkRastreiaRound},
+	"monitora":   {report.KindMonitoraStatus: checkMonitoraStatus},
+	"fareja":     {report.KindFarejaForge: checkFarejaForge},
+	"inspeciona": {report.KindInspecionaCluster: checkInspecionaCluster},
 }
 
 func strictDecode(data json.RawMessage, into any) error {

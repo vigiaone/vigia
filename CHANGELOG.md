@@ -5,6 +5,16 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.5.0 — 2026-12-22
+
+### Added
+- inspeciona reports here: the component `inspeciona` (installations with `centraliza install add
+  <org> inspeciona ...`), its kind `cluster` (goweb 0.37.0, one item per Kubernetes cluster, each
+  collection replacing the one before, checked strictly) and the `/<org>/inspeciona` page: open
+  findings by kind and severity, what appeared and was resolved, images to rebuild, and the link
+  to inspeciona's own panel. Counts only: no image, workload or CVE. Also
+  `GET /api/v1/orgs/{org}/inspeciona`. An inspeciona that has not sent for two days shows as quiet.
+
 ## 1.4.0 — 2026-12-22
 
 ### Added
