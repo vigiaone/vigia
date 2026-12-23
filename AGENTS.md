@@ -65,6 +65,7 @@ whose settings are `invites_service:` in the same file). The whole stack with a 
 | `server_test.go` | headers, pages, release notes, languages, panics, healthcheck, family |
 | `.gitlab-ci.yml` | shared security stage + tests on both databases + image build on `main` |
 | `Dockerfile`, `docker-compose.yml`, `contrib/initdb/` | how it runs: vigia, `invites` and PostgreSQL (database and role made on first boot); the install steps are the README's |
+| `deploy/k8s.yaml` | the example for Kubernetes, to copy into the repository that deploys; change it with the README; `k8s-invites.yaml`: the invitations service |
 | `.env.example`, `panel.env.example`, `invites.env.example` | the compose's values (passwords, image, port, profiles), the panel's environment and the invitations service's (where each runs and its secrets) |
 | `docs/zitadel.md`, `docs/integration.md` | guides: installing the sign-in, connecting the apps (example names only) |
 | `examples/stack/` | the whole stack on localhost (`./start.sh`): compose, `bootstrap.py` (what vigia needs at Zitadel), demo data. Run it after changing sign-in, invitations or the env |

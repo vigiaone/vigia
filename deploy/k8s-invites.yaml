@@ -1,0 +1,91 @@
+# The invitations service of centraliza (optional; docs/zitadel.md). Apply it beside k8s.yaml.
+#
+# Before it, in the same namespace:
+#   ConfigMap centraliza-config   the platform's own, with the section invites and its address:
+#                                 http://centraliza-invites:8080
+#   Secret    centraliza-invites  CENTRALIZA_INVITES_TOKEN (the same value in centraliza-panel) and
+#                                 CENTRALIZA_INVITES_CENTRAL_TOKEN (invites.env.example)
+#
+# It holds the token that can invite people, so only the platform's pods reach it: the
+# NetworkPolicy below needs a network plugin that enforces them. No route, never.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: centraliza-invites
+  labels: { app: centraliza-invites }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: { app: centraliza-invites }
+  template:
+    metadata:
+      labels: { app: centraliza-invites }
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      # imagePullSecrets: [{ name: regcred }] # when your registry asks for a login
+      containers:
+      - name: centraliza-invites
+        image: registry.gutocarvalho.net/images/centraliza:X.Y.Z-BUILD
+        args: [invites]
+        env:
+        - { name: CENTRALIZA_LISTEN, value: ":8080" }
+        - { name: CENTRALIZA_CONFIG, value: /config/centraliza.yaml }
+        envFrom:
+        - secretRef: { name: centraliza-invites }
+        ports:
+        - { name: http, containerPort: 8080 }
+        startupProbe:
+          httpGet: { path: /livez, port: http }
+          periodSeconds: 2
+          timeoutSeconds: 2
+          failureThreshold: 30
+        readinessProbe:
+          httpGet: { path: /readyz, port: http }
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        livenessProbe:
+          httpGet: { path: /livez, port: http }
+          periodSeconds: 20
+          timeoutSeconds: 3
+          failureThreshold: 3
+        resources:
+          requests: { cpu: 10m, memory: 16Mi }
+          limits: { memory: 64Mi }
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: { drop: [ALL] }
+        volumeMounts:
+        - { name: config, mountPath: /config, readOnly: true }
+      volumes:
+      - name: config
+        configMap: { name: centraliza-config }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: centraliza-invites }
+spec:
+  selector: { app: centraliza-invites }
+  ports:
+  - { name: http, port: 8080, targetPort: http }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: centraliza-invites }
+spec:
+  podSelector: { matchLabels: { app: centraliza-invites } }
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - podSelector: { matchLabels: { app: centraliza } }
+    ports: [{ port: 8080, protocol: TCP }]

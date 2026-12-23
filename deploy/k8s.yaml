@@ -1,0 +1,111 @@
+# centraliza on Kubernetes: the platform in two replicas. Copy it to
+# the repository that deploys, pin the image to X.Y.Z-BUILD and apply it to your namespace. Not in
+# here: PostgreSQL, the route (Ingress or HTTPRoute, with TLS) and a NetworkPolicy.
+#
+# Before it, in the same namespace:
+#   ConfigMap centraliza-config   centraliza.yaml from config.example.yaml, trusted_proxies = your pod network
+#                                 (and auth.yaml, when providers_file names it)
+#   Secret    centraliza-panel    CENTRALIZA_SECRET, CENTRALIZA_CLIENT_SECRET and the rest of
+#                                 panel.env.example; CENTRALIZA_INVITES_TOKEN only with invites
+#   Secret    centraliza-db       CENTRALIZA_DB, the postgres:// DSN (not SQLite: the pods share it)
+#   Secret    centraliza-auth-db  CENTRALIZA_AUTH_DB, DSN of the role vigia_one_auth (README > Several replicas)
+#
+# The invitations service is optional and apart: k8s-invites.yaml.
+#
+# First account, when the config has local accounts:
+#   kubectl exec -it deploy/centraliza -- /centraliza user add ana admin
+#
+# The probes: /livez says the process answers, /readyz that it can take requests (the database
+# answers and the pod is not stopping). Never /readyz as livenessProbe: a database that is down
+# would restart every pod, and a restart does not bring it back.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: centraliza
+  labels: { app: centraliza }
+spec:
+  # Without CENTRALIZA_AUTH_DB the sign-in data is in files: 1 replica, Recreate and a volume.
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } # the new pod answers before an old one goes
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: { app: centraliza }
+  template:
+    metadata:
+      labels: { app: centraliza }
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30 # it takes up to 25 s: 5 unready, 20 for the requests in flight
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      # imagePullSecrets: [{ name: regcred }] # when your registry asks for a login
+      topologySpreadConstraints: # not both on one node, when there is a choice
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector: { matchLabels: { app: centraliza } }
+      containers:
+      - name: centraliza
+        image: registry.gutocarvalho.net/images/centraliza:X.Y.Z-BUILD
+        env:
+        - { name: CENTRALIZA_CONFIG, value: /config/centraliza.yaml }
+        - { name: CENTRALIZA_DATA_DIR, value: /tmp } # nothing is kept there: with CENTRALIZA_AUTH_DB it is in the database
+        envFrom:
+        - secretRef: { name: centraliza-panel }
+        - secretRef: { name: centraliza-db }
+        - secretRef: { name: centraliza-auth-db }
+        ports:
+        - { name: http, containerPort: 8080 }
+        # - { name: metrics, containerPort: 9090 } # with metrics.listen ":9090" in the file; not on the route
+        startupProbe:
+          httpGet: { path: /livez, port: http }
+          periodSeconds: 2
+          timeoutSeconds: 2
+          failureThreshold: 30
+        readinessProbe:
+          httpGet: { path: /readyz, port: http }
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        livenessProbe:
+          httpGet: { path: /livez, port: http }
+          periodSeconds: 20
+          timeoutSeconds: 3
+          failureThreshold: 3
+        resources:
+          requests: { cpu: 10m, memory: 32Mi }
+          limits: { memory: 128Mi }
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: { drop: [ALL] }
+        volumeMounts:
+        - { name: config, mountPath: /config, readOnly: true } # the folder, not subPath: a changed file is seen
+        - { name: tmp, mountPath: /tmp }
+      volumes:
+      - name: config
+        configMap: { name: centraliza-config }
+      - name: tmp
+        emptyDir: { sizeLimit: 16Mi }
+---
+# a node being drained takes one panel at a time
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: centraliza }
+spec:
+  minAvailable: 1
+  selector: { matchLabels: { app: centraliza } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: centraliza }
+spec:
+  selector: { app: centraliza }
+  ports:
+  - { name: http, port: 80, targetPort: http }

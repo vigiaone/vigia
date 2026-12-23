@@ -374,7 +374,14 @@ and `CENTRALIZA_INVITES_CENTRAL_TOKEN`. Its contract is
 vigia, Zitadel, the invitations service, PostgreSQL and a mail catcher on localhost, makes the
 Zitadel objects of step 2 and a demo organization. For trying and developing, not production.
 
-**Containers by hand or Kubernetes.** The image runs as the platform with no command and as the
+**Kubernetes.** [`deploy/k8s.yaml`](deploy/k8s.yaml) has the platform in two replicas, with
+their probes (`/livez`, `/readyz`), limits and a `PodDisruptionBudget`. Its first lines list the ConfigMap and the
+Secrets it expects; you provide PostgreSQL and the route. The accounts and sessions are in the
+database ([Several replicas](#several-replicas)), so no volume is needed. The invitations
+service is apart, in [`deploy/k8s-invites.yaml`](deploy/k8s-invites.yaml), with a `NetworkPolicy` that lets only
+the platform reach it.
+
+**Containers by hand.** The image runs as the platform with no command and as the
 invitations service with `invites`. Give the platform a writable volume at `/data` owned by
 65532, a PostgreSQL database it owns, `centraliza.yaml` in a read-only directory and the
 variables above; give the service the same directory, its three variables, no published
