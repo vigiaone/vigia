@@ -5,6 +5,14 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.6.0 — 2026-12-23
+
+### Added
+- The platform can run more than one replica: with `CENTRALIZA_AUTH_DB` the API tokens, ended
+  sessions, local accounts and failed sign-ins are in a database instead of files. What the files
+  hold is taken in at the first start. Without the variable nothing changes. The invitations
+  service still runs as one.
+
 ## 1.5.0 — 2026-12-22
 
 ### Added

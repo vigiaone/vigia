@@ -328,6 +328,7 @@ seen. `centraliza invites` reads its `invites_service:` section of the same file
 | `CENTRALIZA_CONFIG` | | the `centraliza.yaml` file (required) |
 | `CENTRALIZA_LISTEN` | `:8080` | address to listen on (`host:port` or `:port`); the healthcheck follows it |
 | `CENTRALIZA_DATA_DIR` | `data` (`/data` in the image) | API tokens (`tokens.json`), ended sessions (`sessions.json`), local accounts, and the SQLite file when `CENTRALIZA_DB` is not set; must be writable |
+| `CENTRALIZA_AUTH_DB` | | API tokens, ended sessions and local accounts in a database instead of the data directory, for [several replicas](#several-replicas) |
 | `CENTRALIZA_DB` | `<DATA_DIR>/vigia-one.db` | a `postgres://` DSN, or a SQLite file; `centraliza.yaml`'s last good copy is kept there |
 | `CENTRALIZA_SECRET` | | the cookie secret (32+ characters) |
 | `CENTRALIZA_CLIENT_SECRET` | | the OIDC app's secret (or the variable `sign_in.client_secret_env` names) |
@@ -380,6 +381,26 @@ variables above; give the service the same directory, its three variables, no pu
 port and only the platform as client. [docs/zitadel.md](docs/zitadel.md#5-the-invitations-service-optional)
 shows the service with `docker run`.
 
+#### Several replicas
+
+The platform can run more than once when `CENTRALIZA_DB` is PostgreSQL and nothing it needs is in
+its folder. Give the sign-in data a role and a schema of its own and set `CENTRALIZA_AUTH_DB`:
+
+```sql
+CREATE ROLE vigia_one_auth LOGIN PASSWORD '...';
+GRANT CONNECT ON DATABASE vigia_one TO vigia_one_auth;
+\c vigia_one
+CREATE SCHEMA auth AUTHORIZATION vigia_one_auth;
+ALTER ROLE vigia_one_auth SET search_path = auth;
+```
+
+`CENTRALIZA_AUTH_DB=postgres://vigia_one_auth:...@postgres:5432/vigia_one?sslmode=disable`. Start
+one first, with `CENTRALIZA_DATA_DIR` still mounted and the old one stopped: it takes in the
+accounts, tokens and ended sessions it finds there, and from then on uses only the database. The
+files stay as they were: going back to them brings back an account disabled or a token revoked
+since. An installation's limit of 120 batches a minute is counted by each replica. The invitations
+service stays at one ([decision 0003](docs/decisions/0003-invitations.md)).
+
 **From source.** `go build -o centraliza .`, then run it with `CENTRALIZA_CONFIG` pointing at a
 `centraliza.yaml` and the variables above (without `CENTRALIZA_DB` it uses a SQLite file in the data
 directory).
@@ -416,7 +437,7 @@ docker compose exec centraliza /centraliza token revoke <id>
 | `read` (every token) | call the API's routes |
 | `org:<slug>` | read that organization; one per organization (a token with none is refused when made) |
 
-The tokens are in `<CENTRALIZA_DATA_DIR>/tokens.json` (hashes only).
+The tokens are in `<CENTRALIZA_DATA_DIR>/tokens.json`, or in the database of `CENTRALIZA_AUTH_DB` (hashes only).
 
 ### Endpoints
 

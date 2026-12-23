@@ -6,7 +6,8 @@ import (
 )
 
 // rateLimit allows each key a number of requests per minute (one installation's batches): a
-// client with a bug cannot fill the database. A fixed window is enough here.
+// client with a bug cannot fill the database. A fixed window is enough here, and so is each
+// replica counting for itself.
 type rateLimit struct {
 	mu     sync.Mutex
 	perMin int

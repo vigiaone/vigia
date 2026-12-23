@@ -88,6 +88,21 @@ func newWorldEnv(t *testing.T, family string, more func(dir string) map[string]s
 	path := filepath.Join(dir, "centraliza.yaml")
 	writeAtomic(t, path, settingsYAML(settings))
 	t.Setenv("CENTRALIZA_CONFIG", path)
+	return startWorld(t, &world{ts: ts, dir: dir, settings: settings, config: path})
+}
+
+// replica is a second server on the same file, environment and databases, with its own
+// connections. It answers as if behind the same address.
+func (w *world) replica(t *testing.T) *world {
+	t.Helper()
+	ts := httptest.NewUnstartedServer(nil)
+	ts.StartTLS()
+	t.Cleanup(ts.Close)
+	return startWorld(t, &world{ts: ts, dir: w.dir, settings: w.settings, config: w.config})
+}
+
+func startWorld(t *testing.T, w *world) *world {
+	t.Helper()
 	cfg, st, _, err := startConfig()
 	if err != nil {
 		t.Fatal(err)
@@ -103,9 +118,10 @@ func newWorldEnv(t *testing.T, family string, more func(dir string) map[string]s
 	}
 	// a request with a token records its last use in the background: wait for that write
 	// before TempDir removes the directory (registered after TempDir, so it runs first)
+	t.Cleanup(s.close)
 	t.Cleanup(s.tokens.Wait)
-	ts.Config.Handler = s.routes()
-	return &world{ts: ts, s: s, st: st, dir: dir, settings: settings, config: path}
+	w.ts.Config.Handler, w.s, w.st = s.routes(), s, st
+	return w
 }
 
 // with is the world's settings changed by over (an empty value removes one), as centraliza.yaml.

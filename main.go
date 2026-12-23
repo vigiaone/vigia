@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/auth/authdb"
 )
 
 //go:embed templates/*.html
@@ -48,6 +49,7 @@ type config struct {
 	family  string         // bolha (yellow) or gcn (red): the look, see VISUAL.md
 	dataDir string         // local accounts (CENTRALIZA_AUTH=local), and the SQLite file when db is not set
 	db      string         // a postgres:// DSN, or a SQLite file path (default <dataDir>/vigia-one.db)
+	authDB  string         // CENTRALIZA_AUTH_DB: accounts, tokens and ended sessions in a database (several replicas)
 	auth    auth.Config
 	// the invitations service (decision 0003); both empty = no people page
 	invitesURL, invitesToken string
@@ -93,6 +95,7 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 	if err := c.metrics.Check(); err != nil {
 		return c, err
 	}
+	c.authDB = strings.TrimSpace(get(authDBEnv))
 	c.db = env("CENTRALIZA_DB", filepath.Join(c.dataDir, "vigia-one.db"))
 	if c.family != "bolha" && c.family != "gcn" {
 		return c, fmt.Errorf("CENTRALIZA_FAMILY must be bolha or gcn, got %q", c.family)
@@ -131,6 +134,24 @@ func authConfig(getenv func(string) string, dataDir string) (auth.Config, error)
 	}
 	ac.App = "vigia-one" // cookie and token names: the prefix lowercased has an underscore
 	return ac, nil
+}
+
+// authDBEnv names the sign-in database; it holds a password, so a variable.
+const authDBEnv = "CENTRALIZA_AUTH_DB"
+
+// signInDB puts the accounts, API tokens, ended sessions and failed sign-ins in target
+// (CENTRALIZA_AUTH_DB) when it is set, so several replicas answer as one (decision 0012);
+// without it they stay in the data directory. What the files hold comes in the first time. The
+// server and the user and token commands all go through here. Call close when done.
+func signInDB(target string, ac *auth.Config, t *auth.Tokens) (close func(), err error) {
+	if target == "" {
+		return func() {}, nil
+	}
+	d, err := authdb.Setup(target, ac, t)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", authDBEnv, err)
+	}
+	return func() { d.SQL.Close() }, nil
 }
 
 // localProvider is ac's local accounts provider, if it has one.
@@ -242,6 +263,7 @@ func main() {
 	if err != nil {
 		logkit.Fatal(err)
 	}
+	defer s.close()
 	m := s.newMetrics()
 	srv := &http.Server{
 		Addr:              cfg.listen,
@@ -340,6 +362,11 @@ func runCommand(args []string, stdin io.Reader, out io.Writer) error {
 			return errors.New("no local accounts in this sign-in (sign_in.type: local, or a local provider in sign_in.providers_file): accounts are managed at the provider")
 		}
 		l.Tokens = cfg.apiTokens() // deleting or disabling an account revokes its web tokens
+		closeAuth, err := signInDB(cfg.authDB, &ac, l.Tokens)
+		if err != nil {
+			return err
+		}
+		defer closeAuth()
 		return l.CLI().Run(args[1:], stdin, out)
 	}
 	ctx, now := context.Background(), time.Now()
@@ -347,7 +374,13 @@ func runCommand(args []string, stdin io.Reader, out io.Writer) error {
 		if err := checkTokenOrgs(ctx, st, args[1:]); err != nil {
 			return err
 		}
-		return auth.RunTokenCLI(cfg.apiTokens(), args[1:], out)
+		t := cfg.apiTokens()
+		closeAuth, err := signInDB(cfg.authDB, &auth.Config{}, t)
+		if err != nil {
+			return err
+		}
+		defer closeAuth()
+		return auth.RunTokenCLI(t, args[1:], out)
 	}
 	sub := ""
 	if len(args) > 1 {

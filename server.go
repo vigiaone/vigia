@@ -27,6 +27,7 @@ type server struct {
 	now         func() time.Time
 	ingestLimit *rateLimit
 	invites     *invitesClient // nil: no invitations (decision 0003)
+	close       func()         // closes the sign-in database, if there is one (signInDB)
 	tokens      *auth.Tokens   // the read API's tokens (decision 0004)
 	texts       map[string]map[string]string
 	localID     string // the local accounts provider's id; "" without local accounts
@@ -42,6 +43,13 @@ func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) 
 	s.probes = probe.New()
 	s.probes.Check("database", st.db.PingContext)
 	ac := cfg.auth
+	var err error
+	if s.close, err = signInDB(cfg.authDB, &ac, s.tokens); err != nil {
+		return nil, err
+	}
+	if ac.DB != nil { // without it nobody is signed in
+		s.probes.Check("sign-in database", ac.DB.SQL.PingContext)
+	}
 	ac.Orgs = st.orgs
 	ac.Title, ac.Family, ac.Version = "vigia", cfg.family, version
 	ac.Lang = s.language
@@ -51,8 +59,8 @@ func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) 
 	ac.OnEvent = func(_ *http.Request, e auth.Event) {
 		log.Printf("auth %s %s:%s level=%v %s", e.Kind, e.Source, e.Account, e.Level, e.Detail)
 	}
-	var err error
 	if s.auth, err = auth.New(ac); err != nil {
+		s.close()
 		return nil, err
 	}
 	if l, ok := s.auth.Local(); ok {

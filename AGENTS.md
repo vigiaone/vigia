@@ -189,6 +189,9 @@ decision that says why. Rules 20–22 are vigia's own.
 22. **The API reads by organization.** It reads through `pages.go`'s loaders, so it shows
     exactly what the pages show; a token reads an organization only with its `org:<slug>`
     scope, and every refusal is the same 404 (`TestAPIOrgIsolation`).
+23. **The platform can run several replicas** (decision 0012). Accounts, tokens and ended sessions go
+    through `signInDB`, in the server and in the `user` and `token` commands; nothing two replicas
+    would disagree on stays in memory (`TestReplicas`). The invitations service stays at one.
 
 ## Releasing
 

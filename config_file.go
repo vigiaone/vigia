@@ -28,7 +28,7 @@ import (
 //
 // Only in the environment (envVars): where the process runs and its data (CENTRALIZA_LISTEN,
 // which the healthcheck reads; CENTRALIZA_DATA_DIR; CENTRALIZA_DB, where the file's last good copy
-// lives; CENTRALIZA_CONFIG) and the fixed secrets CENTRALIZA_SECRET and CENTRALIZA_AUTH_KEY. The
+// lives; CENTRALIZA_AUTH_DB; CENTRALIZA_CONFIG) and the fixed secrets CENTRALIZA_SECRET and CENTRALIZA_AUTH_KEY. The
 // invitations service reads its own section of the same file (invites_service, invites_file.go)
 // and its two secrets; the panel accepts that section and ignores it. The other two secrets
 // (the sign-in app's client secret, the invitations service's token) keep their variable, and
@@ -145,7 +145,7 @@ func (f fileSettings) has(env string) bool {
 
 // envVars are the variables, other than the secrets (fileKeys' secret ones), the settings are
 // built with straight from the environment: none of them is a key of the file.
-var envVars = []string{"CENTRALIZA_LISTEN", "CENTRALIZA_DATA_DIR", "CENTRALIZA_DB", "CENTRALIZA_SECRET", "CENTRALIZA_AUTH_KEY"}
+var envVars = []string{"CENTRALIZA_LISTEN", "CENTRALIZA_DATA_DIR", "CENTRALIZA_DB", authDBEnv, "CENTRALIZA_SECRET", "CENTRALIZA_AUTH_KEY"}
 
 // over is the getenv loadConfigFrom and goweb's sign-in read through: the file's values for the
 // settings (unset when the file leaves them out, whatever the environment holds), each secret
@@ -210,7 +210,7 @@ func configPath() (string, error) {
 	path := strings.TrimSpace(os.Getenv("CENTRALIZA_CONFIG"))
 	if path == "" {
 		return "", errors.New("CENTRALIZA_CONFIG is not set: every setting that is not a secret is in centraliza.yaml (see config.example.yaml); " +
-			"the environment holds only CENTRALIZA_LISTEN, CENTRALIZA_DATA_DIR, CENTRALIZA_DB, CENTRALIZA_CONFIG and the secrets")
+			"the environment holds only CENTRALIZA_LISTEN, CENTRALIZA_DATA_DIR, CENTRALIZA_DB, CENTRALIZA_AUTH_DB, CENTRALIZA_CONFIG and the secrets")
 	}
 	return path, nil
 }
