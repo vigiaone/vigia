@@ -26,6 +26,14 @@ func TestValidaCheck(t *testing.T) {
 	if err := checkValidaRound(data); err != nil {
 		t.Errorf("goweb's valida-round.json: %v", err)
 	}
+	for _, sent := range []string{ // as valida 0.1.0 queued them
+		`{"target":"x","at":"2026-12-23T02:00:00Z","trigger":"manual","valid":true,"seconds":0,"requests":1000,"new":2,"resolved":0,"open":2,"by_severity":{"critical":0,"high":2,"low":0,"medium":0},"next":"2026-12-30T02:00:00Z"}`,
+		`{"target":"x","at":"2026-12-23T02:00:00Z","trigger":"schedule","valid":false,"reason":"outside_the_window","seconds":0,"requests":0,"new":0,"resolved":0,"open":2,"by_severity":{"critical":0,"high":2,"low":0,"medium":0}}`,
+	} {
+		if err := checkValidaRound(json.RawMessage(sent)); err != nil {
+			t.Errorf("%s: %v", sent, err)
+		}
+	}
 	for name, change := range map[string]func(*report.ValidaRound){
 		"no time":                 func(v *report.ValidaRound) { v.At = time.Time{} },
 		"markup as a target":      func(v *report.ValidaRound) { v.Target = "<b>" },
