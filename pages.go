@@ -75,6 +75,9 @@ func installState(in installation, now time.Time, everyHours int) (state, cadenc
 	if in.Component == "inspeciona" { // a collection of each cluster every day: the same
 		cadence, quiet, scheduled = "every", (2*inspecionaEveryHours+1)*time.Hour, true
 	}
+	if in.Component == "valida" { // each target has its day of the week
+		cadence, quiet, scheduled = "every", validaQuiet, true
+	}
 	switch {
 	case !in.RevokedAt.IsZero():
 		return "revoked", cadence
@@ -127,6 +130,7 @@ var funcs = map[string]any{
 	"levelClass":           levelClass,
 	"farejaStateClass":     farejaStateClass,
 	"inspecionaStateClass": inspecionaStateClass,
+	"validaOutcomeClass":   validaOutcomeClass,
 	"date": func(t time.Time) string {
 		if t.IsZero() {
 			return ""
@@ -190,6 +194,9 @@ func (s *server) loadInstalls(ctx context.Context, org string, now time.Time) ([
 			}
 			if in.Component == "inspeciona" {
 				v.Every = inspecionaEveryHours
+			}
+			if in.Component == "valida" {
+				v.Every = validaEveryHours
 			}
 		}
 		if !in.LastSeenAt.IsZero() {

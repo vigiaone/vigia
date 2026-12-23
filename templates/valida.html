@@ -1,0 +1,53 @@
+{{template "head" .}}
+{{with .Valida}}
+<section class="hero">
+  <p class="kicker"><a href="/{{$.Org.Slug}}/">{{$.Org.Name}}</a></p>
+  <h1>{{$.T.valida}}</h1>
+  <p class="lede">{{$.T.valida_lede}}</p>
+  {{template "panels" $}}
+</section>
+
+{{if not .Targets}}<p class="small">{{$.T.valida_none}}</p>{{else}}
+<div class="card ups va">
+<table>
+  <thead><tr><th>{{$.T.va_target}}</th><th>{{$.T.va_last}}</th><th>{{$.T.f_open}}</th><th>{{$.T.va_next}}</th></tr></thead>
+  <tbody>
+  {{range .Targets}}
+    <tr>
+      <td class="img">{{.Target}}</td>
+      <td><span class="pill {{validaOutcomeClass .Outcome}}">{{index $.T (print "vo_" .Outcome)}}</span>{{if eq .Outcome "invalid"}} <span class="small">{{or (index $.T (print "vr_" .Reason)) .Reason}}</span>{{end}}<br><span class="small">{{.At.UTC.Format "2006-01-02 15:04"}} UTC</span></td>
+      <td class="v">{{.Open}}<br>{{with index .BySeverity "critical"}}<span class="pill danger">{{.}} {{$.T.i_critical}}</span> {{end}}{{with index .BySeverity "high"}}<span class="pill warn">{{.}} {{$.T.i_high}}</span>{{end}}</td>
+      <td class="v">{{with .Next}}{{.UTC.Format "2006-01-02 15:04"}} UTC{{else}}–{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+
+<div class="cat"><h2>{{$.T.va_rounds}}</h2><div class="rule"></div></div>
+<div class="card ups va">
+<table>
+  <thead><tr><th>{{$.T.va_when}}</th><th>{{$.T.va_target}}</th><th>{{$.T.va_result}}</th><th>{{$.T.va_change}}</th><th>{{$.T.va_requests}}</th></tr></thead>
+  <tbody>
+  {{range .Rounds}}
+    <tr>
+      <td class="v">{{.At.UTC.Format "2006-01-02 15:04"}} UTC<br><span class="small">{{index $.T (print "vt_" .Trigger)}}</span></td>
+      <td class="img">{{.Target}}</td>
+      <td><span class="pill {{validaOutcomeClass .Outcome}}">{{index $.T (print "vo_" .Outcome)}}</span></td>
+      <td class="v">{{.New}} {{$.T.i_appeared}}<br>{{.Resolved}} {{$.T.i_resolved}}</td>
+      <td class="v">{{.Requests}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+
+<div class="cat"><h2>{{$.T.legend}}</h2><div class="rule"></div></div>
+<dl class="legend">
+  <div><dt><span class="pill ok">{{$.T.vo_valid}}</span></dt><dd>{{$.T.lg_vo_valid}}</dd></div>
+  <div><dt><span class="pill danger">{{$.T.vo_invalid}}</span></dt><dd>{{$.T.lg_vo_invalid}}</dd></div>
+  <div><dt><span class="pill warn">{{$.T.vo_missed}}</span></dt><dd>{{$.T.lg_vo_missed}}</dd></div>
+</dl>
+{{end}}
+{{end}}
+{{template "foot" .}}

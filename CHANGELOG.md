@@ -5,6 +5,15 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.7.0 — 2026-12-23
+
+### Added
+- valida reports here: the component `valida` (installations with `centraliza install add <org>
+  valida ...`), its kind `round` (goweb 0.38.0, one item per finished scan, checked strictly) and
+  the `/<org>/valida` page: each target's last scan, whether it counts and why not, open findings by
+  severity, and the last executions. Counts only: no address, test or path. Also
+  `GET /api/v1/orgs/{org}/valida`. A valida that has not sent for eight days shows as quiet.
+
 ## 1.6.0 — 2026-12-23
 
 ### Added

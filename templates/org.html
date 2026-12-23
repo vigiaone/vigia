@@ -3,7 +3,7 @@
   <p class="kicker">{{.T.kicker}}</p>
   <h1>{{.Org.Name}}</h1>
   <p class="lede">{{.T.org_lede}}</p>
-  <p><a class="btn" href="/{{.Org.Slug}}/registra">{{.T.registra}}</a> <a class="btn" href="/{{.Org.Slug}}/rastreia">{{.T.rastreia}}</a> <a class="btn" href="/{{.Org.Slug}}/atualiza">{{.T.atualiza}}</a> <a class="btn" href="/{{.Org.Slug}}/monitora">{{.T.monitora}}</a> <a class="btn" href="/{{.Org.Slug}}/fareja">{{.T.fareja}}</a> <a class="btn" href="/{{.Org.Slug}}/inspeciona">{{.T.inspeciona}}</a>{{if and .Invites .Org.ProviderID (or (eq .Role "owner") (eq .Role "admin") (eq .Role ""))}} <a class="btn secondary" href="{{.Org.URL "/people"}}">{{.T.people_link}}</a>{{end}}</p>
+  <p><a class="btn" href="/{{.Org.Slug}}/registra">{{.T.registra}}</a> <a class="btn" href="/{{.Org.Slug}}/rastreia">{{.T.rastreia}}</a> <a class="btn" href="/{{.Org.Slug}}/atualiza">{{.T.atualiza}}</a> <a class="btn" href="/{{.Org.Slug}}/monitora">{{.T.monitora}}</a> <a class="btn" href="/{{.Org.Slug}}/fareja">{{.T.fareja}}</a> <a class="btn" href="/{{.Org.Slug}}/inspeciona">{{.T.inspeciona}}</a> <a class="btn" href="/{{.Org.Slug}}/valida">{{.T.valida}}</a>{{if and .Invites .Org.ProviderID (or (eq .Role "owner") (eq .Role "admin") (eq .Role ""))}} <a class="btn secondary" href="{{.Org.URL "/people"}}">{{.T.people_link}}</a>{{end}}</p>
 </section>
 {{if .Installs}}<div class="tiles">
   <div class="tile"><div class="lab">{{.T.t_installs}}</div><div class="val">{{.OrgStats.Total}}</div></div>
@@ -22,7 +22,7 @@
       <td><a class="img" href="/{{$.Org.Slug}}/{{.Component}}">{{.Name}}</a><br><span class="pill src comp-{{.Component}}">{{.Component}}</span>{{if and .RevokedAt.IsZero (link .PanelURL)}} <a class="small" href="{{link .PanelURL}}" target="_blank" rel="noopener noreferrer">{{$.T.panel_short}} ↗</a>{{end}}</td>
       <td class="v">{{or .AppVersion "–"}}</td>
       <td class="v">{{if .Ago}}{{printf $.T.ago .Ago}}<br><span class="small">{{date .LastSeenAt}}</span>{{else}}–{{end}}</td>
-      <td><span class="pill {{index $.T (print "stc_" .State)}}">{{index $.T (print "st_" .State)}}</span> <span class="pill {{if ne .Cadence "news"}}info{{end}}">{{if eq .Cadence "every"}}{{if eq .Every 24}}{{$.T.cad_daily}}{{else}}{{printf $.T.cad_every .Every}}{{end}}{{else}}{{index $.T (print "cad_" .Cadence)}}{{end}}</span>{{if .Dropped}} <span class="pill danger">{{.Dropped}} {{$.T.lost}}</span>{{end}}</td>
+      <td><span class="pill {{index $.T (print "stc_" .State)}}">{{index $.T (print "st_" .State)}}</span> <span class="pill {{if ne .Cadence "news"}}info{{end}}">{{if eq .Cadence "every"}}{{if eq .Every 24}}{{$.T.cad_daily}}{{else if eq .Every 168}}{{$.T.cad_weekly}}{{else}}{{printf $.T.cad_every .Every}}{{end}}{{else}}{{index $.T (print "cad_" .Cadence)}}{{end}}</span>{{if .Dropped}} <span class="pill danger">{{.Dropped}} {{$.T.lost}}</span>{{end}}</td>
     </tr>{{end}}
   </tbody>
 </table>{{end}}

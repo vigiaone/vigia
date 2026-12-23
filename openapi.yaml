@@ -188,6 +188,38 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/Internal"}
+  /api/v1/orgs/{org}/valida:
+    get:
+      tags: [reports]
+      operationId: getValida
+      summary: The scans valida ran on each target (counts only)
+      description: >-
+        valida sends after each scan, usually once a week for each target. Counts only: what was
+        found, and at which address, stays behind valida's own panel. `targets` is each target's
+        last scan, those that need a look first; `rounds` the last 30 scans, newest first.
+      parameters:
+        - $ref: "#/components/parameters/org"
+      responses:
+        "200":
+          description: The last scans.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, org, targets, rounds]
+                properties:
+                  version: {type: string}
+                  org: {$ref: "#/components/schemas/OrgRef"}
+                  targets:
+                    type: array
+                    items: {$ref: "#/components/schemas/ValidaRound"}
+                  rounds:
+                    type: array
+                    items: {$ref: "#/components/schemas/ValidaRound"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/Internal"}
   /api/v1/orgs/{org}/atualiza:
     get:
       tags: [reports]
@@ -421,7 +453,7 @@ components:
       required: [id, component, name, instance, app_version, state, cadence, dropped, created_at, last_seen_at, revoked_at, panel_url]
       properties:
         id: {type: integer}
-        component: {type: string, enum: [monitora, atualiza, rastreia, registra, fareja, inspeciona]}
+        component: {type: string, enum: [monitora, atualiza, rastreia, registra, fareja, inspeciona, valida]}
         name: {type: string, description: The name given when it was installed.}
         instance: {type: string, description: The name the app reports for itself.}
         app_version: {type: string, description: The app's version in its last report.}
@@ -520,6 +552,23 @@ components:
         appeared: {type: integer, description: Findings that appeared in this collection.}
         resolved: {type: integer, description: Findings over in this collection.}
         by_kind: {type: object, additionalProperties: {type: object, additionalProperties: {type: integer}}, description: "Open findings by kind (VULN, SECRET, CONFIG, RBAC, NODE, COMPL) and severity (critical, high, medium, low, unknown)."}
+    ValidaRound:
+      type: object
+      required: [received_at, target, at, trigger, valid, seconds, requests, new, resolved, open]
+      properties:
+        received_at: {$ref: "#/components/schemas/TimeOrNull"}
+        target: {type: string, description: "The target's name in valida."}
+        at: {type: string, format: date-time, description: When the scan ended.}
+        trigger: {type: string, enum: [schedule, manual]}
+        valid: {type: boolean, description: The scan went to the end with the app answering.}
+        reason: {type: string, description: "Why it does not count (brake_slow, time_limit, outside_the_window...)."}
+        seconds: {type: integer}
+        requests: {type: integer}
+        new: {type: integer, description: Findings that appeared in this scan.}
+        resolved: {type: integer, description: Findings over in this scan.}
+        open: {type: integer, description: "Findings open after it, the accepted ones left out."}
+        by_severity: {type: object, additionalProperties: {type: integer}, description: "Open findings by severity (critical, high, medium, low)."}
+        next: {type: string, format: date-time, description: The next scheduled scan.}
     AtualizaRound:
       type: object
       required: [at, total, behind]
