@@ -5,6 +5,12 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.8.0 — 2026-12-24
+
+### Added
+- `centraliza install rename <id> <name>`: an installation's name can change, for example when the
+  app moves to another machine. Its token and everything it has sent stay.
+
 ## 1.7.0 — 2026-12-23
 
 ### Added

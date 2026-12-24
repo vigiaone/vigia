@@ -28,6 +28,7 @@ the organization's page.
 
 ```sh
 centraliza install list [org]        # id, app, name, version, last report
+centraliza install rename <id> <name> # only the name changes: the token and what was sent stay
 centraliza install revoke <id>       # refused at once; make a new one to replace it
 ```
 

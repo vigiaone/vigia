@@ -65,6 +65,38 @@ func TestInstallURLCommand(t *testing.T) {
 	}
 }
 
+// install rename changes the name alone: the token still works, a bad name, an unknown id and a
+// revoked installation are refused.
+func TestInstallRenameCommand(t *testing.T) {
+	w := newWorld(t, "gcn")
+	ctx := context.Background()
+	in, token := w.install(t, "alfa", "monitora")
+	other, _ := w.install(t, "beta", "monitora")
+	id := fmt.Sprint(in.ID)
+	run := func(args ...string) error {
+		return runCommand(append([]string{"install", "rename"}, args...), nil, &bytes.Buffer{})
+	}
+	for _, bad := range [][]string{{id}, {"x", "novo"}, {id, " "}, {id, "a\nb"}, {id, strings.Repeat("a", 101)}, {"999", "novo"}} {
+		if err := run(bad...); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	if err := run(id, "monitora", "(casa)"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := w.st.installationByToken(ctx, token)
+	if err != nil || got.ID != in.ID || got.Name != "monitora (casa)" {
+		t.Errorf("after rename: %+v, %v", got, err)
+	}
+	if ins, _ := w.st.installations(ctx, "beta"); len(ins) != 1 || ins[0].Name != other.Name {
+		t.Errorf("another organization's installation changed: %+v", ins)
+	}
+	w.st.revokeInstallation(ctx, in.ID, time.Now())
+	if err := run(id, "outro"); err == nil {
+		t.Error("revoked installation renamed")
+	}
+}
+
 // The module page links the app's panel when one is set, only for its organization, and
 // never for a revoked installation; the org page and the API carry it too.
 func TestModulePanelLink(t *testing.T) {

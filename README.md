@@ -254,7 +254,7 @@ vigia_central:
   token_env: VIGIA_CENTRAL_TOKEN
 ```
 
-`install list [org]` shows each one's version and last report; `install revoke <id>` refuses its
+`install list [org]` shows each one's version and last report; `install rename <id> <name>` changes only the name; `install revoke <id>` refuses its
 token at once. The first send, the tags on the organization's page and common problems:
 [docs/integration.md](docs/integration.md).
 

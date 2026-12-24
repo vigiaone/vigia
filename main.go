@@ -221,6 +221,8 @@ const usage = `centraliza: the central platform the family's apps report to.
   centraliza install add <org> <component> <name>
                                     an installation of an app at a client; prints its token once
   centraliza install list [org]
+  centraliza install rename <id> <name>
+                                    only the name changes: the token and what was sent stay
   centraliza install revoke <id>
   centraliza install url <id> <http(s)-address> | install url <id> --clear
                                     the address of the app's own panel, linked on its page here
@@ -454,6 +456,24 @@ func runCommand(args []string, stdin io.Reader, out io.Writer) error {
 			return err
 		}
 		fmt.Fprintf(out, "installation %d revoked\n", id)
+		return nil
+	case "install rename":
+		const use = "usage: centraliza install rename <id> <name>"
+		if len(args) < 4 {
+			return errors.New(use)
+		}
+		id, err := strconv.ParseInt(args[2], 10, 64)
+		if err != nil {
+			return errors.New(use)
+		}
+		name, err := st.renameInstallation(ctx, id, strings.Join(args[3:], " "))
+		if errors.Is(err, errNotFound) {
+			return fmt.Errorf("installation %d: none live with that id", id)
+		}
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "installation %d: name %s\n", id, name)
 		return nil
 	case "install url":
 		if len(args) != 4 {

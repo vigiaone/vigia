@@ -205,6 +205,15 @@ type installation struct {
 	PanelURL   string // the app's own panel (panel_links), "" when none was set
 }
 
+// installName is an installation's name, trimmed and checked: one short line.
+func installName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || len(name) > 100 || strings.ContainsAny(name, "\r\n\t") {
+		return "", errors.New("a name of 1 to 100 characters, one line")
+	}
+	return name, nil
+}
+
 // addInstallation creates an installation and returns its token, shown once: only its hash
 // is kept (a 256-bit random token needs no slow hash).
 func (s *store) addInstallation(ctx context.Context, orgSlug, component, name string, now time.Time) (installation, string, error) {
@@ -214,9 +223,9 @@ func (s *store) addInstallation(ctx context.Context, orgSlug, component, name st
 	if !components[component] {
 		return installation{}, "", fmt.Errorf("component %q: not one the platform receives", component)
 	}
-	name = strings.TrimSpace(name)
-	if name == "" || len(name) > 100 || strings.ContainsAny(name, "\r\n\t") {
-		return installation{}, "", errors.New("a name of 1 to 100 characters, one line")
+	name, err := installName(name)
+	if err != nil {
+		return installation{}, "", err
 	}
 	// One live installation per organization and component: the items are keyed by both, and
 	// two registras of one organization would overwrite each other's rounds. Rotating a token
@@ -305,6 +314,23 @@ func (s *store) revokeInstallation(ctx context.Context, id int64, now time.Time)
 		return errNotFound
 	}
 	return nil
+}
+
+// renameInstallation changes a live installation's name and nothing else: the token and what the
+// app sent stay (items are keyed by organization and component).
+func (s *store) renameInstallation(ctx context.Context, id int64, name string) (string, error) {
+	name, err := installName(name)
+	if err != nil {
+		return "", err
+	}
+	res, err := s.db.ExecContext(ctx, s.q(`UPDATE installations SET name = ? WHERE id = ? AND revoked_at IS NULL`), name, id)
+	if err != nil {
+		return "", err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return "", errNotFound
+	}
+	return name, nil
 }
 
 // checkPanelURL: an http(s) address with a host, no credentials, one short line. The link is
