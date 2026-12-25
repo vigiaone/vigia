@@ -8,8 +8,7 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 ## 1.8.1 — 2026-12-25
 
 ### Added
-- Each module's page says what that module uses to do its work, with links to the projects and
-  sources.
+- The pages of the modules that build on other projects or public sources say which, with links.
 
 ## 1.8.0 — 2026-12-24
 
