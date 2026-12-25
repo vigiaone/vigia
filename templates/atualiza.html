@@ -4,6 +4,7 @@
   <p class="kicker"><a href="/{{$.Org.Slug}}/">{{$.Org.Name}}</a></p>
   <h1>{{$.T.atualiza}}</h1>
   <p class="lede">{{$.T.atualiza_lede}}</p>
+  <p class="small">{{$.T.uses}}: <a href="https://www.openssh.com/">OpenSSH</a>, <a href="https://hub.docker.com/">Docker Hub</a>, <a href="https://docs.github.com/en/rest/releases">GitHub</a>, <a href="https://docs.gitlab.com/api/releases/">GitLab</a>, <a href="https://forgejo.org/">Forgejo</a></p>
   {{with .Round}}<span class="stamp"><i></i>{{$.T.last_round}} {{.At.UTC.Format "2006-01-02 15:04"}} UTC</span>{{end}}
   {{template "panels" $}}
 </section>

@@ -4,6 +4,7 @@
   <p class="kicker"><a href="/{{$.Org.Slug}}/">{{$.Org.Name}}</a></p>
   <h1>{{$.T.monitora}}</h1>
   <p class="lede">{{$.T.monitora_lede}}</p>
+  <p class="small">{{$.T.uses}}: <a href="https://www.openssh.com/">OpenSSH</a>, <a href="https://systemd.io/">systemd</a>, <a href="https://www.isc.org/bind/">dig (BIND)</a>, <a href="https://www.openssl.org/">OpenSSL</a>, <a href="https://www.proxmox.com/en/products/proxmox-virtual-environment/overview">Proxmox VE</a></p>
   {{with .Status}}<span class="stamp"><i></i>{{$.T.m_last_run}} {{.At.UTC.Format "2006-01-02 15:04"}} UTC</span>{{end}}
   {{template "panels" $}}
 </section>
