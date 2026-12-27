@@ -121,6 +121,7 @@ form.invite input{min-width:18rem}
 .pill.comp-fareja{--c:var(--danger)}
 .pill.comp-inspeciona{--c:var(--info)}
 .pill.comp-valida{--c:var(--info)}
+.pill.comp-atende{--c:var(--ok)}
 .va td.img{white-space:nowrap;word-break:normal;overflow-wrap:normal}
 @media (max-width:760px){.ins table{min-width:560px}}
 /* monitora: what is not OK, as monitora's own panel */

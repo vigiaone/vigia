@@ -1,0 +1,46 @@
+{{template "head" .}}
+{{with .Atende}}
+<section class="hero">
+  <p class="kicker"><a href="/{{$.Org.Slug}}/">{{$.Org.Name}}</a></p>
+  <h1>{{$.T.atende}}</h1>
+  <p class="lede">{{$.T.atende_lede}}</p>
+  <p class="small">{{$.T.uses}}: <a href="https://docs.github.com/en/rest">GitHub API</a>, <a href="https://forgejo.org/docs/latest/user/api-usage/">Forgejo API</a></p>
+  {{with .Round}}<span class="stamp"><i></i>{{$.T.m_last_run}} {{.At.UTC.Format "2006-01-02 15:04"}} UTC</span>{{end}}
+  {{template "panels" $}}
+</section>
+
+{{if not .Round}}<p class="small">{{$.T.atende_none}}</p>{{else}}
+<div class="tiles">
+  <div class="tile"><div class="lab">{{$.T.at_issues}}</div><div class="val">{{.Total.Issues}}</div></div>
+  <div class="tile"><div class="lab">{{$.T.at_prs}}</div><div class="val">{{.Total.PRs}}</div></div>
+  <div class="tile{{if .Total.Serious}} hl{{end}}"><div class="lab">{{$.T.at_alerts}}</div><div class="val">{{.Total.Alerts}}</div></div>
+  <div class="tile{{if .Total.Failed}} hl{{end}}"><div class="lab">{{$.T.at_mirrors}}</div><div class="val">{{.Total.Mirrors}}</div></div>
+</div>
+
+<div class="cat"><h2>{{$.T.at_where}}</h2><div class="rule"></div></div>
+<div class="card ups">
+<table>
+  <thead><tr><th>{{$.T.at_source}}</th><th>{{$.T.at_mirrors}}</th><th>{{$.T.at_issues}}</th><th>{{$.T.at_prs}}</th><th>{{$.T.at_alerts}}</th></tr></thead>
+  <tbody>
+  {{range .Round.Sources}}
+    <tr>
+      <td class="img">{{.Name}}<br><span class="small">{{.Kind}}</span></td>
+      <td class="v">{{.Mirrors}}{{if .Failed}}<br><span class="pill warn">{{.Failed}} {{$.T.at_failed}}</span>{{end}}</td>
+      <td class="v">{{.Issues}}</td>
+      <td class="v">{{.PRs}}</td>
+      <td class="v">{{.Alerts}}{{if .Serious}}<br><span class="pill danger">{{.Serious}} {{$.T.at_serious}}</span>{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+<p class="small">{{printf $.T.at_week .Round.New7d .Round.Closed7d}}</p>
+
+<div class="cat"><h2>{{$.T.legend}}</h2><div class="rule"></div></div>
+<dl class="legend">
+  <div><dt><span class="pill danger">{{$.T.at_serious}}</span></dt><dd>{{$.T.lg_at_serious}}</dd></div>
+  <div><dt><span class="pill warn">{{$.T.at_failed}}</span></dt><dd>{{$.T.lg_at_failed}}</dd></div>
+</dl>
+{{end}}
+{{end}}
+{{template "foot" .}}

@@ -1,7 +1,7 @@
 # vigia
 
 The central dashboard of the vigia stack, live at [app.vigia.one](https://app.vigia.one). The
-apps an organization runs in its own network (registra, rastreia, atualiza, monitora, fareja, inspeciona and valida) send it
+apps an organization runs in its own network (registra, rastreia, atualiza, monitora, fareja, inspeciona, valida and atende) send it
 a summary of what they collect, outbound only, and each organization sees its own data in one
 place, signed in through Zitadel. **Formerly vigia-one, then open/gcn/vigia:** since 1.0 the
 repository, the command, the image and the variables are all `centraliza`
@@ -459,6 +459,7 @@ The tokens are in `<CENTRALIZA_DATA_DIR>/tokens.json`, or in the database of `CE
 | `GET /api/v1/orgs/{org}/fareja` | fareja's last round of each forge (counts only) |
 | `GET /api/v1/orgs/{org}/inspeciona` | inspeciona's last collection of each cluster (counts only) |
 | `GET /api/v1/orgs/{org}/valida` | valida's scans: each target's last one and the last 30 (counts only) |
+| `GET /api/v1/orgs/{org}/atende` | atende's last round over the mirrors (counts only) |
 | `GET /api/v1/orgs/{org}/rastreia?q=&kev=1&open=1&limit=&offset=` | Findings, and rastreia's last check |
 | `GET /api/v1/orgs/{org}/registra?filter=bolha\|gcn\|sec&limit=&offset=` | Published rounds |
 
@@ -515,9 +516,11 @@ switches between them:
   only, the details stay in fareja's own panel;
 - `/<org>/inspeciona`, what inspeciona's last collection of each Kubernetes cluster saw: open
   findings by kind and severity, what appeared and was resolved, images in use and to rebuild;
+  counts only, the details stay in inspeciona's own panel;
 - `/<org>/valida`, the scans valida ran on each app: whether each counts, open findings by severity
   and the last executions; counts only, the details stay in valida's own panel;
-  counts only, the details stay in inspeciona's own panel;
+- `/<org>/atende`, the issues, pull requests and security alerts open on the repositories' mirrors,
+  by forge; counts only, and never one that tells a vulnerability was reported in private;
 - `/<org>/monitora`, what monitora's last run found out of the ordinary (counts, alerting and
   waiting keys, acks), and what it watches: each built-in check with what it measures and when
   it alerts at the limits in use, and how many checks of each declared type (monitora 4.1+).

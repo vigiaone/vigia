@@ -45,6 +45,7 @@ func (s *server) apiRoutes(mux *http.ServeMux) *api.Router {
 	r.Handle("GET /orgs/{org}/fareja", guard(s.apiOrg(s.apiFareja)))
 	r.Handle("GET /orgs/{org}/inspeciona", guard(s.apiOrg(s.apiInspeciona)))
 	r.Handle("GET /orgs/{org}/valida", guard(s.apiOrg(s.apiValida)))
+	r.Handle("GET /orgs/{org}/atende", guard(s.apiOrg(s.apiAtende)))
 	r.Handle("GET /orgs/{org}/rastreia", guard(s.apiOrg(s.apiRastreia)))
 	r.Handle("GET /orgs/{org}/registra", guard(s.apiOrg(s.apiRegistra)))
 	return r

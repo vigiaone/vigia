@@ -138,6 +138,22 @@ and in the worker's `worker.env` (only the worker sends): `VIGIA_CENTRAL_TOKEN=<
 Restart the worker; its log says `report: sending to https://vigia.example.org`. Each scan that
 ends sends its summary: counts only, never an address, a test or a path.
 
+### atende
+
+atende 0.4.0 or later. In `atende.yaml`:
+
+```yaml
+vigia_central:
+  url: https://vigia.example.org
+  token_env: VIGIA_CENTRAL_TOKEN
+instance: atende (office)
+```
+
+and in the worker's `worker.env` (only the worker sends): `VIGIA_CENTRAL_TOKEN=<token>`.
+Restart the worker; its log says `report: sending to https://vigia.example.org`. Each round sends
+its summary: counts only, never a repository, a title or an author, and vulnerabilities reported
+in private are left out of every number.
+
 ### The panel link
 
 Each module page in vigia can link the app's own panel, where alerts and notifications are

@@ -5,6 +5,14 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.10.0 — 2026-12-27
+
+### Added
+- atende reports here: the component `atende` (installations with `centraliza install add <org>
+  atende ...`), its kind `round` (goweb 0.39.0, checked strictly), the `/<org>/atende` page and
+  `GET /api/v1/orgs/{org}/atende`: issues, pull requests and security alerts open on the
+  repositories' mirrors, by forge. Counts only.
+
 ## 1.9.0 — 2026-12-27
 
 ### Added

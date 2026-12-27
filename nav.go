@@ -13,6 +13,7 @@ var modules = []navLink{
 	{Path: "/fareja", Name: "Fareja"},
 	{Path: "/inspeciona", Name: "Inspeciona"},
 	{Path: "/valida", Name: "Valida"},
+	{Path: "/atende", Name: "Atende"},
 }
 
 type navLink struct {

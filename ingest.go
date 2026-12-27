@@ -39,6 +39,7 @@ var kinds = map[string]map[string]func(json.RawMessage) error{
 	"fareja":     {report.KindFarejaForge: checkFarejaForge},
 	"inspeciona": {report.KindInspecionaCluster: checkInspecionaCluster},
 	"valida":     {report.KindValidaRound: checkValidaRound},
+	"atende":     {report.KindAtendeRound: checkAtendeRound},
 }
 
 func strictDecode(data json.RawMessage, into any) error {

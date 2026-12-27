@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -58,7 +59,7 @@ type orgStats struct{ Total, Active, Quiet, Dropped int }
 var quietAfter = map[string]time.Duration{"atualiza": 3 * time.Hour, "monitora": time.Hour}
 
 // cadences: what the page says of a component that reports on a schedule.
-var cadences = map[string]string{"atualiza": "hourly", "monitora": "runs"}
+var cadences = map[string]string{"atualiza": "hourly", "monitora": "runs", "atende": "runs"}
 
 func installState(in installation, now time.Time, everyHours int) (state, cadence string) {
 	cadence = "news"
@@ -68,6 +69,9 @@ func installState(in installation, now time.Time, everyHours int) (state, cadenc
 	quiet, scheduled := quietAfter[in.Component]
 	if in.Component == "rastreia" && everyHours > 0 {
 		cadence, quiet, scheduled = "every", time.Duration(2*everyHours+1)*time.Hour, true
+	}
+	if in.Component == "atende" && everyHours > 0 { // every few minutes; everyHours is rounded up
+		quiet, scheduled = time.Duration(2*everyHours+1)*time.Hour, true
 	}
 	if in.Component == "fareja" { // a round of each forge every day: quiet after two missed
 		cadence, quiet, scheduled = "every", (2*farejaEveryHours+1)*time.Hour, true
@@ -183,10 +187,22 @@ func (s *server) loadInstalls(ctx context.Context, org string, now time.Time) ([
 			break
 		}
 	}
+	atendeEvery := 0 // the same for atende
+	if slices.ContainsFunc(ins, func(in installation) bool { return in.Component == "atende" }) {
+		av, err := s.loadAtende(ctx, org)
+		if err != nil {
+			return nil, orgStats{}, err
+		}
+		atendeEvery = av.everyHours()
+	}
 	var out []installView
 	for _, in := range ins {
 		v := installView{installation: in}
-		v.State, v.Cadence = installState(in, now, every)
+		pace := every
+		if in.Component == "atende" {
+			pace = atendeEvery
+		}
+		v.State, v.Cadence = installState(in, now, pace)
 		if v.Cadence == "every" {
 			v.Every = every
 			if in.Component == "fareja" {

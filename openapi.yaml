@@ -220,6 +220,36 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/Internal"}
+  /api/v1/orgs/{org}/atende:
+    get:
+      tags: [reports]
+      operationId: getAtende
+      summary: Atende's last round over the mirrors (counts only)
+      description: >-
+        atende sends every round. Counts only: titles, authors and addresses stay behind atende's
+        own panel, and vulnerabilities reported in private are in none of the numbers.
+      parameters:
+        - $ref: "#/components/parameters/org"
+      responses:
+        "200":
+          description: The last round; null before the first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, org, received_at, round]
+                properties:
+                  version: {type: string}
+                  org: {$ref: "#/components/schemas/OrgRef"}
+                  received_at: {$ref: "#/components/schemas/TimeOrNull"}
+                  round:
+                    oneOf:
+                      - {$ref: "#/components/schemas/AtendeRound"}
+                      - {type: "null"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/Internal"}
   /api/v1/orgs/{org}/atualiza:
     get:
       tags: [reports]
@@ -453,7 +483,7 @@ components:
       required: [id, component, name, instance, app_version, state, cadence, dropped, created_at, last_seen_at, revoked_at, panel_url]
       properties:
         id: {type: integer}
-        component: {type: string, enum: [monitora, atualiza, rastreia, registra, fareja, inspeciona, valida]}
+        component: {type: string, enum: [monitora, atualiza, rastreia, registra, fareja, inspeciona, valida, atende]}
         name: {type: string, description: The name given when it was installed.}
         instance: {type: string, description: The name the app reports for itself.}
         app_version: {type: string, description: The app's version in its last report.}
@@ -569,6 +599,29 @@ components:
         open: {type: integer, description: "Findings open after it, the accepted ones left out."}
         by_severity: {type: object, additionalProperties: {type: integer}, description: "Open findings by severity (critical, high, medium, low)."}
         next: {type: string, format: date-time, description: The next scheduled scan.}
+    AtendeRound:
+      type: object
+      required: [at, every_minutes, seconds, new_7d, closed_7d, sources]
+      properties:
+        at: {type: string, format: date-time, description: When the round started.}
+        every_minutes: {type: integer, description: Minutes between rounds.}
+        seconds: {type: integer}
+        new_7d: {type: integer, description: Items first seen in the last 7 days.}
+        closed_7d: {type: integer, description: Items closed in the last 7 days.}
+        sources:
+          type: array
+          items:
+            type: object
+            required: [name, kind, mirrors, issues, prs, alerts]
+            properties:
+              name: {type: string}
+              kind: {type: string, enum: [github, forgejo]}
+              mirrors: {type: integer, description: Repositories read there.}
+              failed: {type: integer, description: "Of them, not read in full by the last round."}
+              issues: {type: integer, description: Open now.}
+              prs: {type: integer, description: Open now.}
+              alerts: {type: integer, description: "Security alerts open now."}
+              serious: {type: integer, description: "Of the alerts, critical or high."}
     AtualizaRound:
       type: object
       required: [at, total, behind]
