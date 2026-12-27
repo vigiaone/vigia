@@ -5,6 +5,15 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.13.0 — 2026-12-27
+
+### Added
+- The footer says where vigia runs (Kubernetes, Docker, Podman or directly on the machine).
+
+### Changed
+- A new version of vigia itself shows at the top of every organization page, for global
+  administrators, as in the modules. The lookup is goweb's `release` (0.41), the same one they use.
+
 ## 1.12.0 — 2026-12-27
 
 ### Added

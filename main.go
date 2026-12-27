@@ -298,7 +298,7 @@ func main() {
 		}
 	}()
 	if s.latest != nil {
-		go s.latest.run(ctx)
+		go s.latest.Run(ctx)
 	}
 	if err := m.Start(ctx, cfg.metrics.Listen); err != nil {
 		logkit.Fatal(err)

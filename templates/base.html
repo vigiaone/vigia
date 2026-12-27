@@ -13,7 +13,7 @@
 <div class="wrap">
 <header class="top">
   <a class="brand" href="/"><span class="bubble"></span>{{.T.title}}</a>
-  <a class="ver" href="/release-notes" title="Vigia {{.Version}} · {{.T.notes}}">{{.ShortVer}}</a>
+  {{.Release.Header}}
   <nav class="toplinks">
     {{if .Org.Slug}}<span class="orgnow" title="{{.T.org_label}}"><span class="orglabel">{{.T.org_label}}</span> <a href="{{.Org.URL "/"}}">{{.Org.Name}}</a> <span class="pill accent">{{index .T (print "role_" .Role)}}</span></span>
     {{end}}{{if gt (len .Orgs) 1}}{{range .Orgs}}{{if ne .Org.Slug $.Org.Slug}}<a class="toggle" href="{{.Org.URL "/"}}" title="{{$.T.org_switch}}">{{.Org.Name}}</a>
@@ -33,7 +33,7 @@
 {{end}}
 {{define "foot"}}</main>
 <footer>
-  <a href="/release-notes">Vigia {{.Version}}</a> ·
+  <a href="/release-notes">Vigia {{.Version}}</a> · {{.Release.Footer}} ·
   <a href="https://gitlab.gutocarvalho.net/open/vigia/centraliza">{{.T.source}}</a> ·
   {{if eq .Family "gcn"}}{{.T.part_of_gcn}} <a href="https://gutocarvalho.net">gutocarvalho.net</a>{{else}}{{.T.part_of}} <a href="https://bolha.io">bolha.io</a>{{end}}
 </footer>

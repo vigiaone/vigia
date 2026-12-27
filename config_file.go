@@ -16,6 +16,7 @@ import (
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
 	"gitlab.gutocarvalho.net/open/base/goweb/metrics"
+	"gitlab.gutocarvalho.net/open/base/goweb/release"
 )
 
 // centraliza.yaml (decisions 0009, 0010 and 0011): every setting that is not a secret, in one file the
@@ -40,15 +41,13 @@ import (
 // broken file still starts on it).
 
 type fileConfig struct {
-	BaseURL        *string      `yaml:"base_url"`
-	Lang           *string      `yaml:"lang"`
-	Family         *string      `yaml:"family"`
-	TrustedProxies []string     `yaml:"trusted_proxies"`
-	Invites        *fileInvites `yaml:"invites"`
-	SignIn         *fileSignIn  `yaml:"sign_in"`
-	Updates        *struct {
-		Check *bool `yaml:"check"`
-	} `yaml:"updates"`
+	BaseURL        *string        `yaml:"base_url"`
+	Lang           *string        `yaml:"lang"`
+	Family         *string        `yaml:"family"`
+	TrustedProxies []string       `yaml:"trusted_proxies"`
+	Invites        *fileInvites   `yaml:"invites"`
+	SignIn         *fileSignIn    `yaml:"sign_in"`
+	Updates        release.Config `yaml:"updates"` // goweb release
 	// the panel's /metrics listener (goweb metrics, its decision 0018)
 	Metrics metrics.Config `yaml:"metrics"`
 	// the invitations service's settings (decision 0011): read by centraliza invites only
@@ -350,7 +349,7 @@ func parseConfigFile(data []byte) (fileSettings, error) {
 			break
 		}
 	}
-	if v := fc.Updates; v != nil && v.Check != nil {
+	if v := fc.Updates; v.Check != nil {
 		f.vals["CENTRALIZA_UPDATES_CHECK"] = map[bool]string{true: "on", false: "off"}[*v.Check]
 	}
 	if fc.Metrics.Listen != "" {

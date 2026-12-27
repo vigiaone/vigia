@@ -1,4 +1,4 @@
-/* open/base/ui 0.5.2 — the look of our apps (VISUAL.md). Copied into each app by
+/* open/base/ui 0.6.1 — the look of our apps (VISUAL.md). Copied into each app by
    open/base/ui sync.sh: do not edit the copy, change it there and sync.
    Tokens and components are numeros's; <html data-family="gcn"> swaps the yellow accent
    for the red one. Light and dark follow the system. Ubuntu font, system fonts as fallback. */
@@ -51,6 +51,10 @@ a{color:var(--accent-strong)}
 .top{display:flex;align-items:center;justify-content:space-between;padding:22px 0;gap:12px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:-.02em;color:var(--text);text-decoration:none}
 .bubble{width:15px;height:15px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+.top>.ver{margin-right:auto;display:flex;gap:8px;align-items:center;font-family:var(--mono);font-size:.76rem;font-variant-numeric:tabular-nums}
+.top>.ver a{color:var(--text-dim);text-decoration:none}
+.top>.ver a:hover{text-decoration:underline}
+.top>.ver a.pill.warn{color:var(--warn);white-space:nowrap}
 .toplinks{display:flex;gap:10px;align-items:center}
 .toggle{font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text-dim);border:1px solid var(--border);border-radius:999px;padding:6px 12px;text-decoration:none;background:var(--surface)}
 .toggle[aria-current]{color:var(--text);border-color:var(--border-strong)}

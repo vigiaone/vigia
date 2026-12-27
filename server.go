@@ -9,13 +9,15 @@ import (
 	"io/fs"
 	"log"
 	"log/slog"
+	"maps"
 	"net/http"
 	"runtime/debug"
-	"strings"
+	"slices"
 	"time"
 
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 	"gitlab.gutocarvalho.net/open/base/goweb/probe"
+	"gitlab.gutocarvalho.net/open/base/goweb/release"
 	"gitlab.gutocarvalho.net/open/vigia/centraliza/internal/relnotes"
 )
 
@@ -27,10 +29,10 @@ type server struct {
 	auth        *auth.Auth
 	now         func() time.Time
 	ingestLimit *rateLimit
-	latest      *releaseCheck  // the latest versions; nil with updates.check: false (decision 0013)
-	invites     *invitesClient // nil: no invitations (decision 0003)
-	close       func()         // closes the sign-in database, if there is one (signInDB)
-	tokens      *auth.Tokens   // the read API's tokens (decision 0004)
+	latest      *release.Checker // the latest versions; nil with updates.check: false (decision 0013)
+	invites     *invitesClient   // nil: no invitations (decision 0003)
+	close       func()           // closes the sign-in database, if there is one (signInDB)
+	tokens      *auth.Tokens     // the read API's tokens (decision 0004)
 	texts       map[string]map[string]string
 	localID     string // the local accounts provider's id; "" without local accounts
 
@@ -43,7 +45,7 @@ func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) 
 		invites: newInvitesClient(cfg.invitesURL, cfg.invitesToken), texts: withCentral(cmp.Or(cfg.central, "central")),
 		tokens: cfg.apiTokens()}
 	if cfg.updatesCheck {
-		s.latest = newReleaseCheck()
+		s.latest = release.New("open/vigia", append(slices.Sorted(maps.Keys(components)), "centraliza")...)
 	}
 	s.probes = probe.New()
 	s.probes.Check("database", st.db.PingContext)
@@ -166,7 +168,7 @@ type page struct {
 	Family     string // bolha | gcn: picks the accent and the "part of" link (VISUAL.md)
 	T          map[string]string
 	Version    string
-	ShortVer   string // X.Y.Z, beside the name in the header
+	Release    release.View // the version, the notice of a new one, where it runs
 	Path       string
 	Notes      bool
 	Releases   template.HTML
@@ -192,13 +194,12 @@ type page struct {
 	Invites    bool          // the people page exists (centraliza.yaml's invites.url)
 	APIPage    *apidocs.Page // /api-docs: goweb's page
 	APIDocsP   bool          // the menu marks API as the current page
-	SelfUpdate string        // a later version of the platform itself, for global administrators only
 	Scene      bool          // the lookout tower behind the page: the entrance and the error pages, never a page with data
 }
 
 func (s *server) newPage(w http.ResponseWriter, r *http.Request) page {
 	lang := s.language(w, r)
-	p := page{Lang: lang, Family: s.cfg.family, T: s.texts[lang], Version: version, ShortVer: strings.TrimSpace(versionFile), Path: r.URL.Path, Invites: s.invites != nil}
+	p := page{Lang: lang, Family: s.cfg.family, T: s.texts[lang], Version: version, Release: s.latest.View("centraliza", version, lang, false), Path: r.URL.Path, Invites: s.invites != nil}
 	if s.auth != nil {
 		if u, ok := s.auth.User(r); ok {
 			p.User = &u

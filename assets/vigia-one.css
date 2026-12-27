@@ -167,6 +167,3 @@ form.invite input{min-width:18rem}
 .brand .bubble{width:28px;height:28px;border-radius:0;box-shadow:none;background:url(icon.svg?v=tower) center/contain no-repeat}
 /* a phone: the brand and the entrance's menu on one line */
 @media (max-width:480px){.brand .bubble{width:24px;height:24px}.scene .toplinks .toggle{padding-inline:9px}}
-/* the version that runs, beside the name */
-.ver{margin-right:auto;font-size:.78rem;color:var(--text-dim);text-decoration:none;font-variant-numeric:tabular-nums}
-.ver:hover{text-decoration:underline}

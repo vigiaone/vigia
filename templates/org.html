@@ -12,7 +12,6 @@
 </div>{{end}}
 
 {{if and .Manages .OrgStats.Updates}}<p class="card upd" role="status"><strong>{{if eq .OrgStats.Updates 1}}{{.T.upd_one}}{{else}}{{printf .T.upd_many .OrgStats.Updates}}{{end}}</strong> {{.T.upd_hint}}</p>
-{{end}}{{if .SelfUpdate}}<p class="card upd" role="status"><strong>{{printf .T.upd_self .SelfUpdate}}</strong> {{printf .T.upd_self_hint .Version}}</p>
 {{end}}<div class="cat"><h2>{{.T.installs}}</h2><div class="rule"></div></div>
 {{if not .Installs}}<div class="card nobody">
   <h3>{{.T.installs_none_title}}</h3>

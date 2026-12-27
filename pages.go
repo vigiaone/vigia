@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
+	"gitlab.gutocarvalho.net/open/base/goweb/release"
 	"gitlab.gutocarvalho.net/open/base/goweb/report"
 )
 
@@ -162,6 +163,7 @@ func (s *server) orgPage(w http.ResponseWriter, r *http.Request) (page, bool) {
 	}
 	p := s.newPage(w, r)
 	p.Org, p.Role = m.Org, m.Role
+	p.Release = s.latest.View("centraliza", version, p.Lang, m.Role == "") // "": a global administrator
 	return p, true
 }
 
@@ -228,8 +230,8 @@ func (s *server) loadInstalls(ctx context.Context, org string, now time.Time) ([
 			v.Dropped += n
 		}
 		if v.State != "revoked" {
-			v.Latest = s.latest.of(in.Component)
-			if v.Update = isNewer(in.AppVersion, v.Latest); v.Update {
+			v.Latest = s.latest.Latest(in.Component)
+			if v.Update = release.Newer(in.AppVersion, v.Latest); v.Update {
 				st.Updates++
 			}
 			st.Total++
@@ -398,9 +400,6 @@ func (s *server) handleOrg(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.Installs, p.OrgStats = ins, st
-	if l := s.latest.of("centraliza"); p.Role == "" && isNewer(p.ShortVer, l) { // "": a global administrator
-		p.SelfUpdate = l
-	}
 	s.render(w, http.StatusOK, "org.html", p)
 }
 
