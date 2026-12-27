@@ -2,7 +2,8 @@ package main
 
 import "gitlab.gutocarvalho.net/open/base/goweb/auth"
 
-// The two lines at the top of every page of an organization: above, its overview and its people;
+// The two lines at the top of every page of an organization: above, its overview, its people and
+// how to work on it with an agent;
 // below, one link per module, in the platform's order. The links say the modules' names, not what
 // each page is about (the page's own title does): they are short, so all of them fit on one line.
 var modules = []navLink{
@@ -34,6 +35,18 @@ func (p page) Modules() []navLink {
 // an admin or owner of the organization, or a global administrator, who has no role in it).
 func (p page) CanPeople() bool {
 	return p.Invites && p.Org.ProviderID != "" && (p.Role == auth.OrgOwner || p.Role == auth.OrgAdmin || p.Role == "")
+}
+
+// The repository that prepares an agent, and its guide in the page's language.
+const agentRepo = "https://gitlab.gutocarvalho.net/open/vigia/agente"
+
+func (p page) AgentRepo() string { return agentRepo }
+
+func (p page) AgentGuide() string {
+	if p.Lang == "pt" {
+		return agentRepo + "/-/blob/main/docs/guide.pt.md"
+	}
+	return agentRepo + "/-/blob/main/docs/guide.md"
 }
 
 // Manages: who hears that a module has a new version, those who can do something about it.

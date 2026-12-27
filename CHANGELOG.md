@@ -5,6 +5,16 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.15.0 — 2026-12-27
+
+### Added
+- **Agent**, next to People in an organization's menu: how to work on it with an agent, for everyone
+  with a role there. The start is on the page; the guide, the vault, the keys and the skill are in
+  [open/vigia/agente](https://gitlab.gutocarvalho.net/open/vigia/agente).
+
+### Changed
+- The README says first that Vigia's goal is to be used by an agent, through the API.
+
 ## 1.14.2 — 2026-12-27
 
 ### Fixed

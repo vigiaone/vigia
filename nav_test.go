@@ -29,7 +29,7 @@ func TestModuleBar(t *testing.T) {
 		}
 		return readAll(res)
 	}
-	paths := []string{"/alfa/"}
+	paths := []string{"/alfa/", "/alfa/agent"}
 	for _, m := range modules {
 		paths = append(paths, "/alfa"+m.Path)
 	}

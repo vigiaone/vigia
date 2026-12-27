@@ -175,3 +175,15 @@ form.invite input{min-width:18rem}
 .brand .bubble{width:28px;height:28px;border-radius:0;box-shadow:none;background:url(icon.svg?v=tower) center/contain no-repeat}
 /* a phone: the brand and the entrance's menu on one line */
 @media (max-width:480px){.brand .bubble{width:24px;height:24px}.scene .toplinks .toggle{padding-inline:9px}}
+
+/* the agent's page */
+.flow{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;counter-reset:f}
+.flow li{counter-increment:f;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px 18px;display:flex;flex-direction:column;gap:6px}
+.flow li::before{content:counter(f);font-family:var(--mono);font-size:.8rem;color:var(--text-dim)}
+.flow span{color:var(--text-dim);font-size:.95rem}
+.setup{padding:20px 22px}
+.setup h3{margin:22px 0 4px;font-size:1.05rem}
+.setup h3:first-child{margin-top:0}
+.setup p{margin:0;color:var(--text-dim)}
+.setup pre{margin:10px 0 0;padding:12px 14px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;overflow-x:auto;font-family:var(--mono);font-size:.86rem;line-height:1.6}
+.setup blockquote{margin:10px 0 0;padding:10px 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);color:var(--text)}

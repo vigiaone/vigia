@@ -1,0 +1,35 @@
+{{template "head" .}}
+<section class="hero">
+  <p class="kicker"><a href="{{.Org.URL "/"}}">{{.Org.Name}}</a></p>
+  <h1>{{.T.agent}}</h1>
+  <p class="lede">{{.T.agent_lede}}</p>
+  <p class="go"><a class="btn" href="{{.AgentRepo}}">{{.T.agent_repo}}</a> <a class="btn secondary" href="{{.AgentGuide}}">{{.T.agent_guide}}</a></p>
+</section>
+
+<div class="cat"><h2>{{.T.agent_how}}</h2><div class="rule"></div></div>
+<ol class="flow">
+  <li><b>{{.T.agent_f1}}</b><span>{{.T.agent_f1_text}}</span></li>
+  <li><b>{{.T.agent_f2}}</b><span>{{.T.agent_f2_text}}</span></li>
+  <li><b>{{.T.agent_f3}}</b><span>{{.T.agent_f3_text}}</span></li>
+  <li><b>{{.T.agent_f4}}</b><span>{{.T.agent_f4_text}}</span></li>
+</ol>
+
+<div class="cat"><h2>{{.T.agent_setup}}</h2><div class="rule"></div></div>
+<section class="card setup">
+  <h3>1. {{.T.agent_s1}}</h3>
+  <p>{{.T.agent_s1_text}}</p>
+  <pre tabindex="0"><code>git clone {{.AgentRepo}}.git
+cd agente</code></pre>
+  <h3>2. {{.T.agent_s2}}</h3>
+  <p>{{.T.agent_s2_text}}</p>
+  <blockquote>{{.T.agent_s2_ask}}</blockquote>
+  <h3>3. {{.T.agent_s3}}</h3>
+  <p>{{.T.agent_s3_text}} <a href="/api-docs">{{.T.agent_s3_link}}</a></p>
+  <pre tabindex="0"><code>bin/secret put CENTRALIZA_TOKEN
+bin/vigia centraliza orgs/{{.Org.Slug}}</code></pre>
+  <h3>4. {{.T.agent_s4}}</h3>
+  <p>{{.T.agent_s4_text}}</p>
+  <blockquote>{{.T.agent_s4_ask}}</blockquote>
+</section>
+<p class="small">{{.T.agent_keys}}</p>
+{{template "foot" .}}

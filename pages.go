@@ -403,6 +403,14 @@ func (s *server) handleOrg(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "org.html", p)
 }
 
+// handleAgent: how to work on this organization with an agent. The details are in the agent's own
+// repository; the page has only the start, with this organization's address filled in.
+func (s *server) handleAgent(w http.ResponseWriter, r *http.Request) {
+	if p, ok := s.orgPage(w, r); ok {
+		s.render(w, http.StatusOK, "agent.html", p)
+	}
+}
+
 func (s *server) handleRegistra(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.orgPage(w, r)
 	if !ok {

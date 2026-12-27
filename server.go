@@ -114,6 +114,7 @@ func (s *server) routes() http.Handler {
 	orgs.Handle("GET /{org}/inspeciona", s.auth.RequireOrg(auth.Viewer, http.HandlerFunc(s.handleInspeciona)))
 	orgs.Handle("GET /{org}/valida", s.auth.RequireOrg(auth.Viewer, http.HandlerFunc(s.handleValida)))
 	orgs.Handle("GET /{org}/atende", s.auth.RequireOrg(auth.Viewer, http.HandlerFunc(s.handleAtende)))
+	orgs.Handle("GET /{org}/agent", s.auth.RequireOrg(auth.Viewer, http.HandlerFunc(s.handleAgent)))
 	if s.invites != nil { // owners, admins and global administrators; the service decides the rest
 		admin := func(h http.HandlerFunc) http.Handler { return s.auth.RequireOrg(auth.Admin, h) }
 		orgs.Handle("GET /{org}/people", admin(s.handlePeople))

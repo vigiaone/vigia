@@ -9,8 +9,26 @@ repository, the command, the image and the variables are all `centraliza`
 0011). Accounts, sessions, tokens and data keep working as they are; upgrading from 0.14:
 [CHANGELOG](CHANGELOG.md) > 1.0.0 > Upgrading.
 
+## Made for agents
+
+> **The goal of centraliza is to be used by an agent, through the API.** The web panel is
+> information for people. The API is for automation and, above all, for the agent that does the
+> work with you.
+
+1. **The agent reads** the summary of every module (`GET /api/v1/orgs/{org}`).
+2. **It plans:** goes to each module's API for the details and writes the plan.
+3. **You approve** the plan, or change it.
+4. **It carries out** the approved plan on your machines, with its own access, and records it in
+   [registra](https://gitlab.gutocarvalho.net/open/vigia/registra).
+
+A first request: *"What needs attention today? Write the plan, most urgent first."*
+
+The setup is ready to use in [open/vigia/agente](https://gitlab.gutocarvalho.net/open/vigia/agente): SSH keys, vault, work rules, a skill
+and the [guide](https://gitlab.gutocarvalho.net/open/vigia/agente/-/blob/main/docs/guide.md) ([português](https://gitlab.gutocarvalho.net/open/vigia/agente/-/blob/main/docs/guide.pt.md)).
+
 ## Contents
 
+- [Made for agents](#made-for-agents)
 - [How it works](#how-it-works)
 - [Organizations and roles](#organizations-and-roles)
 - [Install](#install)
@@ -25,7 +43,8 @@ repository, the command, the image and the variables are all `centraliza`
 - [License](#license)
 
 Guides: [Try it on your machine](examples/stack/) · [Sign-in with Zitadel](docs/zitadel.md) ·
-[Connecting the apps](docs/integration.md)
+[Connecting the apps](docs/integration.md) ·
+[Working with an agent](https://gitlab.gutocarvalho.net/open/vigia/agente)
 
 ## How it works
 
@@ -36,7 +55,8 @@ Guides: [Try it on your machine](examples/stack/) · [Sign-in with Zitadel](docs
    the apps and holds no credential of the systems they watch.
 3. People sign in through the central sign-in (Zitadel). Their role in an organization there
    decides which organizations they see; the header switches between them.
-4. Scripts read the same data through the [API](#api), with a token bound to organizations.
+4. Scripts and agents read the same data through the [API](#api), with a token bound to
+   organizations.
 
 The fleet monitor that was called vigia until December 2026 is now
 [monitora](https://gitlab.gutocarvalho.net/open/vigia/monitora). The four apps stay independent
