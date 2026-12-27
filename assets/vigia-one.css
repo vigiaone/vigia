@@ -159,3 +159,7 @@ form.invite input{min-width:18rem}
   .scene::before{background:linear-gradient(transparent 26%,color-mix(in srgb,var(--paper) 86%,transparent) 56%),var(--scene) 82% 0/auto 100% no-repeat}
   .nobody{padding-top:230px;background:linear-gradient(transparent 90px,var(--surface) 220px),var(--scene) 88% 0/auto 330px no-repeat,var(--surface)}
 }
+/* the brand: the lookout tower in place of the shared bubble (?v: browsers may hold the former icon) */
+.brand .bubble{width:28px;height:28px;border-radius:0;box-shadow:none;background:url(icon.svg?v=tower) center/contain no-repeat}
+/* a phone: the brand and the entrance's menu on one line */
+@media (max-width:480px){.brand .bubble{width:24px;height:24px}.scene .toplinks .toggle{padding-inline:9px}}

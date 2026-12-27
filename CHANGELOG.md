@@ -5,6 +5,11 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.11.1 — 2026-12-27
+
+### Changed
+- The brand is the lookout tower, in the header and on the browser's tab (which had no icon).
+
 ## 1.11.0 — 2026-12-27
 
 ### Added

@@ -23,6 +23,9 @@ func TestSceneOnlyWhereThereIsNoData(t *testing.T) {
 			t.Errorf("%s: missing one of %q", path, want)
 		}
 	}
+	if res, _ := get(t, w.ts.URL+"/assets/icon.svg"); res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/svg+xml" {
+		t.Errorf("icon.svg: %d %s", res.StatusCode, res.Header.Get("Content-Type"))
+	}
 	for _, f := range []string{"tower-night.webp", "tower-dawn.webp"} {
 		res, _ := get(t, w.ts.URL+"/assets/"+f)
 		if res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/webp" {
