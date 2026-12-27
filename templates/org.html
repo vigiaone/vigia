@@ -3,7 +3,6 @@
   <p class="kicker">{{.T.kicker}}</p>
   <h1>{{.Org.Name}}</h1>
   <p class="lede">{{.T.org_lede}}</p>
-  <p><a class="btn" href="/{{.Org.Slug}}/registra">{{.T.registra}}</a> <a class="btn" href="/{{.Org.Slug}}/rastreia">{{.T.rastreia}}</a> <a class="btn" href="/{{.Org.Slug}}/atualiza">{{.T.atualiza}}</a> <a class="btn" href="/{{.Org.Slug}}/monitora">{{.T.monitora}}</a> <a class="btn" href="/{{.Org.Slug}}/fareja">{{.T.fareja}}</a> <a class="btn" href="/{{.Org.Slug}}/inspeciona">{{.T.inspeciona}}</a> <a class="btn" href="/{{.Org.Slug}}/valida">{{.T.valida}}</a>{{if and .Invites .Org.ProviderID (or (eq .Role "owner") (eq .Role "admin") (eq .Role ""))}} <a class="btn secondary" href="{{.Org.URL "/people"}}">{{.T.people_link}}</a>{{end}}</p>
 </section>
 {{if .Installs}}<div class="tiles">
   <div class="tile"><div class="lab">{{.T.t_installs}}</div><div class="val">{{.OrgStats.Total}}</div></div>

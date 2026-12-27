@@ -1,0 +1,36 @@
+package main
+
+import "gitlab.gutocarvalho.net/open/base/goweb/auth"
+
+// The bar at the top of every page of an organization: its overview, one link per module, in
+// the platform's order, and its people. The links say the modules' names, not what each page is
+// about (the page's own title does): they are short, so all of them fit on one line.
+var modules = []navLink{
+	{Path: "/monitora", Name: "Monitora"},
+	{Path: "/rastreia", Name: "Rastreia"},
+	{Path: "/atualiza", Name: "Atualiza"},
+	{Path: "/registra", Name: "Registra"},
+	{Path: "/fareja", Name: "Fareja"},
+	{Path: "/inspeciona", Name: "Inspeciona"},
+	{Path: "/valida", Name: "Valida"},
+}
+
+type navLink struct {
+	Path, Name string
+	Current    bool
+}
+
+// Modules are the bar's module links, the page's own marked.
+func (p page) Modules() []navLink {
+	out := make([]navLink, len(modules))
+	for i, m := range modules {
+		out[i] = navLink{Path: p.Org.URL(m.Path), Name: m.Name, Current: p.Path == p.Org.URL(m.Path)}
+	}
+	return out
+}
+
+// CanPeople: the people page exists and this person may open it (the route asks for the same:
+// an admin or owner of the organization, or a global administrator, who has no role in it).
+func (p page) CanPeople() bool {
+	return p.Invites && p.Org.ProviderID != "" && (p.Role == auth.OrgOwner || p.Role == auth.OrgAdmin || p.Role == "")
+}

@@ -5,6 +5,16 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.9.0 — 2026-12-27
+
+### Added
+- A bar with the organization's pages at the top of every one of them, the current one marked:
+  going from a module to another no longer passes through the organization's page. It stays in
+  view while the page scrolls (on a narrow screen it doesn't, to leave room for the page).
+
+### Changed
+- The organization's page no longer has the modules' buttons: the bar has them.
+
 ## 1.8.1 — 2026-12-25
 
 ### Added
