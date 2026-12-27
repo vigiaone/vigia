@@ -5,6 +5,12 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.15.1 — 2026-12-27
+
+### Changed
+- Registra's rounds are labelled community, internal or both; the labels were the names of the services of
+  Vigia's authors.
+
 ## 1.15.0 — 2026-12-27
 
 ### Added
