@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/assets/style.css?v={{.Version}}">
 <link rel="stylesheet" href="/assets/vigia-one.css?v={{.Version}}">
 </head>
-<body>
+<body{{if .Scene}} class="scene"{{end}}>
 <div class="wrap">
 <header class="top">
   <a class="brand" href="/"><span class="bubble"></span>{{.T.title}}</a>

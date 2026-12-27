@@ -137,3 +137,25 @@ form.invite input{min-width:18rem}
 .panels{margin-top:14px}
 .panels p{margin:0 0 6px}
 .panels .btn{margin:0 6px 6px 0}
+/* the scene: a ranger's lookout tower, at dusk in the dark theme and at dawn in the light one (the
+   same as vigia.one's). It is behind the entrance and the error pages and on the card of an
+   organization with no module yet, never behind data. The veils of paper keep the text readable. */
+:root{--scene:url(tower-dawn.webp)}
+@media (prefers-color-scheme:dark){:root{--scene:url(tower-night.webp)}}
+.scene{position:relative}
+.scene::before{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(0deg,color-mix(in srgb,var(--paper) 88%,transparent) 50px,transparent 200px),linear-gradient(90deg,color-mix(in srgb,var(--paper) 62%,transparent),color-mix(in srgb,var(--paper) 40%,transparent) 38%,transparent 62%),var(--scene) 78% 0/cover no-repeat}
+.scene .wrap{min-height:100vh;box-sizing:border-box;display:flex;flex-direction:column}
+.scene .hero{padding-top:9vh}
+.scene .hero h1{max-width:11em}
+.scene .lede{max-width:46ch;color:var(--text)}
+.scene footer{margin-top:auto;color:var(--text)}
+.scene footer a{color:var(--text)}
+.go{margin:26px 0 0}
+.nobody{padding:34px 28px;min-height:300px;box-sizing:border-box;background:linear-gradient(90deg,var(--surface) 30%,color-mix(in srgb,var(--surface) 55%,transparent) 55%,transparent 75%),var(--scene) 60% 18%/cover no-repeat}
+.nobody h3{margin:0 0 8px;font-size:1.35rem}
+.nobody p{max-width:42ch}
+@media (max-width:820px){
+  .scene .hero{padding-top:300px}
+  .scene::before{background:linear-gradient(transparent 26%,color-mix(in srgb,var(--paper) 86%,transparent) 56%),var(--scene) 82% 0/auto 100% no-repeat}
+  .nobody{padding-top:230px;background:linear-gradient(transparent 90px,var(--surface) 220px),var(--scene) 88% 0/auto 330px no-repeat,var(--surface)}
+}

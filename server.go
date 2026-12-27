@@ -186,6 +186,7 @@ type page struct {
 	Invites    bool          // the people page exists (centraliza.yaml's invites.url)
 	APIPage    *apidocs.Page // /api-docs: goweb's page
 	APIDocsP   bool          // the menu marks API as the current page
+	Scene      bool          // the lookout tower behind the page: the entrance and the error pages, never a page with data
 }
 
 func (s *server) newPage(w http.ResponseWriter, r *http.Request) page {
@@ -213,6 +214,7 @@ func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, p.Orgs[0].Org.URL("/"), http.StatusFound)
 		return
 	}
+	p.Scene = true
 	s.render(w, http.StatusOK, "index.html", p)
 }
 
@@ -265,7 +267,7 @@ func (s *server) webTokens() *auth.WebTokens {
 // (database, upstream API, file paths) on a page: log it and show the status.
 func (s *server) renderError(w http.ResponseWriter, r *http.Request, status int) {
 	p := s.newPage(w, r)
-	p.Status = status
+	p.Status, p.Scene = status, true
 	s.render(w, status, "error.html", p)
 }
 

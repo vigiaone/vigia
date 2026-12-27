@@ -5,6 +5,14 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.11.0 — 2026-12-27
+
+### Added
+- A lookout tower, the picture of vigia.one's new home, behind the entrance and the error pages: at
+  dusk in the dark theme, at dawn in the light one. Pages with data don't have it.
+- The entrance has a button to sign in, beside the one in the menu.
+- An organization with no module yet says so on a card of its own, with a link to the modules.
+
 ## 1.10.0 — 2026-12-27
 
 ### Added

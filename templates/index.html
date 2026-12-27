@@ -3,5 +3,6 @@
   <p class="kicker">{{.T.kicker}}</p>
   <h1>{{.T.hero_a}} <em>{{.T.hero_b}}</em></h1>
   <p class="lede">{{.T.lede}}</p>
+  {{if not .User}}<p class="go"><a class="btn" href="/login">{{.T.signin_panel}}</a></p>{{end}}
 </section>
 {{template "foot" .}}
