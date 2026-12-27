@@ -1,6 +1,6 @@
 # VISUAL.md — the look of our apps
 
-<!-- open/base/ui 0.6.1 — copied by sync.sh; change it in open/base/ui, not in the copy. -->
+<!-- open/base/ui 0.6.2 — copied by sync.sh; change it in open/base/ui, not in the copy. -->
 
 Every web app we build looks like one family. The reference is **numeros**
 (`open/bolha/numeros`); atualiza and id follow it too. The stylesheet and this document live in
@@ -40,7 +40,7 @@ project's path (`GOAPP_FAMILY`).
    (`check.sh --card-fonts`); the page around it uses Ubuntu.
 5. **Never vendor `artefatos.css`.** It is the stylesheet of the artifact pages, not of apps.
 6. **Header**: `.top` with `.brand` (the `.bubble` in the accent + the app's own name — never
-   "bolhaverse" or "app · domain"), beside it the running version (`.ver`, goweb `release`), and on the right the links as `.toggle` pills (release
+   "bolhaverse" or "app · domain"), under it, aligned to its right end, the running version (`.ver`, goweb `release`), and on the right the links as `.toggle` pills (release
    notes, account, sign out) and `PT · EN`.
 7. **Hero**: `.kicker` (mono, uppercase, with the dot: "bolha.io · <what>"), an `h1` with the key
    word in `<em>` (accent-strong), a `.lede`; `.stamp` for state ("last round …", "signed in as …").
