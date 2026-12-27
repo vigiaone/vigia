@@ -16,7 +16,7 @@
   {{range .Forges}}
     <tr>
       <td class="img">{{.Name}}<br><span class="small">{{.Kind}}</span></td>
-      <td><span class="pill {{farejaStateClass .State}}">{{index $.T (print "fst_" .State)}}</span>{{if .FirstRound}} <span class="pill info">{{$.T.f_first}}</span>{{end}}<br><span class="small">{{.At.UTC.Format "2006-01-02 15:04"}} UTC</span></td>
+      <td><span class="pill {{farejaStateClass .State}}">{{index $.T (print "fst_" .State)}}</span>{{if .FirstRound}} <span class="pill info">{{$.T.f_first}}</span>{{end}}<br><span class="small nb">{{.At.UTC.Format "2006-01-02 15:04"}} UTC</span></td>
       <td class="v">{{.Repos}}<br><span class="small">{{.Read}} {{$.T.f_read}}{{if .Failed}}, {{.Failed}} {{$.T.f_failed}}{{end}}</span></td>
       <td class="v">{{.Open}}<br>{{if .Serious}}<span class="pill danger">{{.Serious}} {{$.T.f_serious}}</span> {{end}}{{if .New}}<span class="pill accent">{{.New}} {{$.T.f_new}}</span>{{end}}</td>
       <td class="where">{{range $i, $k := .Kinds}}{{if $i}} {{end}}<span class="pill">{{$k.Kind}} {{$k.N}}</span>{{end}}</td>

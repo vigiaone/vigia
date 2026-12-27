@@ -35,12 +35,15 @@ func TestModuleBar(t *testing.T) {
 	}
 	for _, at := range paths {
 		body := page(at + "?lang=pt")
-		i := strings.Index(body, `<nav class="mods"`)
-		if i < 0 {
+		i, m := strings.Index(body, `<nav class="orgnav"`), strings.Index(body, `<nav class="mods"`)
+		if i < 0 || m < i {
 			t.Errorf("%s: no bar", at)
 			continue
 		}
-		bar := body[i : i+strings.Index(body[i:], "</nav>")]
+		bar := body[i : m+strings.Index(body[m:], "</nav>")]
+		if strings.Contains(body[m:m+strings.Index(body[m:], "</nav>")], `href="/alfa/"`) {
+			t.Errorf("%s: the overview is among the modules", at)
+		}
 		for _, to := range paths {
 			if !strings.Contains(bar, `href="`+to+`"`) {
 				t.Errorf("%s: no link to %s", at, to)
@@ -51,7 +54,7 @@ func TestModuleBar(t *testing.T) {
 		}
 	}
 	for _, at := range []string{"/release-notes", "/api-docs", "/nobody/"} {
-		if strings.Contains(page(at), `class="mods"`) {
+		if body := page(at); strings.Contains(body, `class="mods"`) || strings.Contains(body, `class="orgnav"`) {
 			t.Errorf("%s: a bar without an organization", at)
 		}
 	}

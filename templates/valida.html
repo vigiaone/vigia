@@ -16,7 +16,7 @@
   {{range .Targets}}
     <tr>
       <td class="img">{{.Target}}</td>
-      <td><span class="pill {{validaOutcomeClass .Outcome}}">{{index $.T (print "vo_" .Outcome)}}</span>{{if eq .Outcome "invalid"}} <span class="small">{{or (index $.T (print "vr_" .Reason)) .Reason}}</span>{{end}}<br><span class="small">{{.At.UTC.Format "2006-01-02 15:04"}} UTC</span></td>
+      <td><span class="pill {{validaOutcomeClass .Outcome}}">{{index $.T (print "vo_" .Outcome)}}</span>{{if eq .Outcome "invalid"}} <span class="small">{{or (index $.T (print "vr_" .Reason)) .Reason}}</span>{{end}}<br><span class="small nb">{{.At.UTC.Format "2006-01-02 15:04"}} UTC</span></td>
       <td class="v">{{.Open}}<br>{{with index .BySeverity "critical"}}<span class="pill danger">{{.}} {{$.T.i_critical}}</span> {{end}}{{with index .BySeverity "high"}}<span class="pill warn">{{.}} {{$.T.i_high}}</span>{{end}}</td>
       <td class="v">{{with .Next}}{{.UTC.Format "2006-01-02 15:04"}} UTC{{else}}–{{end}}</td>
     </tr>

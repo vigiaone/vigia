@@ -5,6 +5,16 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.14.0 — 2026-12-27
+
+### Changed
+- The menu of an organization's pages is on two lines: its overview and its people above, only the
+  modules below, with room for more of them. While the page scrolls the modules stay at the top.
+
+### Fixed
+- In the modules' tables a name is no longer cut in the middle of a word ("forgej-o"), and a date stays on
+  one line.
+
 ## 1.13.1 — 2026-12-27
 
 ### Changed

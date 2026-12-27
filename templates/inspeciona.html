@@ -16,7 +16,7 @@
   {{range .Clusters}}
     <tr>
       <td class="img">{{.Name}}</td>
-      <td><span class="pill {{inspecionaStateClass .State}}">{{index $.T (print "ist_" .State)}}</span>{{if .FirstCollection}} <span class="pill info">{{$.T.i_first}}</span>{{end}}<br><span class="small">{{.At.UTC.Format "2006-01-02 15:04"}} UTC</span>{{if .NotRead}}<br><span class="small">{{$.T.i_not_read}} {{range $i, $k := .NotRead}}{{if $i}}, {{end}}{{or (index $.T (print "ik_" $k)) $k}}{{end}}</span>{{end}}</td>
+      <td><span class="pill {{inspecionaStateClass .State}}">{{index $.T (print "ist_" .State)}}</span>{{if .FirstCollection}} <span class="pill info">{{$.T.i_first}}</span>{{end}}<br><span class="small nb">{{.At.UTC.Format "2006-01-02 15:04"}} UTC</span>{{if .NotRead}}<br><span class="small">{{$.T.i_not_read}} {{range $i, $k := .NotRead}}{{if $i}}, {{end}}{{or (index $.T (print "ik_" $k)) $k}}{{end}}</span>{{end}}</td>
       <td class="v">{{.Open}}<br>{{if .Critical}}<span class="pill danger">{{.Critical}} {{$.T.i_critical}}</span> {{end}}{{if .High}}<span class="pill warn">{{.High}} {{$.T.i_high}}</span> {{end}}{{if .New}}<span class="pill accent">{{.New}} {{$.T.f_new}}</span>{{end}}</td>
       <td class="where">{{range .Kinds}}{{if .N}}{{or (index $.T (print "ik_" .Kind)) .Kind}}: {{.N}}{{if .Critical}} <span class="small">({{.Critical}} {{$.T.i_critical}})</span>{{end}}<br>{{end}}{{end}}</td>
       <td class="v">{{.Appeared}} {{$.T.i_appeared}}<br>{{.Resolved}} {{$.T.i_resolved}}</td>

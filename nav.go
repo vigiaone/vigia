@@ -2,9 +2,9 @@ package main
 
 import "gitlab.gutocarvalho.net/open/base/goweb/auth"
 
-// The bar at the top of every page of an organization: its overview, one link per module, in
-// the platform's order, and its people. The links say the modules' names, not what each page is
-// about (the page's own title does): they are short, so all of them fit on one line.
+// The two lines at the top of every page of an organization: above, its overview and its people;
+// below, one link per module, in the platform's order. The links say the modules' names, not what
+// each page is about (the page's own title does): they are short, so all of them fit on one line.
 var modules = []navLink{
 	{Path: "/monitora", Name: "Monitora"},
 	{Path: "/rastreia", Name: "Rastreia"},
