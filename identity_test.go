@@ -238,7 +238,7 @@ func TestStoreIdentity(t *testing.T) {
 		t.Fatalf("tables %v, want %v", got, want)
 	}
 	if pg {
-		if got := names(`SELECT name FROM schema_migrations`); fmt.Sprint(got) != "[goweb-auth-orgs-1 goweb-confkit-1 vigia-one-1 vigia-one-2 vigia-one-3]" {
+		if got := names(`SELECT name FROM schema_migrations`); fmt.Sprint(got) != "[goweb-auth-orgs-1 goweb-confkit-1 vigia-one-1 vigia-one-2 vigia-one-3 vigia-one-4]" {
 			t.Fatalf("migrations %v", got)
 		}
 	}
