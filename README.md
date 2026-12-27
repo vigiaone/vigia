@@ -56,7 +56,8 @@ open-source projects; `panel: false` in their YAML makes them report only here.
 
 ## Install
 
-vigia runs on any host with Docker. [`docker-compose.yml`](docker-compose.yml) brings vigia, the
+vigia is made and tested for containers: Docker Compose, described here, or
+[Kubernetes](#other-ways-to-run). Running it outside one is not recommended. It runs on any host with Docker. [`docker-compose.yml`](docker-compose.yml) brings vigia, the
 invitations service (`centraliza invites`) and PostgreSQL. The sign-in, Zitadel, runs apart: one
 you already have, or one you install with [docs/zitadel.md](docs/zitadel.md). Set aside an hour
 if Zitadel is already running. To try everything first on one machine, Zitadel included, use
@@ -350,6 +351,7 @@ seen. `centraliza invites` reads its `invites_service:` section of the same file
 | `sign_in.oidc.scopes` (a list) | `VIGIA_ONE_OIDC_SCOPES` | | `[openid, profile, email]` |
 | `sign_in.oidc.end_session` | `VIGIA_ONE_OIDC_END_SESSION` (`on`) | | `true`: sign out also ends Zitadel's session |
 | `sign_in.oidc.prompt` | `VIGIA_ONE_OIDC_PROMPT` | | `login` (always ask) or `select_account` |
+| `updates.check` | (new in 1.12) | `true` | once a day, look up the latest version of each module and of vigia at `gitlab.gutocarvalho.net` and its registry; nothing about the installation is sent |
 
 goweb's other sign-in settings have a key too: `sign_in.providers_file` (was
 `VIGIA_ONE_AUTH_CONFIG`), `sign_in.session_ttl`, `sign_in.roles`, `sign_in.oidc.roles_claim`,
@@ -408,9 +410,9 @@ files stay as they were: going back to them brings back an account disabled or a
 since. An installation's limit of 120 batches a minute is counted by each replica. The invitations
 service stays at one ([decision 0003](docs/decisions/0003-invitations.md)).
 
-**From source.** `go build -o centraliza .`, then run it with `CENTRALIZA_CONFIG` pointing at a
-`centraliza.yaml` and the variables above (without `CENTRALIZA_DB` it uses a SQLite file in the data
-directory).
+**Outside a container: not recommended.** centraliza is made and tested for containers, with Docker
+Compose or Kubernetes. `go build -o centraliza .` gives a binary for development; as an
+installation it is not tested, and the container's isolation (read-only, no privileges) is lost.
 
 ## API
 
@@ -504,7 +506,8 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/orgs/acme/registra?filter=sec&li
 Each person lands on the first organization where Zitadel gave them a role, and the header
 switches between them:
 
-- `/<org>/` lists the installations (version, last report, items lost in the app's queue);
+- `/<org>/` lists the installations (where each runs, its version and the latest stable one, last
+  report, items lost in the app's queue);
 - `/<org>/registra`, the published rounds in the registra's own look (by day, filters for
   bolha, gcn and security);
 - `/<org>/rastreia`, the critical vulnerabilities rastreia found (score, signals, fix, search

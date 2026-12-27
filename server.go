@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
@@ -26,6 +27,7 @@ type server struct {
 	auth        *auth.Auth
 	now         func() time.Time
 	ingestLimit *rateLimit
+	latest      *releaseCheck  // the latest versions; nil with updates.check: false (decision 0013)
 	invites     *invitesClient // nil: no invitations (decision 0003)
 	close       func()         // closes the sign-in database, if there is one (signInDB)
 	tokens      *auth.Tokens   // the read API's tokens (decision 0004)
@@ -40,6 +42,9 @@ func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) 
 	s := &server{cfg: cfg, tmpl: tmpl, st: st, now: time.Now, ingestLimit: newRateLimit(120),
 		invites: newInvitesClient(cfg.invitesURL, cfg.invitesToken), texts: withCentral(cmp.Or(cfg.central, "central")),
 		tokens: cfg.apiTokens()}
+	if cfg.updatesCheck {
+		s.latest = newReleaseCheck()
+	}
 	s.probes = probe.New()
 	s.probes.Check("database", st.db.PingContext)
 	ac := cfg.auth
@@ -161,6 +166,7 @@ type page struct {
 	Family     string // bolha | gcn: picks the accent and the "part of" link (VISUAL.md)
 	T          map[string]string
 	Version    string
+	ShortVer   string // X.Y.Z, beside the name in the header
 	Path       string
 	Notes      bool
 	Releases   template.HTML
@@ -186,12 +192,13 @@ type page struct {
 	Invites    bool          // the people page exists (centraliza.yaml's invites.url)
 	APIPage    *apidocs.Page // /api-docs: goweb's page
 	APIDocsP   bool          // the menu marks API as the current page
+	SelfUpdate string        // a later version of the platform itself, for global administrators only
 	Scene      bool          // the lookout tower behind the page: the entrance and the error pages, never a page with data
 }
 
 func (s *server) newPage(w http.ResponseWriter, r *http.Request) page {
 	lang := s.language(w, r)
-	p := page{Lang: lang, Family: s.cfg.family, T: s.texts[lang], Version: version, Path: r.URL.Path, Invites: s.invites != nil}
+	p := page{Lang: lang, Family: s.cfg.family, T: s.texts[lang], Version: version, ShortVer: strings.TrimSpace(versionFile), Path: r.URL.Path, Invites: s.invites != nil}
 	if s.auth != nil {
 		if u, ok := s.auth.User(r); ok {
 			p.User = &u

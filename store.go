@@ -77,6 +77,7 @@ CREATE TABLE IF NOT EXISTS dropped (
 CREATE INDEX IF NOT EXISTS people_log_org ON people_log (org, id);
 `,
 	panelLinksSchema,
+	runtimesSchema,
 	// centraliza.yaml's last good copy (decision 0009): one row, settings only, never a secret
 	confkit.Schema}
 
@@ -86,6 +87,14 @@ CREATE INDEX IF NOT EXISTS people_log_org ON people_log (org, id);
 const panelLinksSchema = `CREATE TABLE IF NOT EXISTS panel_links (
   installation_id BIGINT PRIMARY KEY REFERENCES installations(id),
   url TEXT NOT NULL
+);
+`
+
+// runtimes: where each installation said it runs in its last report (report.RuntimeHeader,
+// decision 0013), a table of its own for the same reason as panel_links.
+const runtimesSchema = `CREATE TABLE IF NOT EXISTS runtimes (
+  installation_id BIGINT PRIMARY KEY REFERENCES installations(id),
+  runtime TEXT NOT NULL
 );
 `
 
@@ -140,7 +149,8 @@ CREATE TABLE IF NOT EXISTS people_log (
 CREATE INDEX IF NOT EXISTS people_log_org ON people_log (org, id);
 `}, {Name: "vigia-one-3", SQL: panelLinksSchema},
 	// centraliza.yaml's last good copy (decision 0009), appended after vigia-one-3
-	confkit.PostgresMigrations[0]}
+	confkit.PostgresMigrations[0],
+	{Name: "vigia-one-4", SQL: runtimesSchema}}
 
 type store struct {
 	db   *sql.DB
@@ -203,6 +213,7 @@ type installation struct {
 	Instance   string
 	RevokedAt  time.Time
 	PanelURL   string // the app's own panel (panel_links), "" when none was set
+	Runtime    string // where it runs (report.Runtime*), "" when its last report didn't say
 }
 
 // installName is an installation's name, trimmed and checked: one short line.
@@ -257,15 +268,16 @@ func (s *store) addInstallation(ctx context.Context, orgSlug, component, name st
 	return in, token, err
 }
 
-const installationCols = `i.id, i.org, i.component, i.name, i.created_at, i.last_seen_at, i.app_version, i.instance, i.revoked_at, COALESCE(l.url, '')`
+const installationCols = `i.id, i.org, i.component, i.name, i.created_at, i.last_seen_at, i.app_version, i.instance, i.revoked_at, COALESCE(l.url, ''), COALESCE(r.runtime, '')`
 
-// installationsFrom joins each installation to its panel link, if it has one.
-const installationsFrom = ` FROM installations i LEFT JOIN panel_links l ON l.installation_id = i.id`
+// installationsFrom joins each installation to its panel link and its runtime, if it has them.
+const installationsFrom = ` FROM installations i LEFT JOIN panel_links l ON l.installation_id = i.id
+  LEFT JOIN runtimes r ON r.installation_id = i.id`
 
 func scanInstallation(sc interface{ Scan(...any) error }) (installation, error) {
 	var in installation
 	var created, seen, revoked sql.NullString
-	err := sc.Scan(&in.ID, &in.Org, &in.Component, &in.Name, &created, &seen, &in.AppVersion, &in.Instance, &revoked, &in.PanelURL)
+	err := sc.Scan(&in.ID, &in.Org, &in.Component, &in.Name, &created, &seen, &in.AppVersion, &in.Instance, &revoked, &in.PanelURL, &in.Runtime)
 	in.CreatedAt, in.LastSeenAt, in.RevokedAt = dbkit.ParseTime(created), dbkit.ParseTime(seen), dbkit.ParseTime(revoked)
 	return in, err
 }

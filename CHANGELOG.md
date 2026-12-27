@@ -5,6 +5,22 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.12.0 — 2026-12-27
+
+### Added
+- The list of installations shows the version each module runs beside the latest stable one, and
+  where it runs (Kubernetes, Docker, Podman or directly on the machine), which the modules detect
+  and send from goweb 0.40 on. A module with a new version is marked, and the organization's owners
+  and administrators see a notice. The API has `latest_version`, `update_available` and `runtime`.
+- Once a day the platform looks up the latest versions in the public repositories and registry
+  ([decision 0013](docs/decisions/0013-latest-versions.md)). It sends nothing about the
+  installation; `updates.check: false` turns it off.
+- The version that runs, beside the name at the top of every page.
+
+### Changed
+- The README says it: vigia is made and tested for containers, and running the binary directly on a
+  machine is not recommended.
+
 ## 1.11.4 — 2026-12-27
 
 ### Changed

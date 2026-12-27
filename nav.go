@@ -35,3 +35,8 @@ func (p page) Modules() []navLink {
 func (p page) CanPeople() bool {
 	return p.Invites && p.Org.ProviderID != "" && (p.Role == auth.OrgOwner || p.Role == auth.OrgAdmin || p.Role == "")
 }
+
+// Manages: who hears that a module has a new version, those who can do something about it.
+func (p page) Manages() bool {
+	return p.Org.Slug != "" && (p.Role == "" || p.Role.Level() >= auth.Admin)
+}

@@ -46,6 +46,9 @@ type fileConfig struct {
 	TrustedProxies []string     `yaml:"trusted_proxies"`
 	Invites        *fileInvites `yaml:"invites"`
 	SignIn         *fileSignIn  `yaml:"sign_in"`
+	Updates        *struct {
+		Check *bool `yaml:"check"`
+	} `yaml:"updates"`
 	// the panel's /metrics listener (goweb metrics, its decision 0018)
 	Metrics metrics.Config `yaml:"metrics"`
 	// the invitations service's settings (decision 0011): read by centraliza invites only
@@ -118,6 +121,7 @@ var fileKeys = []fileKey{
 	{key: "sign_in.mastodon.instance", env: "CENTRALIZA_INSTANCE"},
 	{key: "sign_in.local.users_file", env: "CENTRALIZA_USERS_FILE"},
 	{key: "sign_in.local.totp_level", env: "CENTRALIZA_TOTP_LEVEL"},
+	{key: "updates.check", env: "CENTRALIZA_UPDATES_CHECK"},
 	{key: "metrics.listen", env: "CENTRALIZA_METRICS_LISTEN"},
 }
 
@@ -345,6 +349,9 @@ func parseConfigFile(data []byte) (fileSettings, error) {
 			fail("CENTRALIZA_TRUSTED_PROXIES", fmt.Sprintf("entry %d: an address or a CIDR range", i+1))
 			break
 		}
+	}
+	if v := fc.Updates; v != nil && v.Check != nil {
+		f.vals["CENTRALIZA_UPDATES_CHECK"] = map[bool]string{true: "on", false: "off"}[*v.Check]
 	}
 	if fc.Metrics.Listen != "" {
 		f.vals["CENTRALIZA_METRICS_LISTEN"] = fc.Metrics.Listen

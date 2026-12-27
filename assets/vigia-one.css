@@ -123,7 +123,11 @@ form.invite input{min-width:18rem}
 .pill.comp-valida{--c:var(--info)}
 .pill.comp-atende{--c:var(--ok)}
 .va td.img{white-space:nowrap;word-break:normal;overflow-wrap:normal}
-@media (max-width:760px){.ins table{min-width:560px}}
+.ins th,.ins .v{white-space:nowrap}
+.pill.run-kubernetes{color:var(--info);border-color:currentColor}
+.pill.run-docker,.pill.run-podman{color:var(--ok);border-color:currentColor}
+.upd{margin:22px 0 0;padding:14px 18px;border-left:4px solid var(--warn)}
+@media (max-width:900px){.ins table{min-width:820px}}
 /* monitora: what is not OK, as monitora's own panel */
 .probs{padding:0;overflow-x:auto}
 .probs td{vertical-align:top}
@@ -163,3 +167,6 @@ form.invite input{min-width:18rem}
 .brand .bubble{width:28px;height:28px;border-radius:0;box-shadow:none;background:url(icon.svg?v=tower) center/contain no-repeat}
 /* a phone: the brand and the entrance's menu on one line */
 @media (max-width:480px){.brand .bubble{width:24px;height:24px}.scene .toplinks .toggle{padding-inline:9px}}
+/* the version that runs, beside the name */
+.ver{margin-right:auto;font-size:.78rem;color:var(--text-dim);text-decoration:none;font-variant-numeric:tabular-nums}
+.ver:hover{text-decoration:underline}

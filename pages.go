@@ -25,6 +25,8 @@ type installView struct {
 	Cadence string // hourly (atualiza), runs (monitora), every (rastreia, a round every Every hours) or news
 	Every   int    // with cadence every: the schedule's hours
 	Ago     string // the last report, as "3 h"
+	Latest  string // the module's latest version (decision 0013), "" when unknown or revoked
+	Update  bool   // Latest is later than the one that runs
 }
 
 // panelLink is one installation's own panel, linked from its module's page here: alerts and
@@ -49,7 +51,7 @@ func (s *server) loadPanels(ctx context.Context, org, component string) []panelL
 }
 
 // orgStats are the tiles of the organization's page.
-type orgStats struct{ Total, Active, Quiet, Dropped int }
+type orgStats struct{ Total, Active, Quiet, Dropped, Updates int }
 
 // quietAfter: how long a component that reports on a schedule may stay silent. Components that
 // report only when they have news (registra, and a rastreia before 0.23) are never "quiet":
@@ -226,6 +228,10 @@ func (s *server) loadInstalls(ctx context.Context, org string, now time.Time) ([
 			v.Dropped += n
 		}
 		if v.State != "revoked" {
+			v.Latest = s.latest.of(in.Component)
+			if v.Update = isNewer(in.AppVersion, v.Latest); v.Update {
+				st.Updates++
+			}
 			st.Total++
 			switch v.State {
 			case "active":
@@ -392,6 +398,9 @@ func (s *server) handleOrg(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.Installs, p.OrgStats = ins, st
+	if l := s.latest.of("centraliza"); p.Role == "" && isNewer(p.ShortVer, l) { // "": a global administrator
+		p.SelfUpdate = l
+	}
 	s.render(w, http.StatusOK, "org.html", p)
 }
 

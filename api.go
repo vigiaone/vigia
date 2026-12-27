@@ -150,6 +150,9 @@ type apiInstall struct {
 	Name       string  `json:"name"`
 	Instance   string  `json:"instance"`
 	AppVersion string  `json:"app_version"`
+	Latest     string  `json:"latest_version"` // decision 0013: "" when not looked up
+	Update     bool    `json:"update_available"`
+	Runtime    string  `json:"runtime"` // "" when the app didn't say
 	State      string  `json:"state"`
 	Cadence    string  `json:"cadence"`
 	EveryHours int     `json:"every_hours,omitempty"` // with cadence every
@@ -169,12 +172,12 @@ func (s *server) apiOrgSummary(w http.ResponseWriter, r *http.Request, o auth.Or
 	items := []apiInstall{}
 	for _, in := range ins {
 		items = append(items, apiInstall{ID: in.ID, Component: in.Component, Name: in.Name, Instance: in.Instance,
-			AppVersion: in.AppVersion, State: in.State, Cadence: in.Cadence, EveryHours: in.Every, Dropped: in.Dropped,
+			AppVersion: in.AppVersion, Latest: in.Latest, Update: in.Update, Runtime: in.Runtime, State: in.State, Cadence: in.Cadence, EveryHours: in.Every, Dropped: in.Dropped,
 			CreatedAt: api.Time(in.CreatedAt), LastSeenAt: api.Time(in.LastSeenAt), RevokedAt: api.Time(in.RevokedAt), PanelURL: panelURLOf(in)})
 	}
 	api.JSON(w, http.StatusOK, map[string]any{
 		"version": version, "org": orgRef(o),
-		"stats":         map[string]int{"total": st.Total, "active": st.Active, "quiet": st.Quiet, "dropped": st.Dropped},
+		"stats":         map[string]int{"total": st.Total, "active": st.Active, "quiet": st.Quiet, "dropped": st.Dropped, "updates": st.Updates},
 		"installations": items,
 	})
 }

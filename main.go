@@ -53,6 +53,7 @@ type config struct {
 	auth    auth.Config
 	// the invitations service (decision 0003); both empty = no people page
 	invitesURL, invitesToken string
+	updatesCheck             bool   // updates.check: look up the latest versions once a day (decision 0013)
 	central                  string // the central sign-in's name on the pages (the issuer's host)
 	// whose X-Forwarded-For to believe (CENTRALIZA_TRUSTED_PROXIES): the API's failure limit
 	// counts per real address, not per proxy
@@ -91,6 +92,8 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 		dataDir: env("CENTRALIZA_DATA_DIR", "data"),
 		central: centralName(get("CENTRALIZA_OIDC_ISSUER")),
 		metrics: metrics.Config{Listen: get("CENTRALIZA_METRICS_LISTEN")},
+
+		updatesCheck: get("CENTRALIZA_UPDATES_CHECK") != "off",
 	}
 	if err := c.metrics.Check(); err != nil {
 		return c, err
@@ -294,6 +297,9 @@ func main() {
 			}
 		}
 	}()
+	if s.latest != nil {
+		go s.latest.run(ctx)
+	}
 	if err := m.Start(ctx, cfg.metrics.Listen); err != nil {
 		logkit.Fatal(err)
 	}

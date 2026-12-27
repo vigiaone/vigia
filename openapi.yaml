@@ -480,13 +480,16 @@ components:
         name: {type: string}
     Installation:
       type: object
-      required: [id, component, name, instance, app_version, state, cadence, dropped, created_at, last_seen_at, revoked_at, panel_url]
+      required: [id, component, name, instance, app_version, latest_version, update_available, runtime, state, cadence, dropped, created_at, last_seen_at, revoked_at, panel_url]
       properties:
         id: {type: integer}
         component: {type: string, enum: [monitora, atualiza, rastreia, registra, fareja, inspeciona, valida, atende]}
         name: {type: string, description: The name given when it was installed.}
         instance: {type: string, description: The name the app reports for itself.}
         app_version: {type: string, description: The app's version in its last report.}
+        latest_version: {type: string, description: "The latest released version of the module (X.Y.Z-BUILD), looked up once a day; empty before the first lookup, with updates.check off, or for a revoked installation."}
+        update_available: {type: boolean, description: "latest_version is a later X.Y.Z than app_version. Another build of the same version does not count."}
+        runtime: {type: string, enum: ["", kubernetes, docker, podman, host], description: "Where the app said it runs in its last report; host is directly on the machine, empty when it did not say (an older version)."}
         state: {type: string, enum: [active, quiet, never, revoked]}
         cadence: {type: string, enum: [hourly, runs, every, news], description: "hourly (atualiza), runs (monitora, after every run), every (rastreia, after every check, every `every_hours`; fareja and inspeciona, a round of each forge or cluster every 24 h) or news (sends only when there is something new)."}
         every_hours: {type: integer, description: "With cadence every: the app's schedule, a check every N hours."}

@@ -80,6 +80,12 @@ invites_service:
   per_org_hour: 20                       # invitations per organization per hour
   total_hour: 100                        # invitations in all per hour
 
+# Once a day, ask gitlab.gutocarvalho.net for the latest version of each module and of the platform,
+# and show it beside the one that runs. Only public pages are read and nothing about this
+# installation is sent. false turns it off (no outbound access, for example).
+updates:
+  check: true
+
 # /metrics for Prometheus, on a port of its own (off when left out), the panel's alone. It asks for
 # no token: publish it on 127.0.0.1 only, never through the reverse proxy. Changes on restart.
 metrics:

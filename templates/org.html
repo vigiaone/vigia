@@ -11,18 +11,22 @@
   <div class="tile{{if .OrgStats.Dropped}} hl{{end}}"><div class="lab">{{.T.t_dropped}}</div><div class="val">{{.OrgStats.Dropped}}</div></div>
 </div>{{end}}
 
-<div class="cat"><h2>{{.T.installs}}</h2><div class="rule"></div></div>
+{{if and .Manages .OrgStats.Updates}}<p class="card upd" role="status"><strong>{{if eq .OrgStats.Updates 1}}{{.T.upd_one}}{{else}}{{printf .T.upd_many .OrgStats.Updates}}{{end}}</strong> {{.T.upd_hint}}</p>
+{{end}}{{if .SelfUpdate}}<p class="card upd" role="status"><strong>{{printf .T.upd_self .SelfUpdate}}</strong> {{printf .T.upd_self_hint .Version}}</p>
+{{end}}<div class="cat"><h2>{{.T.installs}}</h2><div class="rule"></div></div>
 {{if not .Installs}}<div class="card nobody">
   <h3>{{.T.installs_none_title}}</h3>
   <p>{{.T.installs_none}}</p>
   <p class="go"><a class="btn" href="https://vigia.one/{{if eq .Lang "pt"}}pt/{{end}}#modules" target="_blank" rel="noopener noreferrer">{{.T.installs_none_link}} ↗</a></p>
 </div>{{else}}<div class="card ins">
 <table>
-  <thead><tr><th>{{.T.inst_name}}</th><th>{{.T.version}}</th><th>{{.T.last_seen}}</th><th>{{.T.state}}</th></tr></thead>
+  <thead><tr><th>{{.T.inst_name}}</th><th>{{.T.runs_on}}</th><th>{{.T.running}}</th><th>{{.T.stable}}</th><th>{{.T.last_seen}}</th><th>{{.T.state}}</th></tr></thead>
   <tbody>{{range .Installs}}
     <tr>
       <td><a class="img" href="/{{$.Org.Slug}}/{{.Component}}">{{.Name}}</a><br><span class="pill src comp-{{.Component}}">{{.Component}}</span>{{if and .RevokedAt.IsZero (link .PanelURL)}} <a class="small" href="{{link .PanelURL}}" target="_blank" rel="noopener noreferrer">{{$.T.panel_short}} ↗</a>{{end}}</td>
+      <td>{{with .Runtime}}<span class="pill run-{{.}}">{{index $.T (print "run_" .)}}</span>{{else}}–{{end}}</td>
       <td class="v">{{or .AppVersion "–"}}</td>
+      <td class="v">{{or .Latest "–"}}{{if .Update}}<br><span class="pill warn">{{$.T.upd_new}}</span>{{end}}</td>
       <td class="v">{{if .Ago}}{{printf $.T.ago .Ago}}<br><span class="small">{{date .LastSeenAt}}</span>{{else}}–{{end}}</td>
       <td><span class="pill {{index $.T (print "stc_" .State)}}">{{index $.T (print "st_" .State)}}</span> <span class="pill {{if ne .Cadence "news"}}info{{end}}">{{if eq .Cadence "every"}}{{if eq .Every 24}}{{$.T.cad_daily}}{{else if eq .Every 168}}{{$.T.cad_weekly}}{{else}}{{printf $.T.cad_every .Every}}{{end}}{{else}}{{index $.T (print "cad_" .Cadence)}}{{end}}</span>{{if .Dropped}} <span class="pill danger">{{.Dropped}} {{$.T.lost}}</span>{{end}}</td>
     </tr>{{end}}
@@ -35,6 +39,8 @@
   <div><dt><span class="pill ok">{{.T.st_active}}</span></dt><dd>{{.T.lg_active}}</dd></div>
   <div><dt><span class="pill warn">{{.T.st_quiet}}</span> <span class="pill warn">{{.T.st_never}}</span></dt><dd>{{.T.lg_quiet}}</dd></div>
   <div><dt><span class="pill info">{{.T.cad_hourly}}</span> <span class="pill info">{{.T.cad_runs}}</span> <span class="pill info">{{printf .T.cad_every 6}}</span> <span class="pill">{{.T.cad_news}}</span></dt><dd>{{.T.lg_cadence}}</dd></div>
+  <div><dt><span class="pill run-kubernetes">{{.T.run_kubernetes}}</span> <span class="pill run-docker">{{.T.run_docker}}</span> <span class="pill run-host">{{.T.run_host}}</span></dt><dd>{{.T.lg_runtime}}</dd></div>
+  <div><dt><span class="pill warn">{{.T.upd_new}}</span></dt><dd>{{.T.lg_updates}}</dd></div>
   <div><dt><span class="pill danger">3 {{.T.lost}}</span></dt><dd>{{.T.lg_lost}}</dd></div>
 </dl>{{end}}
 {{template "foot" .}}

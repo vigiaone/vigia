@@ -37,6 +37,7 @@ whose settings are `invites_service:` in the same file). The whole stack with a 
 | File | What it holds |
 |---|---|
 | `main.go` | the settings' checks (`loadConfigFrom`, by CENTRALIZA_* name, fed by `centraliza.yaml`), the sign-in built once for the server and `user` (`authConfig`, `localProvider`), the commands (`org`, `install`, `token`, `user`), `-healthcheck`, the HTTP server with its timeouts, graceful shutdown, pruning old batch ids (decision 0008) |
+| `releases.go`, `releases_test.go` | the daily lookup of the latest versions (decision 0013) and the comparison with what runs |
 | `config_file.go`, `config.example.yaml`, `config_file_test.go` | `centraliza.yaml` (decisions 0009, 0010): its keys and the variable names they are read by, the strict parse, `*_env` names, the refusal of former setting variables (`strayEnv`), reload and the last good copy, `startConfig` and `commandConfig` |
 | `store.go` | PostgreSQL or SQLite (goweb pgkit/sqlitekit): organizations (goweb `auth.OrgStore`), installations (token hash), the latest item per key |
 | `ingest.go` | `POST /api/ingest/v1/{component}`: the receiving side of goweb `report`; `kinds` checks each kind's data strictly |
@@ -193,6 +194,9 @@ decision that says why. Rules 20–22 are vigia's own.
 23. **The platform can run several replicas** (decision 0012). Accounts, tokens and ended sessions go
     through `signInDB`, in the server and in the `user` and `token` commands; nothing two replicas
     would disagree on stays in memory (`TestReplicas`). The invitations service stays at one.
+24. **What goes out is one daily lookup** (decision 0013): `releases.go` reads public pages, sends
+    nothing about the installation, never follows an address an answer gives, and a failure only
+    leaves the last known version. Tests never reach the network: only `main` starts it.
 
 ## Releasing
 

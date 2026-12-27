@@ -206,6 +206,7 @@ func (s *server) handleIngest(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string][]int{"bad_items": bad})
 		return
 	}
+	in.Runtime = report.ReadRuntime(r.Header)
 	switch err := s.st.ingest(r.Context(), in, b, s.now()); {
 	case errors.Is(err, errDuplicateBatch):
 		jsonError(w, http.StatusConflict, "duplicate_batch")
@@ -279,7 +280,7 @@ func (s *store) overQuota(ctx context.Context, in installation, items []report.I
 
 // ingest stores a checked batch in one transaction: the batch id (per installation), each
 // item as the latest of its key (by arrival: a later batch wins, whatever its "at"), the drop
-// counts, and when the installation was last seen.
+// counts, and when the installation was last seen, with its version and where it runs (in.Runtime).
 func (s *store) ingest(ctx context.Context, in installation, b report.Batch, now time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -315,6 +316,10 @@ func (s *store) ingest(ctx context.Context, in installation, b report.Batch, now
 	}
 	if _, err := tx.ExecContext(ctx, s.q(`UPDATE installations SET last_seen_at = ?, app_version = ?, instance = ? WHERE id = ?`),
 		ts(now), b.AppVersion, b.Instance, in.ID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO runtimes (installation_id, runtime) VALUES (?, ?)
+  ON CONFLICT (installation_id) DO UPDATE SET runtime = excluded.runtime`), in.ID, in.Runtime); err != nil {
 		return err
 	}
 	return tx.Commit()
