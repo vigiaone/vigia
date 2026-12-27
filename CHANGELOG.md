@@ -5,6 +5,11 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.11.4 — 2026-12-27
+
+### Changed
+- Every module's page is titled with the question it answers, as the registra and rastreia ones.
+
 ## 1.11.3 — 2026-12-27
 
 ### Changed
