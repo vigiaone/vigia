@@ -5,6 +5,11 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.13.1 — 2026-12-27
+
+### Changed
+- An installation outside a container shows as "Host" in the list ("Directly on the machine" before).
+
 ## 1.13.0 — 2026-12-27
 
 ### Added
