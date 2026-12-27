@@ -5,6 +5,11 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.11.2 — 2026-12-27
+
+### Changed
+- The registra page is titled "What was updated?" (it was "Audit").
+
 ## 1.11.1 — 2026-12-27
 
 ### Changed
