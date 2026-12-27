@@ -5,6 +5,11 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.11.3 — 2026-12-27
+
+### Changed
+- The rastreia page is titled "Is anything vulnerable?" (it was "Vulnerabilities").
+
 ## 1.11.2 — 2026-12-27
 
 ### Changed
