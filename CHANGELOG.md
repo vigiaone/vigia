@@ -5,6 +5,11 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.14.2 — 2026-12-27
+
+### Fixed
+- The two lines of the organization's menu and the page's title start at the same place.
+
 ## 1.14.1 — 2026-12-27
 
 ### Changed
