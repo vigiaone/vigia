@@ -76,6 +76,9 @@ open-source projects; `panel: false` in their YAML makes them report only here.
 
 ## Install
 
+> **Want the whole stack?** [instala](https://gitlab.gutocarvalho.net/open/vigia/instala) puts the central panel, the sign-in and the four main
+> modules on one machine with a few commands; this section installs the central panel on its own, with a Zitadel of yours.
+
 vigia is made and tested for containers: Docker Compose, described here, or
 [Kubernetes](#other-ways-to-run). Running it outside one is not recommended. It runs on any host with Docker. [`docker-compose.yml`](docker-compose.yml) brings vigia, the
 invitations service (`centraliza invites`) and PostgreSQL. The sign-in, Zitadel, runs apart: one
