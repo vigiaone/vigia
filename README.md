@@ -645,6 +645,17 @@ whose address was never confirmed, answers that told which addresses have accoun
 instance administrators' roles being changeable from an organization. What remains is in
 decision 0003. No Strix run yet. List here what is actually done, with dates; don't claim more.
 
+**What is inside: the SBOM.** Each image carries the list of the packages and Go modules in it (SPDX), one per
+platform, attached in the registry. To read it without pulling the image:
+
+```sh
+docker buildx imagetools inspect registry.gutocarvalho.net/images/centraliza:latest \
+  --format '{{json (index .SBOM "linux/amd64").SPDX}}' > centraliza.spdx.json
+```
+
+`trivy sbom centraliza.spdx.json` lists the vulnerabilities known today in the Go modules. For the packages of the base
+image too, scan the image itself: `trivy image registry.gutocarvalho.net/images/centraliza:latest`.
+
 **Reporting a vulnerability.** Write to contato@gutocarvalho.net. Please don't open a public
 issue for it.
 
