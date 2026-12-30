@@ -5,6 +5,12 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.17.1 — 2026-12-30
+
+### Changed
+- The Rastreia page no longer calls every flaw critical: from rastreia 1.7.0, a product can also ask for the
+  high ones. The score still tells them apart.
+
 ## 1.17.0 — 2026-12-30
 
 ### Added
