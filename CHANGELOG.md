@@ -5,6 +5,11 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.16.1 — 2026-12-29
+
+### Changed
+- The link to **Sonda** has the shape of the organization's badge, at the far end of the modules.
+
 ## 1.16.0 — 2026-12-29
 
 ### Added
