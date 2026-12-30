@@ -5,6 +5,15 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.17.0 — 2026-12-30
+
+### Added
+- A read-only **Connections** page in each organization's menu (`/<org>/connections`): the apps the
+  organization reaches with the same sign-in — this platform, and **Sonda** when `centraliza.yaml` names
+  it — each showing your own role, and the role map (owner / admin / editor / viewer), which is the same
+  across them. It only shows; who enters and with which role is still set at the central, and admins get a
+  link to the People page from here (decision 0015).
+
 ## 1.16.2 — 2026-12-29
 
 ### Changed
