@@ -16,7 +16,7 @@ reports nothing would show as "never sent", and there is no page of the module t
 
 - `centraliza.yaml` names each organization's panel: `sonda: ["acme=https://sonda.example.org/acme/"]`. Only the
   operator sets it, and it passes the same check as a panel link (`checkPanelURL`).
-- The modules' menu shows it last and apart, in the shape of the organization's badge, with the arrow of a link that leaves, only on the pages of an organization it names.
+- The modules' menu shows it last, with the arrow of a link that leaves, only on the pages of an organization it names.
 - Nothing about the person goes in the address. Who may enter, and with which role, Sonda asks the central.
 
 ## Consequences

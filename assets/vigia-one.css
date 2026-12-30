@@ -18,12 +18,8 @@ html:has(.mods){scroll-padding-top:70px}
 @media (max-width:1040px){.mods{position:static;padding-left:12px}.mods a{padding:7px 10px}html:has(.mods){scroll-padding-top:0}.toplinks{flex-wrap:wrap}}
 /* the organization this page is about, and the person's role in it */
 .orgnow{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--border-strong);border-radius:999px;padding:4px 6px 4px 12px;background:var(--surface)}
-.orgnow .orglabel,.sondanow .orglabel{font-family:var(--mono);font-size:.66rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text-dim)}
+.orgnow .orglabel{font-family:var(--mono);font-size:.66rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text-dim)}
 .orgnow a{color:var(--text);font-weight:700;text-decoration:none}
-/* the way to Sonda has the shape of the organization's badge, at the far end of the modules (decision 0014) */
-.mods a.sondanow{display:inline-flex;align-items:center;gap:8px;margin-left:auto;padding:4px 6px 4px 12px;color:var(--text);border:1px solid var(--border-strong);background:var(--surface)}
-.mods a.sondanow:hover{border-color:var(--accent)}
-@media (max-width:560px){.mods a.sondanow{margin:6px 0 4px 10px}}
 /* a card with a heading above its table: the heading gets the cells' inner margin */
 .card>h2{margin:0;padding:20px 16px 14px;font-size:1.25rem}
 .card>p.small{margin:0;padding:0 16px 18px}

@@ -21,7 +21,7 @@ func TestSondaLink(t *testing.T) {
 		}
 		return readAll(res)
 	}
-	link := `<a class="sondanow" href="` + strings.ReplaceAll(at, "&", "&amp;") + `"`
+	link := `<a href="` + strings.ReplaceAll(at, "&", "&amp;") + `"`
 	for path, want := range map[string]int{"/alfa/": 1, "/alfa/rastreia": 1, "/beta/": 0, "/release-notes": 0} {
 		if body := page(path); strings.Count(body, link) != want || strings.Contains(body, "sonda.example.org") != (want > 0) {
 			t.Errorf("%s: want %d link(s)", path, want)
