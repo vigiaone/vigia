@@ -1,6 +1,11 @@
 package main
 
-import "gitlab.gutocarvalho.net/open/base/goweb/auth"
+import (
+	"errors"
+	"strings"
+
+	"gitlab.gutocarvalho.net/open/base/goweb/auth"
+)
 
 // The two lines at the top of every page of an organization: above, its overview, its people and
 // how to work on it with an agent;
@@ -20,6 +25,22 @@ var modules = []navLink{
 type navLink struct {
 	Path, Name string
 	Current    bool
+}
+
+// parseSonda reads "organization=address" entries with commas between them (centraliza.yaml's sonda, decision 0014).
+func parseSonda(list string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, e := range strings.Split(list, ",") {
+		if e = strings.TrimSpace(e); e == "" {
+			continue
+		}
+		org, u, _ := strings.Cut(e, "=")
+		if _, twice := out[org]; org == "" || twice || !webLink(u) || checkPanelURL(u) != nil {
+			return nil, errors.New("each entry is organization=https://address, one for each organization")
+		}
+		out[org] = u
+	}
+	return out, nil
 }
 
 // Modules are the bar's module links, the page's own marked.

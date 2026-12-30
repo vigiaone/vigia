@@ -45,6 +45,7 @@ type fileConfig struct {
 	Lang           *string        `yaml:"lang"`
 	Family         *string        `yaml:"family"`
 	TrustedProxies []string       `yaml:"trusted_proxies"`
+	Sonda          []string       `yaml:"sonda"`
 	Invites        *fileInvites   `yaml:"invites"`
 	SignIn         *fileSignIn    `yaml:"sign_in"`
 	Updates        release.Config `yaml:"updates"` // goweb release
@@ -100,6 +101,7 @@ var fileKeys = []fileKey{
 	{key: "lang", env: "CENTRALIZA_LANG", live: true},
 	{key: "family", env: "CENTRALIZA_FAMILY"},
 	{key: "trusted_proxies", env: "CENTRALIZA_TRUSTED_PROXIES"},
+	{key: "sonda", env: "CENTRALIZA_SONDA"},
 	{key: "invites.url", env: "CENTRALIZA_INVITES_URL"},
 	{key: "invites.token_env", env: "CENTRALIZA_INVITES_TOKEN", secret: true},
 	{key: "sign_in.type", env: "CENTRALIZA_AUTH"},
@@ -346,6 +348,13 @@ func parseConfigFile(data []byte) (fileSettings, error) {
 	for i, p := range fc.TrustedProxies { // goweb's error quotes the entry; say which one instead
 		if _, err := auth.ParseProxies(p); err != nil {
 			fail("CENTRALIZA_TRUSTED_PROXIES", fmt.Sprintf("entry %d: an address or a CIDR range", i+1))
+			break
+		}
+	}
+	lst("CENTRALIZA_SONDA", ",", fc.Sonda, true)
+	for i, l := range fc.Sonda {
+		if _, err := parseSonda(l); err != nil {
+			fail("CENTRALIZA_SONDA", fmt.Sprintf("entry %d: organization=https://address", i+1))
 			break
 		}
 	}

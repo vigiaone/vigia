@@ -5,6 +5,12 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.16.0 — 2026-12-29
+
+### Added
+- **Sonda** in the modules' menu, for the organizations `centraliza.yaml` names in the new key `sonda`: a link
+  to the organization's panel there. When Sonda uses the same central sign-in, the person and the role are the same.
+
 ## 1.15.1 — 2026-12-27
 
 ### Changed

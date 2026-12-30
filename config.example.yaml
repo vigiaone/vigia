@@ -30,6 +30,10 @@ family: gcn
 # The reverse proxy's addresses or ranges, so the sign-in and API limits count per real client.
 trusted_proxies: [172.18.0.0/16]
 
+# Sonda (decision 0014, optional): where each organization's panel is. The modules' menu links it, for
+# everyone with a role in that organization; Sonda asks the same central who the person is.
+sonda: ["acme=https://sonda.example.org/acme/"]
+
 # People (decision 0003, optional): the invitations service. Without url, no people page.
 invites:
   url: http://invites:8080

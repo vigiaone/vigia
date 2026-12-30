@@ -31,7 +31,7 @@
 </nav>
 <nav class="mods" aria-label="{{.T.nav_modules}}">
   {{range .Modules}}<a href="{{.Path}}"{{if .Current}} aria-current="page"{{end}}>{{.Name}}</a>
-  {{end}}</nav>
+  {{end}}{{with index .Sondas .Org.Slug}}<a href="{{link .}}" title="{{$.T.sonda_hint}}">Sonda ↗</a>{{end}}</nav>
 {{end}}<main>
 {{end}}
 {{define "foot"}}</main>

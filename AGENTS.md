@@ -38,6 +38,7 @@ whose settings are `invites_service:` in the same file). The whole stack with a 
 |---|---|
 | `main.go` | the settings' checks (`loadConfigFrom`, by CENTRALIZA_* name, fed by `centraliza.yaml`), the sign-in built once for the server and `user` (`authConfig`, `localProvider`), the commands (`org`, `install`, `token`, `user`), `-healthcheck`, the HTTP server with its timeouts, graceful shutdown, pruning old batch ids (decision 0008) |
 | `releases_test.go` | the latest versions beside the ones that run (decision 0013); the lookup is goweb's `release` |
+| `sonda_test.go` | the link to Sonda in the modules' menu (decision 0014); `parseSonda` is in `nav.go` |
 | `config_file.go`, `config.example.yaml`, `config_file_test.go` | `centraliza.yaml` (decisions 0009, 0010): its keys and the variable names they are read by, the strict parse, `*_env` names, the refusal of former setting variables (`strayEnv`), reload and the last good copy, `startConfig` and `commandConfig` |
 | `store.go` | PostgreSQL or SQLite (goweb pgkit/sqlitekit): organizations (goweb `auth.OrgStore`), installations (token hash), the latest item per key |
 | `ingest.go` | `POST /api/ingest/v1/{component}`: the receiving side of goweb `report`; `kinds` checks each kind's data strictly |

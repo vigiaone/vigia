@@ -58,6 +58,7 @@ type config struct {
 	// whose X-Forwarded-For to believe (CENTRALIZA_TRUSTED_PROXIES): the API's failure limit
 	// counts per real address, not per proxy
 	proxies []netip.Prefix
+	sonda   map[string]string // sonda: an organization's panel at sonda, by its slug (decision 0014)
 }
 
 // apiTokens is the read API's token file (decision 0004), next to the app's data: tokens are
@@ -114,6 +115,9 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 		return c, fmt.Errorf("CENTRALIZA_TRUSTED_PROXIES: %w", err)
 	}
 	c.proxies = p
+	if c.sonda, err = parseSonda(get("CENTRALIZA_SONDA")); err != nil {
+		return c, fmt.Errorf("CENTRALIZA_SONDA: %w", err)
+	}
 	c.invitesURL, c.invitesToken = get("CENTRALIZA_INVITES_URL"), get("CENTRALIZA_INVITES_TOKEN")
 	if c.invitesURL != "" && (!strings.HasPrefix(c.invitesURL, "http://") && !strings.HasPrefix(c.invitesURL, "https://") || len(c.invitesToken) < 32) {
 		return c, fmt.Errorf("CENTRALIZA_INVITES_URL must be the invitations service's http(s) URL, with CENTRALIZA_INVITES_TOKEN (32+ characters)")

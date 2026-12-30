@@ -192,15 +192,16 @@ type page struct {
 	Panels     []panelLink // the module page's links to the app's own panels (decision 0006)
 	OrgStats   orgStats
 	People     *peopleView
-	Invites    bool          // the people page exists (centraliza.yaml's invites.url)
-	APIPage    *apidocs.Page // /api-docs: goweb's page
-	APIDocsP   bool          // the menu marks API as the current page
-	Scene      bool          // the lookout tower behind the page: the entrance and the error pages, never a page with data
+	Sondas     map[string]string // centraliza.yaml's sonda: organization → its panel there
+	Invites    bool              // the people page exists (centraliza.yaml's invites.url)
+	APIPage    *apidocs.Page     // /api-docs: goweb's page
+	APIDocsP   bool              // the menu marks API as the current page
+	Scene      bool              // the lookout tower behind the page: the entrance and the error pages, never a page with data
 }
 
 func (s *server) newPage(w http.ResponseWriter, r *http.Request) page {
 	lang := s.language(w, r)
-	p := page{Lang: lang, Family: s.cfg.family, T: s.texts[lang], Version: version, Release: s.latest.View("centraliza", version, lang, false), Path: r.URL.Path, Invites: s.invites != nil}
+	p := page{Lang: lang, Family: s.cfg.family, T: s.texts[lang], Version: version, Release: s.latest.View("centraliza", version, lang, false), Path: r.URL.Path, Invites: s.invites != nil, Sondas: s.cfg.sonda}
 	if s.auth != nil {
 		if u, ok := s.auth.User(r); ok {
 			p.User = &u

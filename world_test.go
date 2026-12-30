@@ -145,7 +145,7 @@ func settingsYAML(settings map[string]string) string {
 		if fk, ok := keyOf(name); ok {
 			key = fk.key
 			switch leaf := key[strings.LastIndex(key, ".")+1:]; leaf {
-			case "trusted_proxies", "global_admins", "roles":
+			case "trusted_proxies", "global_admins", "roles", "sonda":
 				val = strings.Split(v, ",")
 			case "scopes":
 				val = strings.Fields(v)

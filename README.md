@@ -364,6 +364,7 @@ seen. `centraliza invites` reads its `invites_service:` section of the same file
 | `base_url` | `VIGIA_ONE_BASE_URL` | | the public URL |
 | `lang` | `VIGIA_ONE_LANG` | `en` | language when the browser asks for neither pt nor en (live) |
 | `family` | `VIGIA_ONE_FAMILY` | `gcn` | the accent color: `gcn` (red) or `bolha` (yellow) |
+| `sonda` (a list) | | | `organization=https://address`: that organization's panel at [Sonda](https://sonda.one), linked in the modules' menu |
 | `trusted_proxies` (a list) | `VIGIA_ONE_TRUSTED_PROXIES` | | the reverse proxy whose `X-Forwarded-For` to believe (sign-in and bad-token limits per real address) |
 | `invites.url` | `VIGIA_ONE_INVITES_URL` | | the invitations service; unset = no people page |
 | `sign_in.type` | `VIGIA_ONE_AUTH` | | `oidc` (also `local` or `mastodon`, goweb `auth`) |

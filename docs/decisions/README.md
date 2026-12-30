@@ -28,3 +28,4 @@ Small apps may never have more than [0001](0001-record-decisions.md). That is fi
 - [0011](0011-centraliza-names.md) One name, centraliza: prefix, file, image and containers; the invitations service reads the file
 - [0012](0012-several-replicas.md) The platform can run several replicas
 - [0013](0013-latest-versions.md) The latest versions are looked up once a day; where a module runs comes in a header
+- [0014](0014-sonda-link.md) Sonda is a link in the menu before it is a module

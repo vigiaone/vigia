@@ -26,6 +26,7 @@ var fullEnv = map[string]string{
 	// the settings centraliza.yaml can hold
 	"CENTRALIZA_LANG": "pt", "CENTRALIZA_FAMILY": "gcn", "CENTRALIZA_BASE_URL": "https://app.example.org",
 	"CENTRALIZA_TRUSTED_PROXIES": "172.30.0.0/24,10.0.0.1",
+	"CENTRALIZA_SONDA":           "gcn=https://sonda.example.org/gcn/",
 	"CENTRALIZA_INVITES_URL":     "http://vigia-one-invites:8080",
 	"CENTRALIZA_AUTH":            "oidc", "CENTRALIZA_OIDC_ISSUER": "https://id.example.org", "CENTRALIZA_CLIENT_ID": "1234567890",
 	"CENTRALIZA_OIDC_ORG_ROLES_CLAIM": "urn:zitadel:iam:org:project:42:roles", "CENTRALIZA_OIDC_SCOPES": "openid profile email",
@@ -39,6 +40,7 @@ base_url: https://app.example.org
 lang: pt
 family: gcn
 trusted_proxies: [172.30.0.0/24, 10.0.0.1]
+sonda: ["gcn=https://sonda.example.org/gcn/"]
 invites:
   url: http://vigia-one-invites:8080
 sign_in:
