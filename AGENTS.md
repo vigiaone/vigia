@@ -52,6 +52,7 @@ whose settings are `invites_service:` in the same file). The whole stack with a 
 | `fareja.go`, `fareja_test.go` | the fareja kind (`forge`, one key per forge, counts only, strict and bounded: by_kind adds up to open) and the `/<org>/fareja` page; cadence every 24 h |
 | `atualiza.go`, `atualiza_test.go` | the atualiza kind (`round`, one key `last`, strict and bounded) and the `/<org>/atualiza` page: atualiza's panel (tiles, the lines to update, legend) |
 | `people.go` | `/<org>/people` (decision 0003): the page and its client of the invitations service; `people_log` in `store.go` |
+| `connections.go`, `connections_test.go` | `/<org>/connections` (decision 0015): the read-only page of the apps an organization reaches with the same sign-in (this platform, and Sonda when named, 0014) and the role map, the same across them; it grants nothing (`roleRows`) |
 | `invites.go`, `central.go`, `invites-openapi.yaml` | `centraliza invites`: the internal invitations service, its rules, its Zitadel client and its contract |
 | `invites_file.go` | the service's settings: `invites_service:` of `centraliza.yaml` (decision 0011), read at start, strict, refused whole |
 | `identity_test.go`, `identity_env_test.go` | what accounts, sessions, tokens, databases and the apps already hold, pinned as literals (decision 0011); `identity_test.go` is never edited by a rename, only `identity_env_test.go` |

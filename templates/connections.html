@@ -1,0 +1,36 @@
+{{template "head" .}}
+<section class="hero">
+  <p class="kicker">{{.T.kicker}}</p>
+  <h1>{{.T.conn_title}}</h1>
+  <p class="lede">{{.T.conn_lede}}</p>
+</section>
+{{with .Connections}}<div class="cat"><h2>{{$.T.conn_apps}}</h2><div class="rule"></div></div>
+<div class="card">
+<table>
+  <thead><tr><th>{{$.T.conn_app}}</th><th>{{$.T.conn_what}}</th><th>{{$.T.conn_access}}</th></tr></thead>
+  <tbody>{{range .Apps}}
+    <tr>
+      <td>{{.Name}}</td>
+      <td>{{.Desc}}</td>
+      <td>{{if .Connected}}{{if .External}}<a class="small" href="{{link .URL}}" target="_blank" rel="noopener noreferrer">{{$.T.conn_open}} ↗</a>{{else}}<a class="small" href="{{.URL}}">{{$.T.conn_open}}</a>{{end}} <span class="pill accent">{{index $.T (print "role_" $.Connections.Role)}}</span>{{else}}<span class="pill">{{$.T.conn_not}}</span>{{end}}</td>
+    </tr>{{end}}
+  </tbody>
+</table>
+</div>
+
+<div class="cat"><h2>{{$.T.conn_roles}}</h2><div class="rule"></div></div>
+<p class="lede">{{$.T.conn_roles_lede}}</p>
+<div class="card">
+<table>
+  <thead><tr><th>{{$.T.conn_role}}</th><th>{{$.T.conn_allows}}</th></tr></thead>
+  <tbody>{{range .Roles}}
+    <tr>
+      <td><span class="pill{{if .Current}} accent{{end}}">{{index $.T (print "role_" .Role)}}</span>{{if .Current}} <span class="small">{{$.T.conn_yours}}</span>{{end}}</td>
+      <td>{{index $.T (print "conn_allow_" .Role)}}</td>
+    </tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{if $.CanPeople}}<p class="card" role="note">{{$.T.conn_manage}} <a href="{{$.Org.URL "/people"}}">{{$.T.people_link}} →</a></p>
+{{end}}{{end}}
+{{template "foot" .}}

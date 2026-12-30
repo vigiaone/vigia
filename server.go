@@ -115,6 +115,7 @@ func (s *server) routes() http.Handler {
 	orgs.Handle("GET /{org}/valida", s.auth.RequireOrg(auth.Viewer, http.HandlerFunc(s.handleValida)))
 	orgs.Handle("GET /{org}/atende", s.auth.RequireOrg(auth.Viewer, http.HandlerFunc(s.handleAtende)))
 	orgs.Handle("GET /{org}/agent", s.auth.RequireOrg(auth.Viewer, http.HandlerFunc(s.handleAgent)))
+	orgs.Handle("GET /{org}/connections", s.auth.RequireOrg(auth.Viewer, http.HandlerFunc(s.handleConnections)))
 	if s.invites != nil { // owners, admins and global administrators; the service decides the rest
 		admin := func(h http.HandlerFunc) http.Handler { return s.auth.RequireOrg(auth.Admin, h) }
 		orgs.Handle("GET /{org}/people", admin(s.handlePeople))
@@ -165,38 +166,39 @@ func recoverPanics(next http.Handler) http.Handler {
 
 // page is what every template gets.
 type page struct {
-	Lang       string
-	Family     string // bolha | gcn: picks the accent and the "part of" link (VISUAL.md)
-	T          map[string]string
-	Version    string
-	Release    release.View // the version, the notice of a new one, where it runs
-	Path       string
-	Notes      bool
-	Releases   template.HTML
-	Status     int
-	User       *auth.User
-	Org        auth.Org
-	Role       auth.OrgRole
-	Orgs       []auth.Membership // the person's organizations, for the switcher
-	Local      bool              // a local account: its name links to /account (central accounts are managed there)
-	CSRF       template.HTML     // hidden field for the sign-out form
-	Installs   []installView
-	Registra   *registraView
-	Rastreia   *rastreiaView
-	Atualiza   *atualizaView
-	Monitora   *monitoraView
-	Fareja     *farejaView
-	Inspeciona *inspecionaView
-	Valida     *validaView
-	Atende     *atendeView
-	Panels     []panelLink // the module page's links to the app's own panels (decision 0006)
-	OrgStats   orgStats
-	People     *peopleView
-	Sondas     map[string]string // centraliza.yaml's sonda: organization → its panel there
-	Invites    bool              // the people page exists (centraliza.yaml's invites.url)
-	APIPage    *apidocs.Page     // /api-docs: goweb's page
-	APIDocsP   bool              // the menu marks API as the current page
-	Scene      bool              // the lookout tower behind the page: the entrance and the error pages, never a page with data
+	Lang        string
+	Family      string // bolha | gcn: picks the accent and the "part of" link (VISUAL.md)
+	T           map[string]string
+	Version     string
+	Release     release.View // the version, the notice of a new one, where it runs
+	Path        string
+	Notes       bool
+	Releases    template.HTML
+	Status      int
+	User        *auth.User
+	Org         auth.Org
+	Role        auth.OrgRole
+	Orgs        []auth.Membership // the person's organizations, for the switcher
+	Local       bool              // a local account: its name links to /account (central accounts are managed there)
+	CSRF        template.HTML     // hidden field for the sign-out form
+	Installs    []installView
+	Registra    *registraView
+	Rastreia    *rastreiaView
+	Atualiza    *atualizaView
+	Monitora    *monitoraView
+	Fareja      *farejaView
+	Inspeciona  *inspecionaView
+	Valida      *validaView
+	Atende      *atendeView
+	Panels      []panelLink // the module page's links to the app's own panels (decision 0006)
+	OrgStats    orgStats
+	People      *peopleView
+	Connections *connectionsView  // the connections page (decision 0015): apps reached with the same sign-in, and the role map
+	Sondas      map[string]string // centraliza.yaml's sonda: organization → its panel there
+	Invites     bool              // the people page exists (centraliza.yaml's invites.url)
+	APIPage     *apidocs.Page     // /api-docs: goweb's page
+	APIDocsP    bool              // the menu marks API as the current page
+	Scene       bool              // the lookout tower behind the page: the entrance and the error pages, never a page with data
 }
 
 func (s *server) newPage(w http.ResponseWriter, r *http.Request) page {
