@@ -1,4 +1,4 @@
-/* open/base/ui 0.8.0 — the look of our apps (VISUAL.md). Copied into each app by
+/* open/base/ui 0.9.0 — the look of our apps (VISUAL.md). Copied into each app by
    open/base/ui sync.sh: do not edit the copy, change it there and sync.
    Tokens and components are numeros's; <html data-family="gcn"> swaps the yellow accent
    for the red one. Light and dark follow the system. Ubuntu font, system fonts as fallback. */
@@ -239,19 +239,23 @@ input:not([type=radio]):not([type=checkbox]):not([type=hidden]),select,textarea{
 .apipage .mine th:nth-child(2),.apipage .mine td:nth-child(2),.apipage .mine th:nth-child(4),.apipage .mine td:nth-child(4){display:none}
 .apipage .ex pre{white-space:pre-wrap;overflow-wrap:anywhere}
 }
-/* goweb feedback: the header's link to report a problem, and the block above the footer */
-.report-top{color:var(--accent-strong);border-color:var(--accent);background:var(--accent-soft)}
+/* goweb feedback: the header's link to report a problem, and the line above the footer. Both are quiet: neither
+   may stand out more than what the page is for */
 .report-top:hover{color:var(--text)}
 .mods .report-top{margin-left:auto;background:none} /* at the end of the line; filled is the current section */
 @media (max-width:560px){.mods .report-top{margin:6px 0 4px 10px}}
-.report{display:flex;align-items:center;justify-content:space-between;gap:20px 32px;flex-wrap:wrap;margin:56px 0 0;padding:28px 30px;border:1px solid var(--accent);border-radius:16px;background:var(--accent-soft)}
-.report>div:first-child{flex:1 1 320px;min-width:0}
-.report h2{margin:0;font-size:1.4rem;line-height:1.2;letter-spacing:-.02em;font-weight:800;text-wrap:balance}
-.report p{margin:6px 0 0;color:var(--text)}
+.report{display:flex;align-items:baseline;gap:6px 20px;flex-wrap:wrap;margin:48px 0 0;padding:18px 0 0;border-top:1px solid var(--border);font-size:.95rem;line-height:1.5}
+.report>div:first-child{min-width:0}
+.report h2,.report p{display:inline;margin:0;font-size:inherit;line-height:inherit;letter-spacing:normal}
+.report h2{font-weight:700}
+.report p{color:var(--text-dim)}
+.report p::before{content:" "}
 .report p a{color:inherit}
-.report-go{display:flex;gap:10px;flex-wrap:wrap}
-.report+footer{padding-top:24px}
-@media (max-width:560px){.report{padding:22px 20px}.report-go{width:100%;flex-direction:column}.report-go .btn{text-align:center}}
+.report-go{display:flex;gap:0 10px;flex-wrap:wrap}
+.report-go .btn{padding:4px 0;border:0;border-radius:4px;background:none;color:var(--accent-strong);font-weight:700}
+.report-go .btn:hover{text-decoration:underline;text-underline-offset:3px}
+.report-go .btn+.btn::before{content:"·";display:inline-block;margin-right:10px;color:var(--text-faint);font-weight:400}
+.report+footer{padding-top:18px}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 footer{color:var(--text-faint);font-size:.82rem;padding:40px 0 30px;font-family:var(--mono)}
 footer a{color:var(--text-dim)}

@@ -1,6 +1,6 @@
 # VISUAL.md — the look of our apps
 
-<!-- open/base/ui 0.8.0 — copied by sync.sh; change it in open/base/ui, not in the copy. -->
+<!-- open/base/ui 0.9.0 — copied by sync.sh; change it in open/base/ui, not in the copy. -->
 
 Every web app we build looks like one family. The reference is **numeros**
 (`open/bolha/numeros`); atualiza and id follow it too. The stylesheet and this document live in
@@ -52,7 +52,8 @@ project's path (`GOAPP_FAMILY`).
 10. **Footer, fixed format**: `<app> X.Y.Z-BUILD · source code · part of bolha.io` (or
     gutocarvalho.net). Extras (release notes, upstream credit) go after. The version links to
     the release notes, not to the registry.
-    Above it, the **report block** (`.report`, goweb `feedback`), and its link (`.report-top`) at the end of `.mods`, the line of sections
+    Above it, the **report line** (`.report`, goweb `feedback`), quiet: text and two links, never a box or filled buttons;
+    and its link (`.report-top`, a plain `.toggle`) at the end of `.mods`, the line of sections
     under the header (`.toplinks` keeps API, release notes, account, sign out and language): problems and ideas go to
     Relata. Not on pages made for somebody else's visitors (status pages).
 11. **Labels are explained.** When a page uses badges (major, stateful, new…), the page says what

@@ -5,6 +5,12 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.18.1 — 2026-12-31
+
+### Changed
+- "Report a problem" is quieter: a line of text with two links above the footer, no longer a box, and a plain button at
+  the top. ui 0.9.0.
+
 ## 1.18.0 — 2026-12-30
 
 ### Added
