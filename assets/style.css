@@ -1,4 +1,4 @@
-/* open/base/ui 0.6.2 — the look of our apps (VISUAL.md). Copied into each app by
+/* open/base/ui 0.8.0 — the look of our apps (VISUAL.md). Copied into each app by
    open/base/ui sync.sh: do not edit the copy, change it there and sync.
    Tokens and components are numeros's; <html data-family="gcn"> swaps the yellow accent
    for the red one. Light and dark follow the system. Ubuntu font, system fonts as fallback. */
@@ -58,7 +58,18 @@ a{color:var(--accent-strong)}
 .top>.ver a:hover{text-decoration:underline}
 .top>.ver a:first-child{position:absolute;right:100%;top:calc(50% + 9px);margin-right:12px;padding:1px 0 3px;font-size:.66rem;line-height:1.2;white-space:nowrap}
 .top>.ver a.pill.warn{color:var(--warn);white-space:nowrap}
-.toplinks{display:flex;gap:10px;align-items:center}
+.toplinks{display:flex;gap:10px;align-items:center;flex-wrap:wrap;row-gap:8px}
+/* a full menu takes a second line; a button never breaks its words, and a long account name is cut */
+.toplinks .toggle{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+/* the app's sections, on a line under the header that stays at the top while the page scrolls;
+   .toplinks keeps what every app has: API, release notes, account, sign out, language */
+.mods{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:2px;flex-wrap:wrap;margin:0 -22px;padding:8px 22px 8px 10px;background:var(--paper);border:solid var(--border);border-width:1px 0}
+.mods a:not(.toggle){padding:7px 12px;border-radius:999px;font-size:.95rem;font-weight:500;color:var(--text-dim);text-decoration:none;white-space:nowrap}
+.mods a:not(.toggle)::first-letter{text-transform:uppercase}
+.mods a:not(.toggle):hover{color:var(--text);background:var(--surface)}
+.mods a:not(.toggle)[aria-current]{color:var(--text);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+html:has(.mods){scroll-padding-top:70px}
+@media (max-width:1040px){.mods{position:static;padding-left:12px}.mods a:not(.toggle){padding:7px 10px}html:has(.mods){scroll-padding-top:0}}
 .toggle{font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text-dim);border:1px solid var(--border);border-radius:999px;padding:6px 12px;text-decoration:none;background:var(--surface)}
 .toggle[aria-current]{color:var(--text);border-color:var(--border-strong)}
 .langsel{display:flex;gap:6px;font-family:var(--mono);font-size:.74rem}
@@ -228,6 +239,19 @@ input:not([type=radio]):not([type=checkbox]):not([type=hidden]),select,textarea{
 .apipage .mine th:nth-child(2),.apipage .mine td:nth-child(2),.apipage .mine th:nth-child(4),.apipage .mine td:nth-child(4){display:none}
 .apipage .ex pre{white-space:pre-wrap;overflow-wrap:anywhere}
 }
+/* goweb feedback: the header's link to report a problem, and the block above the footer */
+.report-top{color:var(--accent-strong);border-color:var(--accent);background:var(--accent-soft)}
+.report-top:hover{color:var(--text)}
+.mods .report-top{margin-left:auto;background:none} /* at the end of the line; filled is the current section */
+@media (max-width:560px){.mods .report-top{margin:6px 0 4px 10px}}
+.report{display:flex;align-items:center;justify-content:space-between;gap:20px 32px;flex-wrap:wrap;margin:56px 0 0;padding:28px 30px;border:1px solid var(--accent);border-radius:16px;background:var(--accent-soft)}
+.report>div:first-child{flex:1 1 320px;min-width:0}
+.report h2{margin:0;font-size:1.4rem;line-height:1.2;letter-spacing:-.02em;font-weight:800;text-wrap:balance}
+.report p{margin:6px 0 0;color:var(--text)}
+.report p a{color:inherit}
+.report-go{display:flex;gap:10px;flex-wrap:wrap}
+.report+footer{padding-top:24px}
+@media (max-width:560px){.report{padding:22px 20px}.report-go{width:100%;flex-direction:column}.report-go .btn{text-align:center}}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 footer{color:var(--text-faint);font-size:.82rem;padding:40px 0 30px;font-family:var(--mono)}
 footer a{color:var(--text-dim)}

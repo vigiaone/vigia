@@ -12,6 +12,7 @@ import (
 	"flag"
 	"fmt"
 	"gitlab.gutocarvalho.net/open/base/goweb/apidocs"
+	"gitlab.gutocarvalho.net/open/base/goweb/feedback"
 	"gitlab.gutocarvalho.net/open/base/goweb/logkit"
 	"gitlab.gutocarvalho.net/open/base/goweb/metrics"
 	"html/template"
@@ -43,14 +44,15 @@ var assetFS embed.FS
 // the process runs and its secrets from the environment (panel.env.example; config_file.go,
 // decision 0010).
 type config struct {
-	metrics metrics.Config // metrics.listen: the /metrics listener; off when empty
-	listen  string         // address to listen on, host:port; ":8080" listens on every address
-	lang    string         // language when the browser asks for neither pt nor en
-	family  string         // bolha (yellow) or gcn (red): the look, see VISUAL.md
-	dataDir string         // local accounts (CENTRALIZA_AUTH=local), and the SQLite file when db is not set
-	db      string         // a postgres:// DSN, or a SQLite file path (default <dataDir>/vigia-one.db)
-	authDB  string         // CENTRALIZA_AUTH_DB: accounts, tokens and ended sessions in a database (several replicas)
-	auth    auth.Config
+	metrics  metrics.Config  // metrics.listen: the /metrics listener; off when empty
+	feedback feedback.Config // the links to report a problem
+	listen   string          // address to listen on, host:port; ":8080" listens on every address
+	lang     string          // language when the browser asks for neither pt nor en
+	family   string          // bolha (yellow) or gcn (red): the look, see VISUAL.md
+	dataDir  string          // local accounts (CENTRALIZA_AUTH=local), and the SQLite file when db is not set
+	db       string          // a postgres:// DSN, or a SQLite file path (default <dataDir>/vigia-one.db)
+	authDB   string          // CENTRALIZA_AUTH_DB: accounts, tokens and ended sessions in a database (several replicas)
+	auth     auth.Config
 	// the invitations service (decision 0003); both empty = no people page
 	invitesURL, invitesToken string
 	updatesCheck             bool   // updates.check: look up the latest versions once a day (decision 0013)
@@ -87,12 +89,13 @@ func loadConfigFrom(get func(string) string, withAuth bool) (config, error) {
 		return fallback
 	}
 	c := config{
-		listen:  env("CENTRALIZA_LISTEN", ":8080"),
-		lang:    env("CENTRALIZA_LANG", "en"),
-		family:  env("CENTRALIZA_FAMILY", "gcn"),
-		dataDir: env("CENTRALIZA_DATA_DIR", "data"),
-		central: centralName(get("CENTRALIZA_OIDC_ISSUER")),
-		metrics: metrics.Config{Listen: get("CENTRALIZA_METRICS_LISTEN")},
+		listen:   env("CENTRALIZA_LISTEN", ":8080"),
+		lang:     env("CENTRALIZA_LANG", "en"),
+		family:   env("CENTRALIZA_FAMILY", "gcn"),
+		dataDir:  env("CENTRALIZA_DATA_DIR", "data"),
+		central:  centralName(get("CENTRALIZA_OIDC_ISSUER")),
+		metrics:  metrics.Config{Listen: get("CENTRALIZA_METRICS_LISTEN")},
+		feedback: feedbackConfig(get("CENTRALIZA_FEEDBACK_SHOW"), get("CENTRALIZA_FEEDBACK_URL"), get("CENTRALIZA_FEEDBACK_HELP")),
 
 		updatesCheck: get("CENTRALIZA_UPDATES_CHECK") != "off",
 	}
@@ -511,4 +514,10 @@ func runCommand(args []string, stdin io.Reader, out io.Writer) error {
 		return nil
 	}
 	return fmt.Errorf("unknown command %q\n\n%s", strings.Join(args, " "), usage)
+}
+
+// feedbackConfig is the file's feedback section: the links to report a problem (goweb feedback).
+func feedbackConfig(show, url, help string) feedback.Config {
+	on := show != "false"
+	return feedback.Config{Show: &on, URL: url, Help: help}
 }

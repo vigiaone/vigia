@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -15,6 +16,7 @@ import (
 
 	"gitlab.gutocarvalho.net/open/base/goweb/auth"
 	"gitlab.gutocarvalho.net/open/base/goweb/confkit"
+	"gitlab.gutocarvalho.net/open/base/goweb/feedback"
 	"gitlab.gutocarvalho.net/open/base/goweb/metrics"
 	"gitlab.gutocarvalho.net/open/base/goweb/release"
 )
@@ -51,6 +53,8 @@ type fileConfig struct {
 	Updates        release.Config `yaml:"updates"` // goweb release
 	// the panel's /metrics listener (goweb metrics, its decision 0018)
 	Metrics metrics.Config `yaml:"metrics"`
+	// Feedback: the links to report a problem or ask for a feature (goweb feedback, its decision 0029)
+	Feedback feedback.Config `yaml:"feedback"`
 	// the invitations service's settings (decision 0011): read by centraliza invites only
 	InvitesService *fileInvitesService `yaml:"invites_service"`
 }
@@ -124,6 +128,9 @@ var fileKeys = []fileKey{
 	{key: "sign_in.local.totp_level", env: "CENTRALIZA_TOTP_LEVEL"},
 	{key: "updates.check", env: "CENTRALIZA_UPDATES_CHECK"},
 	{key: "metrics.listen", env: "CENTRALIZA_METRICS_LISTEN"},
+	{key: "feedback.show", env: "CENTRALIZA_FEEDBACK_SHOW"},
+	{key: "feedback.url", env: "CENTRALIZA_FEEDBACK_URL"},
+	{key: "feedback.help", env: "CENTRALIZA_FEEDBACK_HELP"},
 }
 
 func keyOf(env string) (fileKey, bool) {
@@ -363,6 +370,18 @@ func parseConfigFile(data []byte) (fileSettings, error) {
 	}
 	if fc.Metrics.Listen != "" {
 		f.vals["CENTRALIZA_METRICS_LISTEN"] = fc.Metrics.Listen
+	}
+	if v := fc.Feedback.Show; v != nil {
+		f.vals["CENTRALIZA_FEEDBACK_SHOW"] = strconv.FormatBool(*v)
+	}
+	if v := fc.Feedback.URL; v != "" {
+		f.vals["CENTRALIZA_FEEDBACK_URL"] = v
+	}
+	if v := fc.Feedback.Help; v != "" {
+		f.vals["CENTRALIZA_FEEDBACK_HELP"] = v
+	}
+	if err := fc.Feedback.Check(); err != nil {
+		fail("CENTRALIZA_FEEDBACK_URL", err.Error())
 	}
 	if v := fc.Invites; v != nil {
 		str("CENTRALIZA_INVITES_URL", v.URL)

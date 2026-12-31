@@ -90,6 +90,13 @@ invites_service:
 updates:
   check: true
 
+# The links to report a problem or ask for a feature on Relata: plain links, nothing is sent until a click.
+# show: false takes them off; url names another Relata.
+feedback:
+  show: true
+  url: https://relata.gutocarvalho.net
+  help: https://help.example.org   # adds a line on where problems with a person's account go
+
 # /metrics for Prometheus, on a port of its own (off when left out), the panel's alone. It asks for
 # no token: publish it on 127.0.0.1 only, never through the reverse proxy. Changes on restart.
 metrics:

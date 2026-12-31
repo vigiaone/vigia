@@ -5,6 +5,18 @@ All notable changes to centraliza (vigia-one up to 0.14). Versions follow
 `registry.gutocarvalho.net/images/centraliza:<version>-<build>` (`images/vigia-one` up to 0.14).
 
 
+## 1.18.0 — 2026-12-30
+
+### Added
+- "Report a problem" in the header, and a block above the footer to report a problem or ask for a feature on
+  [Relata](https://relata.gutocarvalho.net), where an e-mail address is enough. The sign-in page has them too.
+  They are links with the app's name and version, and nothing is sent until a click. `feedback.show: false` takes them
+  off and `feedback.url` names another Relata.
+
+### Changed
+- "Report a problem" is at the end of the modules' line.
+- goweb 0.56.0 and the family's ui 0.8.0.
+
 ## 1.17.1 — 2026-12-30
 
 ### Changed

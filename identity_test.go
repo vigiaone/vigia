@@ -229,7 +229,7 @@ func TestStoreIdentity(t *testing.T) {
 		slices.Sort(out)
 		return out
 	}
-	want := []string{"auth_orgs", "batches", "confkit_last_good", "dropped", "installations", "items", "panel_links", "people_log", "runtimes"}
+	want := []string{"auth_org_names", "auth_orgs", "batches", "confkit_last_good", "dropped", "installations", "items", "panel_links", "people_log", "runtimes"}
 	if pg {
 		want = append(want, "schema_migrations")
 		slices.Sort(want)

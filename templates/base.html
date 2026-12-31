@@ -21,6 +21,7 @@
     <a class="toggle" href="/release-notes"{{if .Notes}} aria-current="page"{{end}}>{{.T.notes}}</a>
     {{if .User}}{{if .Local}}<a class="toggle" href="/account" title="{{.T.account}}">{{short .User.Name}}</a>{{else}}<span class="toggle" title="{{.User.Name}} · {{.T.account_central}}">{{short .User.Name}}</span>{{end}}
     <form method="post" action="/logout" class="inline">{{.CSRF}}<button class="toggle">{{.T.logout}}</button></form>{{else}}<a class="toggle" href="/login">{{.T.signin}}</a>{{end}}
+    {{if not .Org.Slug}}{{.Feedback.Top}}{{end}}
     <span class="langsel"><a href="?lang=pt"{{if eq .Lang "pt"}} aria-current="true"{{end}}>PT</a>·<a href="?lang=en"{{if eq .Lang "en"}} aria-current="true"{{end}}>EN</a></span>
   </nav>
 </header>
@@ -32,10 +33,13 @@
 </nav>
 <nav class="mods" aria-label="{{.T.nav_modules}}">
   {{range .Modules}}<a href="{{.Path}}"{{if .Current}} aria-current="page"{{end}}>{{.Name}}</a>
-  {{end}}{{with index .Sondas .Org.Slug}}<a href="{{link .}}" title="{{$.T.sonda_hint}}">Sonda ↗</a>{{end}}</nav>
+  {{end}}{{with index .Sondas .Org.Slug}}<a href="{{link .}}" title="{{$.T.sonda_hint}}">Sonda ↗</a>{{end}}
+  {{.Feedback.Top}}
+</nav>
 {{end}}<main>
 {{end}}
 {{define "foot"}}</main>
+{{.Feedback.Block}}
 <footer>
   <a href="/release-notes">Vigia {{.Version}}</a> · {{.Release.Footer}} ·
   <a href="https://gitlab.gutocarvalho.net/open/vigia/centraliza">{{.T.source}}</a> ·

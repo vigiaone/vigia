@@ -684,6 +684,10 @@ tagged `X.Y.Z` and `latest`); pin the `X.Y.Z-BUILD` tag in production. What chan
 
 ## Metrics and logs
 
+The pages link to [Relata](https://relata.gutocarvalho.net), to report a problem or ask for a feature: plain links with
+the app's name and version, and nothing is sent until a click. `feedback.show: false` takes them off, `feedback.url` names
+another Relata.
+
 With `metrics.listen` set in `centraliza.yaml` (`127.0.0.1:9090`; in a container `":9090"`), the server answers `GET /metrics` on that port, in the Prometheus text
 format: `http_requests_total` and `http_request_duration_seconds` by route pattern,
 `app_health_status` (each check of `/api/v1/health`: 0 ok, 1 degraded, 2 down),

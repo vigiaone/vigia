@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"fmt"
 	"gitlab.gutocarvalho.net/open/base/goweb/apidocs"
+	"gitlab.gutocarvalho.net/open/base/goweb/feedback"
 	"html/template"
 	"io/fs"
 	"log"
@@ -60,6 +61,7 @@ func newServer(cfg config, st *store, tmpl *template.Template) (*server, error) 
 	ac.Orgs = st.orgs
 	ac.Title, ac.Family, ac.Version = "vigia", cfg.family, version
 	ac.Lang = s.language
+	ac.Feedback = func(lang string) feedback.View { return s.cfg.feedback.View("centraliza", version, lang) }
 	ac.OnError = func(w http.ResponseWriter, r *http.Request, status int, _ string) {
 		s.renderError(w, r, status)
 	}
@@ -170,7 +172,8 @@ type page struct {
 	Family      string // bolha | gcn: picks the accent and the "part of" link (VISUAL.md)
 	T           map[string]string
 	Version     string
-	Release     release.View // the version, the notice of a new one, where it runs
+	Feedback    feedback.View // where to report a problem
+	Release     release.View  // the version, the notice of a new one, where it runs
 	Path        string
 	Notes       bool
 	Releases    template.HTML
@@ -203,7 +206,7 @@ type page struct {
 
 func (s *server) newPage(w http.ResponseWriter, r *http.Request) page {
 	lang := s.language(w, r)
-	p := page{Lang: lang, Family: s.cfg.family, T: s.texts[lang], Version: version, Release: s.latest.View("centraliza", version, lang, false), Path: r.URL.Path, Invites: s.invites != nil, Sondas: s.cfg.sonda}
+	p := page{Lang: lang, Family: s.cfg.family, T: s.texts[lang], Version: version, Release: s.latest.View("centraliza", version, lang, false), Feedback: s.cfg.feedback.View("centraliza", version, lang), Path: r.URL.Path, Invites: s.invites != nil, Sondas: s.cfg.sonda}
 	if s.auth != nil {
 		if u, ok := s.auth.User(r); ok {
 			p.User = &u

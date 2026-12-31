@@ -1,6 +1,6 @@
 # VISUAL.md — the look of our apps
 
-<!-- open/base/ui 0.6.2 — copied by sync.sh; change it in open/base/ui, not in the copy. -->
+<!-- open/base/ui 0.8.0 — copied by sync.sh; change it in open/base/ui, not in the copy. -->
 
 Every web app we build looks like one family. The reference is **numeros**
 (`open/bolha/numeros`); atualiza and id follow it too. The stylesheet and this document live in
@@ -52,6 +52,9 @@ project's path (`GOAPP_FAMILY`).
 10. **Footer, fixed format**: `<app> X.Y.Z-BUILD · source code · part of bolha.io` (or
     gutocarvalho.net). Extras (release notes, upstream credit) go after. The version links to
     the release notes, not to the registry.
+    Above it, the **report block** (`.report`, goweb `feedback`), and its link (`.report-top`) at the end of `.mods`, the line of sections
+    under the header (`.toplinks` keeps API, release notes, account, sign out and language): problems and ideas go to
+    Relata. Not on pages made for somebody else's visitors (status pages).
 11. **Labels are explained.** When a page uses badges (major, stateful, new…), the page says what
     each one means (a legend under the table), in both languages.
 12. **CSS in `/assets/<file>.css?v={{.Version}}`, no inline `style=`** (the CSP has
@@ -64,7 +67,7 @@ project's path (`GOAPP_FAMILY`).
 ## Class names the stylesheet owns
 
 An app's own CSS must not reuse these names for something else (ajuda's category cards were
-`.cat`, the section title, and grew its 40px margin): `.accent`, `.brand`, `.btn`, `.bubble`, `.card`, `.cat`, `.danger`, `.hero`, `.hl`, `.info`, `.kicker`, `.lab`, `.langsel`, `.lede`, `.legend`, `.mono`, `.ok`, `.pill`, `.prose`, `.release`, `.relnotes`, `.rule`, `.secondary`, `.small`, `.stamp`, `.tile`, `.tiles`, `.toggle`, `.top`, `.toplinks`, `.val`, `.ver`, `.warn`, `.when`, `.wins`, `.wrap`, and `.apipage` with everything under it (the API page, goweb `apidocs`).
+`.cat`, the section title, and grew its 40px margin): `.accent`, `.brand`, `.btn`, `.bubble`, `.card`, `.cat`, `.danger`, `.hero`, `.hl`, `.info`, `.kicker`, `.lab`, `.langsel`, `.lede`, `.legend`, `.mods`, `.mono`, `.ok`, `.pill`, `.prose`, `.release`, `.relnotes`, `.report`, `.report-go`, `.report-top`, `.rule`, `.secondary`, `.small`, `.stamp`, `.tile`, `.tiles`, `.toggle`, `.top`, `.toplinks`, `.val`, `.ver`, `.warn`, `.when`, `.wins`, `.wrap`, and `.apipage` with everything under it (the API page, goweb `apidocs`).
 Overriding one of them on purpose (numeros's own sizes) is fine; reusing the name for another
 thing is not.
 
